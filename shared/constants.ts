@@ -1,0 +1,294 @@
+export const TICK_HZ = 60;
+export const TICK_MS = 1000 / TICK_HZ;
+export const NET_TICKS = 4; // inputs per packet and ticks per snapshot: 15 Hz on the wire
+export const MAX_PLAYERS = 4;
+
+export const VIEW_W = 480;
+export const VIEW_H = 270;
+export const DEPTH = 86; // walkable depth band, world y in [0, DEPTH]
+export const GROUND_TOP = 172; // screen y of world y = 0
+export const GRAVITY = 0.32;
+
+export const IN_UP = 1;
+export const IN_DOWN = 2;
+export const IN_LEFT = 4;
+export const IN_RIGHT = 8;
+export const IN_ATTACK = 16;
+export const IN_JUMP = 32;
+export const IN_MAGIC = 64;
+export const IN_USE = 128;
+
+export const K_HERO = 1;
+export const K_HUSK = 2;
+export const K_RAIDER = 3;
+export const K_BRUTE = 4;
+export const K_BOSS = 5;
+export const K_REVENANT = 6;
+export const K_RAM = 7;
+export const K_TOAD = 8;
+export const K_CRAB = 9;
+
+export const K_ARCHER = 10;
+export const K_SHIELD = 11;
+export const K_HEXER = 12;
+export const K_WISP = 13;
+export const K_BOMBER = 14;
+export const K_HOUND = 15;
+export const K_PROP = 16;
+
+export const PROP_BARREL = 0;
+export const PROP_CRATE = 1;
+export const PROP_URN = 2;
+export const PROP_CHEST = 3;
+
+export const CLS_WARDEN = 0; // stone
+export const CLS_DANCER = 1; // flame
+export const CLS_SPEAR = 2; // storm
+export const CLS_RIME = 3; // frost
+export const CLASS_COUNT = 4;
+export const CLASS_NAMES = ['Ironbark Warden', 'Ashdancer', 'Stormspear', 'Rimeweaver'];
+export const CLASS_ELEMENT = ['Stone', 'Flame', 'Storm', 'Frost'];
+export const CLASS_WEAPON = ['heavy hammer', 'twin sabres', 'long spear', 'crescent glaive'];
+
+export const ST_FREE = 0;
+export const ST_ATTACK = 1;
+export const ST_TACKLE = 2;
+export const ST_AIR = 3;
+export const ST_AIRATK = 4;
+export const ST_SPIN = 5;
+export const ST_HURT = 6;
+export const ST_DOWN = 7; // launched, then lying
+export const ST_GETUP = 8;
+export const ST_DEAD = 9;
+export const ST_CAST = 10;
+export const ST_KNEEL = 11;
+export const ST_WINDUP = 12; // enemy telegraph
+export const ST_FALL = 13; // dropping into a pit
+export const ST_MOUNTATK = 14;
+export const ST_LEAVE = 15; // idle mount or crab walking off
+export const ST_ROLL = 16; // dodge with invulnerability
+
+export const PH_PLAY = 0;
+export const PH_CLEAR = 1;
+export const PH_WIPE = 2;
+export const PH_DUEL = 3;
+export const PH_END = 4;
+export const PH_BOON = 5; // world paused while each hero picks a boon
+
+export const END_NONE = 0;
+export const END_FELLOWSHIP = 1;
+export const END_PACT = 2;
+export const END_USURPER = 3;
+export const ENDING_NAMES = ['', 'FELLOWSHIP', 'PACT', 'USURPER'];
+
+export const IT_FLASK = 1;
+export const IT_BREAD = 2;
+export const IT_SHARD = 3;
+export const IT_RITUAL = 4;
+export const IT_SPELL = 5;
+export const IT_MAGMA = 6;
+export const IT_RUNE = 7; // a = element bit; lets one hero bring a second element to a ritual
+export const IT_WEAPON = 8; // a = weapon id; picked up with USE
+export const IT_PROJ = 9; // a = projectile type, b = damage, c = team
+export const IT_HAZARD = 10; // telegraphed strike: a = look, b = damage, c = 1 heroes only, 2 everyone
+
+export const PR_ARROW = 0;
+export const PR_CHAKRAM = 1;
+export const PR_BOMB = 2;
+
+export const EL_STONE = 1;
+export const EL_FLAME = 2;
+export const EL_STORM = 4;
+export const EL_FROST = 8;
+export const SPELL_NAMES = [
+  '', 'Quake', 'Flame Tide', 'Magma Fissure', 'Thunder Lash', 'Gravity Well', 'Plasma Storm', 'Cataclysm',
+  'Glacier Spikes', 'Avalanche', 'Steamburst', 'Obsidian Rain', 'Stormfrost', 'Shatterfield', 'Aurora Tempest', 'Worldsunder',
+];
+// A spell with frost in it runs its three-element base and freezes what it hits.
+export const SPELL_TICKS = [0, 50, 60, 40, 60, 180, 180, 200, 60, 50, 60, 40, 60, 180, 180, 200];
+
+export interface WeaponDef {
+  name: string;
+  uses: number;
+  dmg: number; // added to the hero's own damage
+  reach: number; // 0 keeps the hero's reach
+  ticks: number; // 0 keeps the hero's attack time
+  depth: number;
+  kind: 'melee' | 'bow' | 'chakram' | 'bomb';
+  burn: number;
+  heavy: boolean; // every hit knocks down
+}
+export const WEAPONS: WeaponDef[] = [
+  { name: '', uses: 0, dmg: 0, reach: 0, ticks: 0, depth: 0, kind: 'melee', burn: 0, heavy: false },
+  { name: 'Emberbrand', uses: 45, dmg: 4, reach: 38, ticks: 12, depth: 12, kind: 'melee', burn: 120, heavy: false },
+  { name: 'Skylance', uses: 45, dmg: 3, reach: 62, ticks: 15, depth: 10, kind: 'melee', burn: 0, heavy: false },
+  { name: 'Titan Maul', uses: 30, dmg: 11, reach: 40, ticks: 24, depth: 20, kind: 'melee', burn: 0, heavy: true },
+  { name: "Hunter's Bow", uses: 36, dmg: 2, reach: 0, ticks: 16, depth: 0, kind: 'bow', burn: 0, heavy: false },
+  { name: 'Rime Chakram', uses: 24, dmg: 0, reach: 0, ticks: 18, depth: 0, kind: 'chakram', burn: 0, heavy: false },
+  { name: 'Bomb Satchel', uses: 10, dmg: 14, reach: 0, ticks: 20, depth: 0, kind: 'bomb', burn: 0, heavy: false },
+];
+
+export const BOON_COUNT = 10;
+export const BOON_MAX = 3;
+export const BOONS: { name: string; text: string }[] = [
+  { name: 'Vigor', text: '+20 max health, healed to full' },
+  { name: 'Might', text: '+15% damage' },
+  { name: 'Swiftness', text: '+10% move speed' },
+  { name: 'Leech', text: 'heal 1 per hit landed' },
+  { name: 'Alchemist', text: '+1 flask each stage, +1 ritual power' },
+  { name: 'Ember Soul', text: 'your strikes set foes alight' },
+  { name: 'Second Wind', text: '+1 life, right now' },
+  { name: 'Thornhide', text: 'melee attackers take damage' },
+  { name: 'Longarm', text: '+6 reach' },
+  { name: 'Frenzy', text: '10% faster attacks' },
+];
+export const BOON_VIGOR = 0;
+export const BOON_MIGHT = 1;
+export const BOON_SWIFT = 2;
+export const BOON_LEECH = 3;
+export const BOON_ALCHEMY = 4;
+export const BOON_EMBER = 5;
+export const BOON_LIFE = 6;
+export const BOON_THORNS = 7;
+export const BOON_REACH = 8;
+export const BOON_FRENZY = 9;
+export const BOON_TICKS = 15 * 60;
+
+export const STYLE_BERSERKER = 0;
+export const STYLE_POISONER = 1;
+export const STYLE_MOUNT_HUNTER = 2;
+export const STYLE_NAMES = ['BERSERKER', 'POISONER', 'MOUNT_HUNTER'];
+
+export const RITUAL_TICKS = 150; // 2.5 s
+export const RITUAL_RADIUS = 44;
+export const MOUNT_IDLE_TICKS = 12 * TICK_HZ;
+export const DUEL_TICKS = 20 * TICK_HZ;
+export const KNEEL_TICKS = 3 * TICK_HZ;
+export const START_LIVES = 3;
+export const MAX_FLASKS = 9;
+
+export interface HeroStats {
+  hp: number;
+  walk: number;
+  run: number;
+  dmg: [number, number, number];
+  reach: number;
+  depth: number;
+  atkTicks: number;
+  jump: number;
+}
+
+export const HERO: HeroStats[] = [
+  { hp: 120, walk: 1.1, run: 2.2, dmg: [9, 10, 19], reach: 34, depth: 12, atkTicks: 17, jump: 5.6 },
+  { hp: 90, walk: 1.5, run: 2.9, dmg: [6, 6, 13], reach: 28, depth: 12, atkTicks: 11, jump: 6.4 },
+  { hp: 100, walk: 1.3, run: 2.5, dmg: [7, 8, 15], reach: 44, depth: 10, atkTicks: 14, jump: 6.0 },
+  { hp: 95, walk: 1.35, run: 2.6, dmg: [7, 7, 14], reach: 38, depth: 18, atkTicks: 13, jump: 6.1 },
+];
+
+export interface FoeStats {
+  hp: number;
+  speed: number;
+  dmg: number;
+  reach: number;
+  windup: number;
+  cooldown: number;
+  score: number;
+  heavy: boolean;
+}
+
+export const FOE: Record<number, FoeStats> = {
+  [K_HUSK]: { hp: 34, speed: 0.75, dmg: 7, reach: 26, windup: 22, cooldown: 70, score: 100, heavy: false },
+  [K_RAIDER]: { hp: 46, speed: 1.15, dmg: 9, reach: 30, windup: 16, cooldown: 55, score: 180, heavy: false },
+  [K_BRUTE]: { hp: 110, speed: 0.55, dmg: 18, reach: 34, windup: 36, cooldown: 90, score: 400, heavy: true },
+  [K_BOSS]: { hp: 420, speed: 0.8, dmg: 20, reach: 40, windup: 34, cooldown: 60, score: 3000, heavy: true },
+  [K_REVENANT]: { hp: 260, speed: 1.3, dmg: 13, reach: 36, windup: 14, cooldown: 45, score: 2500, heavy: false },
+  [K_ARCHER]: { hp: 30, speed: 0.9, dmg: 8, reach: 200, windup: 28, cooldown: 120, score: 220, heavy: false },
+  [K_SHIELD]: { hp: 70, speed: 0.6, dmg: 10, reach: 28, windup: 24, cooldown: 80, score: 300, heavy: false },
+  [K_HEXER]: { hp: 40, speed: 0.8, dmg: 12, reach: 240, windup: 30, cooldown: 170, score: 350, heavy: false },
+  [K_WISP]: { hp: 12, speed: 1.6, dmg: 5, reach: 14, windup: 0, cooldown: 80, score: 80, heavy: false },
+  [K_BOMBER]: { hp: 26, speed: 1.5, dmg: 22, reach: 24, windup: 34, cooldown: 0, score: 200, heavy: false },
+};
+
+type Spawn = [kind: number, side: number, depth: number, mount?: number];
+export interface WaveDef {
+  x: number; // camera locks when its right edge reaches this
+  foes: Spawn[]; // side -1 left, 1 right
+  crab?: boolean; // a hoard crab scuttles through once the wave is cleared
+}
+export interface StageDef {
+  name: string;
+  boss: string;
+  len: number;
+  waves: WaveDef[];
+  pits: [x0: number, x1: number, y0: number, y1: number][];
+  props: [x: number, y: number, type: number][];
+  hazard: { every: number; dmg: number } | null; // telegraphed strikes while a wave is live
+}
+
+const H = K_HUSK, R = K_RAIDER, B = K_BRUTE, A = K_ARCHER, S = K_SHIELD, X = K_HEXER, W = K_WISP, M = K_BOMBER;
+
+export const STAGES: StageDef[] = [
+  {
+    name: 'Kilnroad Outskirts', boss: 'Kiln Matron Vesh', len: 2100, pits: [], hazard: null,
+    props: [[260, 30, 0], [300, 36, 0], [470, 72, 1], [820, 20, 0], [1180, 64, 2], [1260, 30, 1], [1700, 50, 0], [1730, 58, 0], [1900, 40, 3]],
+    waves: [
+      { x: 620, foes: [[H, 1, 20], [H, 1, 60], [H, -1, 40]] },
+      { x: 1040, foes: [[H, 1, 15], [R, 1, 45], [H, -1, 70], [A, 1, 30]], crab: true },
+      { x: 1500, foes: [[R, 1, 40, K_RAM], [H, 1, 70], [H, -1, 20], [B, 1, 50], [M, -1, 60]] },
+      { x: 2100, foes: [[K_BOSS, 1, 43], [H, -1, 20], [H, -1, 66]], crab: true },
+    ],
+  },
+  {
+    name: 'Mirefen Hollow', boss: 'Bog-Mother Ysh', len: 2300, hazard: { every: 420, dmg: 10 },
+    pits: [[900, 985, 56, 86], [1480, 1570, 0, 28]],
+    props: [[240, 60, 2], [420, 20, 0], [700, 40, 1], [1150, 30, 2], [1190, 70, 0], [1700, 60, 1], [2050, 30, 3], [2090, 62, 2]],
+    waves: [
+      { x: 600, foes: [[W, 1, 20], [W, 1, 60], [W, -1, 40], [H, 1, 43], [H, -1, 70]] },
+      { x: 1080, foes: [[A, 1, 20], [A, 1, 66], [R, -1, 30], [R, 1, 50], [M, -1, 60]], crab: true },
+      { x: 1560, foes: [[R, 1, 43, K_TOAD], [W, -1, 20], [W, 1, 70], [M, 1, 30], [M, -1, 55], [H, 1, 60]] },
+      { x: 1960, foes: [[B, 1, 43], [A, -1, 20], [A, 1, 70], [W, 1, 30], [W, -1, 60], [W, 1, 50]], crab: true },
+      { x: 2300, foes: [[K_BOSS, 1, 43], [H, -1, 25], [H, -1, 62]] },
+    ],
+  },
+  {
+    name: 'The Sundered Span', boss: 'Span-Warden Orrik', len: 2500, hazard: { every: 300, dmg: 14 },
+    pits: [[700, 790, 0, 30], [1250, 1350, 56, 86], [1800, 1880, 0, 26], [1800, 1880, 60, 86]],
+    props: [[330, 50, 1], [520, 70, 0], [900, 60, 2], [1480, 30, 0], [1510, 40, 1], [2200, 43, 3]],
+    waves: [
+      { x: 600, foes: [[S, 1, 60], [S, 1, 30], [R, -1, 45], [R, -1, 70]] },
+      { x: 1100, foes: [[B, 1, 40], [A, 1, 15], [A, 1, 70], [R, -1, 50, K_RAM]], crab: true },
+      { x: 1620, foes: [[S, -1, 30], [S, 1, 60], [B, 1, 20], [R, -1, 70], [A, 1, 43], [R, 1, 43]] },
+      { x: 2040, foes: [[R, 1, 30, K_RAM], [R, -1, 60, K_RAM], [M, 1, 50], [M, 1, 75], [H, -1, 20]], crab: true },
+      { x: 2500, foes: [[K_BOSS, 1, 43], [S, -1, 25], [S, -1, 62]] },
+    ],
+  },
+  {
+    name: 'Frostspine Pass', boss: 'Rime Jarl Hald', len: 2600, hazard: { every: 280, dmg: 14 },
+    pits: [[1000, 1090, 0, 30], [1700, 1800, 58, 86]],
+    props: [[280, 40, 0], [560, 20, 2], [820, 66, 1], [1300, 50, 0], [1340, 60, 0], [1900, 30, 1], [2300, 43, 3], [2340, 70, 2]],
+    waves: [
+      { x: 560, foes: [[X, 1, 43], [H, 1, 20], [H, 1, 66], [H, -1, 43], [W, -1, 20], [W, 1, 60]] },
+      { x: 1100, foes: [[B, 1, 30], [B, -1, 60], [A, 1, 15], [A, 1, 72], [X, -1, 20]], crab: true },
+      { x: 1640, foes: [[R, 1, 43, K_HOUND], [S, 1, 20], [S, -1, 66], [W, 1, 30], [W, -1, 50], [W, 1, 70]] },
+      { x: 2140, foes: [[X, 1, 20], [X, -1, 66], [B, 1, 43], [M, -1, 30], [M, 1, 60], [R, 1, 75], [R, -1, 15]], crab: true },
+      { x: 2600, foes: [[K_BOSS, 1, 43], [X, -1, 43]] },
+    ],
+  },
+  {
+    name: 'Hall of the Cinder Crown', boss: 'The Crowned Ember', len: 2800, hazard: { every: 240, dmg: 16 },
+    pits: [[900, 1000, 30, 56]],
+    props: [[300, 14, 2], [300, 74, 2], [640, 43, 1], [1300, 20, 0], [1330, 68, 0], [1900, 43, 3], [2400, 16, 2], [2400, 72, 2], [2440, 43, 1]],
+    waves: [
+      { x: 560, foes: [[B, 1, 43], [S, 1, 15], [S, 1, 70], [A, -1, 30], [A, -1, 60]] },
+      { x: 1160, foes: [[R, 1, 43, K_TOAD], [R, -1, 43, K_RAM], [R, 1, 20, K_HOUND], [X, -1, 70], [H, 1, 70]], crab: true },
+      { x: 1700, foes: [[B, 1, 25], [B, -1, 60], [M, 1, 60], [M, -1, 25], [M, 1, 43], [W, -1, 43], [W, 1, 15], [W, 1, 75]] },
+      { x: 2240, foes: [[S, 1, 30], [S, -1, 56], [X, 1, 15], [X, -1, 72], [A, 1, 72], [A, -1, 15], [B, 1, 43]], crab: true },
+      { x: 2800, foes: [[K_BOSS, 1, 43], [B, -1, 43]] },
+    ],
+  },
+];
+
+// Revenants ambush on the wave before each stage's boss.
+export function revenantWave(stage: number): number {
+  return STAGES[stage].waves.length - 2;
+}

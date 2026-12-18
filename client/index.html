@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Cindercrown: Cursed Bloodlines</title>
+<style>
+  :root {
+    --ink: #120a14; --panel: rgba(22, 12, 26, 0.9); --line: #4a2a44; --text: #f4e8d8; --dim: #b8a2a8;
+    --ember: #ff7a2a; --gold: #ffd24a; --curse: #ff7be8;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #07040a; color: var(--text); font-family: var(--mono); overflow: hidden; }
+  body { display: grid; place-items: center; }
+  #screen {
+    position: relative; width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9;
+    background: var(--ink); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #game { image-rendering: pixelated; image-rendering: crisp-edges; }
+  #crt {
+    position: absolute; inset: 0; pointer-events: none; display: none;
+    background:
+      repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,0.28) 3px, rgba(0,0,0,0) 4px),
+      radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%);
+  }
+  #screen.crt #crt { display: block; }
+  .veil { position: absolute; inset: 0; display: none; overflow-y: auto; background: linear-gradient(rgba(12,6,14,0.55), rgba(12,6,14,0.88)); padding: 3.5% 5%; }
+  .veil.on { display: block; }
+  h1 { margin: 0; font-size: clamp(26px, 6.4vw, 68px); letter-spacing: 0.14em; line-height: 1; color: var(--gold); text-shadow: 0 0.06em 0 #9a2a1a, 0 0 0.5em rgba(255,122,42,0.55); }
+  .sub { margin: 0.5em 0 1.4em; font-size: clamp(10px, 1.5vw, 15px); letter-spacing: 0.42em; color: var(--curse); text-transform: uppercase; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 4%; align-items: start; }
+  @media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
+  label, .label { display: block; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); margin: 0 0 6px; }
+  input[type=text] {
+    width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--text); background: rgba(0,0,0,0.45);
+    border: 2px solid var(--line); border-radius: 0; outline: none; text-transform: none;
+  }
+  input[type=text]:focus-visible, button:focus-visible { border-color: var(--gold); outline: 2px solid var(--gold); outline-offset: 1px; }
+  .classes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 14px 0; }
+  button {
+    font: inherit; color: var(--text); background: rgba(0,0,0,0.45); border: 2px solid var(--line); padding: 10px 12px;
+    cursor: pointer; text-align: left; letter-spacing: 0.06em;
+  }
+  button:hover { border-color: var(--ember); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  .cls b { display: block; font-size: 13px; }
+  .cls span { display: block; font-size: 11px; color: var(--dim); margin-top: 3px; }
+  .cls[aria-pressed=true] { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, rgba(0,0,0,0.5)); }
+  .cls[aria-pressed=true] b { color: var(--c); }
+  .primary { background: var(--ember); border-color: var(--ember); color: #1a0a06; font-weight: 700; text-align: center; text-transform: uppercase; }
+  .primary:hover { background: var(--gold); border-color: var(--gold); }
+  .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .row .code { flex: 0 0 6.5em; text-transform: uppercase; letter-spacing: 0.3em; text-align: center; }
+  .note { min-height: 1.4em; margin-top: 10px; font-size: 12px; color: var(--curse); }
+  .board { border: 2px solid var(--line); background: var(--panel); padding: 10px 12px; margin-bottom: 12px; }
+  .board h2 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--gold); }
+  .board ol, .board ul { margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.55; }
+  .board li { display: flex; justify-content: space-between; gap: 10px; }
+  .board li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .board .num { color: var(--gold); font-variant-numeric: tabular-nums; flex: none; }
+  .board .taunt { color: var(--curse); }
+  .board .empty { color: var(--dim); }
+  #codeBig { font-size: clamp(34px, 9vw, 96px); letter-spacing: 0.3em; color: var(--gold); line-height: 1; margin: 4px 0 10px; }
+  #roster { list-style: none; margin: 0 0 14px; padding: 0; font-size: 15px; }
+  #roster li { padding: 7px 10px; border-left: 4px solid var(--c); background: rgba(0,0,0,0.4); margin-bottom: 5px; display: flex; justify-content: space-between; }
+  #roster li span { color: var(--dim); font-size: 12px; }
+  #bar { position: absolute; right: 6px; bottom: 6px; display: flex; gap: 4px; z-index: 5; }
+  #bar button { padding: 4px 8px; font-size: 10px; background: rgba(12,6,14,0.7); text-transform: uppercase; letter-spacing: 0.12em; }
+  #touch { display: none; position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+  @media (pointer: coarse) { #screen.playing #touch { display: block; } }
+  #touch button {
+    position: absolute; pointer-events: auto; width: 11%; aspect-ratio: 1; border-radius: 50%; text-align: center; padding: 0;
+    background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.35); font-size: 12px;
+  }
+  .hint { font-size: 11px; color: var(--dim); line-height: 1.6; margin-top: 12px; }
+  kbd { border: 1px solid var(--line); padding: 0 4px; color: var(--text); }
+</style>
+</head>
+<body>
+<div id="screen">
+  <canvas id="game"></canvas>
+  <canvas id="hud"></canvas>
+  <div id="crt"></div>
+
+  <div id="menu" class="veil on">
+    <h1>CINDERCROWN</h1>
+    <p class="sub">Cursed Bloodlines</p>
+    <div class="cols">
+      <div>
+        <label for="name">Your name</label>
+        <input id="name" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Nameless">
+        <div class="classes" id="classes"></div>
+        <div class="row">
+          <button id="create" class="primary">Create room</button>
+          <button id="solo">Solo run</button>
+        </div>
+        <div class="row">
+          <input id="code" class="code" type="text" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="Room code">
+          <button id="join">Join room</button>
+        </div>
+        <div class="note" id="note" role="status"></div>
+        <p class="hint">
+          <kbd>arrows</kbd>/<kbd>WASD</kbd> move &middot; <kbd>J</kbd> attack &middot; <kbd>K</kbd> jump &middot; <kbd>L</kbd> magic &middot; <kbd>E</kbd> mount / take weapon / kneel<br>
+          Double-tap <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> to dodge roll. Smash barrels and urns for weapons, runes and flasks.<br>
+          Open a ritual circle with <kbd>L</kbd>; allies who step in and press <kbd>L</kbd> fuse their element into the spell. Gamepads work too.
+        </p>
+      </div>
+      <div>
+        <div class="board"><h2>Crowns &amp; Fellowships</h2><ol id="leaders"><li class="empty">No bloodline has finished the road yet.</li></ol></div>
+        <div class="board"><h2>Hall of the Fallen</h2><ul id="fallen"><li class="empty">No revenants walk. Yet.</li></ul></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="lobby" class="veil">
+    <span class="label">Room code - share it</span>
+    <div id="codeBig">----</div>
+    <div class="cols">
+      <div>
+        <ul id="roster"></ul>
+        <div class="row">
+          <button id="start" class="primary">Start the run</button>
+          <button id="copy">Copy invite link</button>
+          <button id="leave">Leave</button>
+        </div>
+        <div class="note" id="lobbyNote" role="status"></div>
+      </div>
+      <p class="hint" style="margin-top:0">
+        Up to four heroes. Anyone can start; latecomers drop in mid-run.<br><br>
+        If your whole party falls, the highest scorer rises as a <b style="color:var(--curse)">revenant</b> that ambushes the next party on that stage.
+        Slay one to win its flasks and a cursed shard: faster strikes, and a whisper at the very end.
+      </p>
+    </div>
+  </div>
+
+  <div id="touch">
+    <button data-bit="4" style="left:2%;bottom:20%">&larr;</button>
+    <button data-bit="8" style="left:24%;bottom:20%">&rarr;</button>
+    <button data-bit="1" style="left:13%;bottom:38%">&uarr;</button>
+    <button data-bit="2" style="left:13%;bottom:3%">&darr;</button>
+    <button data-bit="16" style="right:14%;bottom:6%">ATK</button>
+    <button data-bit="32" style="right:2%;bottom:24%">JMP</button>
+    <button data-bit="64" style="right:14%;bottom:42%">MAG</button>
+    <button data-bit="128" style="right:26%;bottom:24%">USE</button>
+  </div>
+
+  <div id="bar">
+    <button id="quit" hidden>Leave</button>
+    <button id="crtBtn">CRT</button>
+    <button id="muteBtn">Sound</button>
+  </div>
+</div>
+<script type="module" src="/main.js"></script>
+</body>
+</html>

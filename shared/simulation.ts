@@ -1,0 +1,1622 @@
+import * as C from './constants.ts';
+import type { Actor, Item, Player, State } from './types.ts';
+
+export function rnd(s: State): number {
+  let x = s.rng || 0x9e3779b9;
+  x ^= x << 13; x >>>= 0;
+  x ^= x >>> 17;
+  x ^= x << 5; x >>>= 0;
+  s.rng = x;
+  return x / 4294967296;
+}
+
+export function createState(seed: number, stage = 0): State {
+  const s: State = {
+    tick: 0, rng: (seed >>> 0) || 1, stage, phase: C.PH_PLAY, phaseT: 0, wave: 0, locked: 0,
+    camX: 0, nextId: 1, ending: C.END_NONE, winner: 255, revSlain: 0, hazT: 0,
+    players: [], actors: [], items: [],
+    revs: C.STAGES.map(() => ({ cls: 0, style: 0, flasks: 0 })),
+  };
+  spawnProps(s);
+  return s;
+}
+
+export function cloneState(s: State): State {
+  return {
+    ...s,
+    players: s.players.map((p) => ({ ...p })),
+    actors: s.actors.map((a) => ({ ...a })),
+    items: s.items.map((i) => ({ ...i })),
+    revs: s.revs.map((r) => ({ ...r })),
+  };
+}
+
+function nextId(s: State): number {
+  const id = s.nextId;
+  s.nextId = s.nextId >= 65000 ? 1 : s.nextId + 1;
+  return id;
+}
+
+function newActor(s: State, kind: number, x: number, y: number): Actor {
+  const a: Actor = {
+    id: nextId(s), kind, sub: 0, slot: -1, x, y, z: 0, vx: 0, vy: 0, vz: 0, face: 1,
+    hp: 1, maxHp: 1, st: C.ST_FREE, t: 0, combo: 0, buf: 0, hitstop: 0, flash: 0, inv: 0,
+    mount: 0, rider: 0, ai: 0, aiT: 0, target: 0, atkN: 0, hby: 0, hbn: 0, burn: 0, thrown: 0,
+    tapDir: 0, tapT: 0, run: 0, lastHit: -1, frz: 0, sp: 0,
+  };
+  s.actors.push(a);
+  return a;
+}
+
+function newItem(s: State, kind: number, x: number, y: number): Item {
+  const it: Item = { id: nextId(s), kind, x, y, z: 0, vx: 0, vz: 0, t: 0, a: 0, b: 0, c: 0, own: -1 };
+  s.items.push(it);
+  return it;
+}
+
+export function byId(s: State, id: number): Actor | undefined {
+  if (!id) return undefined;
+  for (const a of s.actors) if (a.id === id) return a;
+  return undefined;
+}
+
+export function isFoe(kind: number): boolean {
+  return (kind >= C.K_HUSK && kind <= C.K_REVENANT) || (kind >= C.K_ARCHER && kind <= C.K_BOMBER);
+}
+export function isMount(kind: number): boolean {
+  return kind === C.K_RAM || kind === C.K_TOAD || kind === C.K_HOUND;
+}
+
+export function boonLevel(p: Player, boon: number): number {
+  return (p.boons >>> (boon * 2)) & 3;
+}
+
+function playerOf(s: State, slot: number): Player | undefined {
+  if (slot < 0) return undefined;
+  for (const p of s.players) if (p.slot === slot) return p;
+  return undefined;
+}
+
+function spawnProps(s: State): void {
+  for (const [x, y, type] of C.STAGES[s.stage].props) {
+    const a = newActor(s, C.K_PROP, x, y);
+    a.sub = type;
+    a.hp = a.maxHp = type === C.PROP_CHEST ? 3 : 1;
+  }
+}
+
+function spawnHero(s: State, p: Player): void {
+  const a = newActor(s, C.K_HERO, s.camX + 70 + p.slot * 26, 18 + p.slot * 17);
+  a.sub = p.cls;
+  a.slot = p.slot;
+  a.hp = a.maxHp = C.HERO[p.cls].hp + 20 * boonLevel(p, C.BOON_VIGOR);
+  a.z = 130;
+  a.st = C.ST_AIR;
+  a.inv = 120;
+  p.actor = a.id;
+  p.respawn = 0;
+}
+
+export function addPlayer(s: State, slot: number, cls: number): void {
+  let p = s.players.find((q) => q.slot === slot);
+  if (!p) {
+    p = {
+      slot, cls, conn: 1, actor: 0, lives: C.START_LIVES, flasks: 1, shards: 0, score: 0,
+      inp: 0, prev: 0, ack: 0, respawn: 0, jumps: 0, attacks: 0, mountKills: 0, kneel: 0, duelDmg: 0,
+      wpn: 0, uses: 0, rune: 0, boons: 0, opt: 0, pick: 1, picked: 1, chain: 0, chainT: 0,
+    };
+    s.players.push(p);
+    s.players.sort((a, b) => a.slot - b.slot);
+  }
+  p.conn = 1;
+  p.cls = cls < C.CLASS_COUNT ? cls : 0;
+  p.inp = p.prev = 0;
+  p.ack = 0;
+  if (p.lives < 1) p.lives = 1;
+  if (!byId(s, p.actor) && s.phase <= C.PH_CLEAR) spawnHero(s, p);
+}
+
+export function removePlayer(s: State, slot: number): void {
+  const p = s.players.find((q) => q.slot === slot);
+  if (!p) return;
+  p.conn = 0;
+  p.inp = p.prev = 0;
+  const a = byId(s, p.actor);
+  if (a) {
+    dismount(s, a);
+    a.kind = 0;
+  }
+  p.actor = 0;
+  s.actors = s.actors.filter((x) => x.kind !== 0);
+}
+
+export function inPit(s: State, x: number, y: number): boolean {
+  for (const [x0, x1, y0, y1] of C.STAGES[s.stage].pits) {
+    if (x > x0 && x < x1 && y >= y0 && y <= y1) return true;
+  }
+  return false;
+}
+
+function dismount(s: State, a: Actor): void {
+  const m = byId(s, a.mount);
+  if (m) {
+    m.rider = 0;
+    m.aiT = 0;
+    m.st = C.ST_FREE;
+    m.z = 0;
+  }
+  a.mount = 0;
+}
+
+function freeze(v: Actor, ticks: number): void {
+  if (v.kind === C.K_PROP || v.kind === C.K_CRAB || v.hp <= 0) return;
+  if (v.kind === C.K_BOSS || v.kind === C.K_REVENANT) ticks *= 0.3;
+  if (v.kind === C.K_HERO) ticks = Math.min(ticks, 45);
+  v.frz = Math.max(v.frz, Math.round(ticks));
+}
+
+function drop(s: State, kind: number, x: number, y: number, a = 0): Item {
+  const it = newItem(s, kind, x, y);
+  it.vz = 3 + rnd(s) * 1.5;
+  it.vx = (rnd(s) - 0.5) * 3;
+  it.a = a;
+  return it;
+}
+
+function dropRune(s: State, x: number, y: number): void {
+  drop(s, C.IT_RUNE, x, y, 1 << Math.floor(rnd(s) * 4));
+}
+function dropWeapon(s: State, x: number, y: number): void {
+  drop(s, C.IT_WEAPON, x, y, 1 + Math.floor(rnd(s) * (C.WEAPONS.length - 1)));
+}
+
+function breakProp(s: State, v: Actor): void {
+  const r = rnd(s);
+  if (v.sub === C.PROP_CHEST) {
+    dropWeapon(s, v.x, v.y);
+    dropRune(s, v.x, v.y);
+    drop(s, C.IT_FLASK, v.x, v.y);
+  } else if (v.sub === C.PROP_CRATE) {
+    if (r < 0.4) dropWeapon(s, v.x, v.y);
+    else if (r < 0.6) dropRune(s, v.x, v.y);
+    else drop(s, C.IT_FLASK, v.x, v.y);
+  } else if (v.sub === C.PROP_URN) {
+    if (r < 0.45) dropRune(s, v.x, v.y);
+    else if (r < 0.85) drop(s, C.IT_FLASK, v.x, v.y);
+  } else if (r < 0.35) {
+    drop(s, C.IT_BREAD, v.x, v.y);
+  } else if (r < 0.6) {
+    drop(s, C.IT_FLASK, v.x, v.y);
+  }
+  v.kind = 0;
+}
+
+function canHit(s: State, a: Actor, v: Actor): boolean {
+  if (v === a || v.kind === 0 || isMount(v.kind)) return false;
+  if (a.kind === C.K_HERO) {
+    return isFoe(v.kind) || v.kind === C.K_CRAB || v.kind === C.K_PROP || (s.phase === C.PH_DUEL && v.kind === C.K_HERO);
+  }
+  if (a.thrown) return isFoe(v.kind) || v.kind === C.K_PROP;
+  return v.kind === C.K_HERO;
+}
+
+/** kb: 0 none, 1 stagger, 2 knockdown. Returns true when the hit landed (or was blocked). */
+function damage(s: State, v: Actor, dmg: number, kb: number, dir: number, src: Actor | null, slot: number): boolean {
+  if (v.inv > 0 || v.st === C.ST_DEAD || v.st === C.ST_FALL || v.st === C.ST_GETUP || v.hp <= 0) return false;
+  if (v.st === C.ST_DOWN && v.z <= 0 && v.vz === 0) return false; // lying on the ground
+  if (src) {
+    if (v.hby === src.id && v.hbn === src.atkN) return false;
+    v.hby = src.id;
+    v.hbn = src.atkN;
+  }
+  if (v.kind === C.K_CRAB) {
+    v.flash = 6;
+    v.inv = 14;
+    if (v.combo < 4) {
+      v.combo++;
+      const it = newItem(s, rnd(s) < 0.7 ? C.IT_FLASK : C.IT_BREAD, v.x, v.y);
+      it.vz = 3.4;
+      it.vx = dir * (0.6 + rnd(s));
+    }
+    return true;
+  }
+  if (v.kind === C.K_PROP) {
+    v.flash = 6;
+    if (--v.hp <= 0) breakProp(s, v);
+    return true;
+  }
+  // Shield-bearers (and the Span-Warden) turn aside light blows from the front.
+  const shielded = v.kind === C.K_SHIELD || (v.kind === C.K_BOSS && v.sub === 2);
+  if (shielded && src && kb < 2 && v.frz === 0 && (v.st === C.ST_FREE || v.st === C.ST_WINDUP) && Math.sign(src.x - v.x) === v.face) {
+    v.buf = 10;
+    src.hitstop = 6;
+    return true;
+  }
+  const p = playerOf(s, slot);
+  if (p && src && src.kind === C.K_HERO) dmg *= 1 + 0.15 * boonLevel(p, C.BOON_MIGHT);
+  if (v.frz > 0) {
+    dmg *= 1.5;
+    if (kb === 2) v.frz = 0;
+  }
+  dmg = Math.max(1, Math.round(dmg));
+  v.hp -= dmg;
+  v.flash = 7;
+  if (kb > 0) {
+    v.hitstop = kb === 2 ? 5 : 3;
+    if (src) src.hitstop = v.hitstop;
+  }
+  if (p) {
+    p.score += dmg * 10;
+    if (v.kind === C.K_HERO) {
+      p.duelDmg = Math.min(65000, p.duelDmg + dmg);
+    } else {
+      p.chain = Math.min(999, p.chain + 1);
+      p.chainT = 150;
+      p.score += Math.min(50, p.chain) * 5;
+      if (src && src.kind === C.K_HERO) {
+        const leech = boonLevel(p, C.BOON_LEECH);
+        if (leech) src.hp = Math.min(src.maxHp, src.hp + leech);
+        const ember = boonLevel(p, C.BOON_EMBER);
+        if (ember) v.burn = Math.max(v.burn, 60 * ember);
+      }
+    }
+    if (v.hp <= 0 && isFoe(v.kind)) {
+      p.score += C.FOE[v.kind].score;
+      if (src && src.kind === C.K_HERO && src.mount) p.mountKills++;
+    }
+    v.lastHit = slot;
+  }
+  if (v.kind === C.K_HERO) {
+    const vp = playerOf(s, v.slot);
+    if (vp) {
+      vp.chain = 0;
+      const thorns = boonLevel(vp, C.BOON_THORNS);
+      if (thorns && src && isFoe(src.kind) && src.hp > 1) {
+        src.hp = Math.max(1, src.hp - 4 * thorns);
+        src.flash = 5;
+      }
+    }
+  }
+  const dead = v.hp <= 0;
+  if (dead) {
+    v.hp = 0;
+    v.frz = 0;
+  }
+  if (v.mount && (kb === 2 || dead)) dismount(s, v);
+  const armored = v.kind === C.K_BOSS || v.kind === C.K_BRUTE;
+  if (dead || (kb === 2 && v.kind !== C.K_BOSS)) {
+    v.st = C.ST_DOWN;
+    v.t = 0;
+    v.buf = 0;
+    v.vx = dir * (dead ? 2.2 : 2.6);
+    v.vy = 0;
+    v.vz = kb === 0 ? 2 : 4.2;
+    v.z = Math.max(v.z, 0.1);
+    v.run = 0;
+  } else if (kb >= 1) {
+    if (armored && (v.st === C.ST_WINDUP || v.st === C.ST_ATTACK || v.st === C.ST_TACKLE)) return true;
+    if (v.z > 0 && v.kind === C.K_HERO) {
+      v.st = C.ST_DOWN; v.t = 0; v.buf = 0; v.vx = dir * 1.6; v.vy = 0; v.vz = 2.5;
+    } else {
+      v.st = C.ST_HURT; v.t = 0; v.vx = dir * 0.9; v.vy = 0;
+    }
+    v.run = 0;
+  }
+  return true;
+}
+
+interface StrikeOpts { back?: number; depth?: number; burn?: number; frz?: number }
+
+function strike(s: State, a: Actor, dmg: number, reach: number, kb: number, slot: number, o: StrikeOpts = {}): number {
+  const back = o.back ?? 6;
+  const depth = o.depth ?? 12;
+  let hits = 0;
+  for (const v of s.actors) {
+    if (!canHit(s, a, v)) continue;
+    const dx = (v.x - a.x) * a.face;
+    if (dx < -back || dx > reach) continue;
+    if (Math.abs(v.y - a.y) > depth || Math.abs(v.z - a.z) > 34) continue;
+    if (damage(s, v, dmg, kb, a.face, a, slot)) {
+      hits++;
+      if (o.burn) v.burn = Math.max(v.burn, o.burn);
+      if (o.frz) freeze(v, o.frz);
+    }
+  }
+  return hits;
+}
+
+/** Everything a blast or spell from `team` can hurt: 0 = heroes' side, 1 = foes' side, 2 = both. */
+function targetsOf(s: State, team: number, props = false): Actor[] {
+  const out: Actor[] = [];
+  for (const a of s.actors) {
+    const hero = a.kind === C.K_HERO;
+    const foe = isFoe(a.kind) || (props && (a.kind === C.K_PROP || a.kind === C.K_CRAB));
+    if (!(team === 0 ? foe : team === 1 ? hero : hero || foe)) continue;
+    if (a.st === C.ST_DEAD || a.st === C.ST_FALL || a.hp <= 0) continue;
+    if (a.x < s.camX - 30 || a.x > s.camX + C.VIEW_W + 30) continue;
+    out.push(a);
+  }
+  return out;
+}
+
+function blast(s: State, x: number, y: number, radius: number, dmg: number, team: number, slot: number, frz = 0): void {
+  for (const v of targetsOf(s, team, true)) {
+    const dx = v.x - x;
+    const dy = (v.y - y) * 2;
+    if (dx * dx + dy * dy > radius * radius || v.z > 40) continue;
+    if (damage(s, v, dmg, 2, dx >= 0 ? 1 : -1, null, v.kind === C.K_HERO ? -1 : slot) && frz) freeze(v, frz);
+  }
+}
+
+function hazard(s: State, x: number, y: number, look: number, dmg: number, team: number, delay = 55): void {
+  const it = newItem(s, C.IT_HAZARD, Math.max(s.camX + 12, Math.min(s.camX + C.VIEW_W - 12, x)), Math.max(2, Math.min(C.DEPTH - 2, y)));
+  it.t = delay;
+  it.a = look;
+  it.b = Math.max(1, Math.round(dmg));
+  it.c = team;
+}
+
+function physics(s: State, a: Actor): void {
+  a.x += a.vx;
+  a.y += a.vy;
+  if (a.y < 0) a.y = 0;
+  if (a.y > C.DEPTH) a.y = C.DEPTH;
+  if (a.kind === C.K_HERO) {
+    const lo = s.camX + 10;
+    const hi = s.camX + C.VIEW_W - 10;
+    if (a.x < lo) a.x = lo;
+    if (a.x > hi) a.x = hi;
+  }
+  if (a.z > 0 || a.vz > 0) {
+    a.vz -= C.GRAVITY;
+    a.z += a.vz;
+    if (a.z <= 0) {
+      a.z = 0;
+      a.vz = 0;
+    }
+  }
+}
+
+export interface Swing { dmg: [number, number, number]; reach: number; depth: number; ticks: number; burn: number; heavy: boolean; kind: string }
+
+export function swingOf(p: Player): Swing {
+  const h = C.HERO[p.cls];
+  const w = C.WEAPONS[p.wpn] ?? C.WEAPONS[0];
+  const reach = (w.reach || h.reach) + 6 * boonLevel(p, C.BOON_REACH);
+  const ticks = (w.ticks || h.atkTicks) * (p.shards > 0 ? 0.75 : 1) * (1 - 0.1 * boonLevel(p, C.BOON_FRENZY));
+  return {
+    dmg: [h.dmg[0] + w.dmg, h.dmg[1] + w.dmg, h.dmg[2] + w.dmg],
+    reach, depth: w.depth || h.depth, ticks: Math.max(6, Math.round(ticks)),
+    burn: w.burn, heavy: w.heavy, kind: p.wpn ? w.kind : 'melee',
+  };
+}
+
+function startAttackHero(a: Actor, p: Player): void {
+  p.attacks++;
+  a.t = 0;
+  a.buf = 0;
+  a.atkN = (a.atkN + 1) & 255;
+  if (a.mount) a.st = C.ST_MOUNTATK;
+  else if (a.run) a.st = C.ST_TACKLE;
+  else {
+    a.st = C.ST_ATTACK;
+    a.combo = 0;
+  }
+}
+
+function doMagic(s: State, a: Actor, p: Player): void {
+  if (p.flasks < 1) return;
+  const elements = (1 << p.cls) | p.rune;
+  const power = p.flasks + boonLevel(p, C.BOON_ALCHEMY);
+  for (const it of s.items) {
+    if (it.kind !== C.IT_RITUAL) continue;
+    const dx = it.x - a.x;
+    const dy = (it.y - a.y) * 2;
+    if (dx * dx + dy * dy > C.RITUAL_RADIUS * C.RITUAL_RADIUS) continue;
+    if (it.c & (1 << p.slot)) return;
+    it.a |= elements;
+    it.b = Math.min(C.MAX_FLASKS, it.b + power);
+    it.c |= 1 << p.slot;
+    p.flasks = 0;
+    p.rune = 0;
+    a.st = C.ST_CAST;
+    a.t = 0;
+    return;
+  }
+  const it = newItem(s, C.IT_RITUAL, a.x, a.y);
+  it.t = C.RITUAL_TICKS;
+  it.a = elements;
+  it.b = Math.min(C.MAX_FLASKS, power);
+  it.c = 1 << p.slot;
+  it.own = p.slot;
+  p.flasks = 0;
+  p.rune = 0;
+  if (!a.mount) {
+    a.st = C.ST_CAST;
+    a.t = 0;
+  }
+}
+
+function useAction(s: State, a: Actor, p: Player): void {
+  if (a.mount) {
+    dismount(s, a);
+    a.vz = 3.4;
+    a.z = 0.1;
+    a.st = C.ST_AIR;
+    return;
+  }
+  for (const it of s.items) {
+    if (it.kind !== C.IT_WEAPON || it.z > 6) continue;
+    if (Math.abs(it.x - a.x) < 16 && Math.abs(it.y - a.y) < 11) {
+      p.wpn = it.a;
+      p.uses = C.WEAPONS[it.a].uses;
+      p.score += 50;
+      it.kind = 0;
+      return;
+    }
+  }
+  for (const m of s.actors) {
+    if (!isMount(m.kind) || m.rider) continue;
+    if (Math.abs(m.x - a.x) < 28 && Math.abs(m.y - a.y) < 14) {
+      m.rider = a.id;
+      m.aiT = 0;
+      m.st = C.ST_FREE;
+      a.mount = m.id;
+      a.run = 0;
+      return;
+    }
+  }
+}
+
+function shoot(s: State, a: Actor, type: number, dmg: number, team: number, slot: number, speed: number, dy = 0): void {
+  const it = newItem(s, C.IT_PROJ, a.x + a.face * 12, Math.max(0, Math.min(C.DEPTH, a.y + dy)));
+  it.z = a.z + 16;
+  it.vx = a.face * speed;
+  it.a = type;
+  it.b = Math.max(1, Math.round(dmg));
+  it.c = team;
+  it.own = slot;
+  if (type === C.PR_BOMB) it.vz = 3.6;
+}
+
+function spendWeapon(p: Player): void {
+  if (!p.wpn) return;
+  if (p.uses > 0) p.uses--;
+  if (p.uses === 0) p.wpn = 0;
+}
+
+function updateHero(s: State, a: Actor, p: Player): void {
+  const st = C.HERO[a.sub];
+  const inp = p.inp;
+  const pressed = inp & ~p.prev;
+  const dx = (inp & C.IN_RIGHT ? 1 : 0) - (inp & C.IN_LEFT ? 1 : 0);
+  const dy = (inp & C.IN_DOWN ? 1 : 0) - (inp & C.IN_UP ? 1 : 0);
+  const quick = 1 + 0.1 * boonLevel(p, C.BOON_SWIFT);
+  const mount = byId(s, a.mount);
+  if (a.mount && !mount) a.mount = 0;
+  a.t++;
+  if (a.st !== C.ST_KNEEL) p.kneel = 0;
+  if (a.tapT > 0) a.tapT--;
+
+  switch (a.st) {
+    case C.ST_FREE: {
+      const tap = pressed & C.IN_RIGHT ? 1 : pressed & C.IN_LEFT ? -1 : pressed & C.IN_DOWN ? 2 : pressed & C.IN_UP ? -2 : 0;
+      let roll = 0;
+      if (tap) {
+        if (a.tapDir === tap && a.tapT > 0 && !mount) {
+          if (tap === 1 || tap === -1) a.run = 1;
+          else roll = tap > 0 ? 1 : -1;
+        }
+        a.tapDir = tap;
+        a.tapT = 14;
+      }
+      if (dx === 0) a.run = 0;
+      const mountSpeed = mount ? (mount.kind === C.K_RAM ? 2.1 : mount.kind === C.K_HOUND ? 2.4 : 1.7) : 0;
+      const speed = mountSpeed || (a.run ? st.run : st.walk) * quick;
+      a.vx = dx * speed;
+      a.vy = dy * speed * 0.6;
+      if (dx) a.face = dx;
+      if (roll) {
+        a.st = C.ST_ROLL;
+        a.t = 0;
+        a.vy = roll * 2.7;
+        a.inv = Math.max(a.inv, 14);
+        a.run = 0;
+      } else if (s.phase === C.PH_DUEL && inp & C.IN_USE && !mount) {
+        a.st = C.ST_KNEEL; a.t = 0; a.vx = a.vy = 0;
+      } else if (pressed & C.IN_ATTACK && pressed & C.IN_JUMP && !mount) {
+        startSpin(a, p);
+      } else if (pressed & C.IN_JUMP) {
+        a.vz = mount ? (mount.kind === C.K_TOAD ? 7.2 : 5.2) : st.jump;
+        a.z = 0.1;
+        a.st = C.ST_AIR;
+        a.t = 0;
+        p.jumps++;
+      } else if (pressed & C.IN_ATTACK) {
+        startAttackHero(a, p);
+        if ((a.st as number) === C.ST_ATTACK) a.vx = a.vy = 0;
+      } else if (pressed & C.IN_MAGIC) {
+        doMagic(s, a, p);
+      } else if (pressed & C.IN_USE && s.phase !== C.PH_DUEL) {
+        useAction(s, a, p);
+      }
+      break;
+    }
+    case C.ST_ROLL:
+      a.vx = dx * st.walk;
+      if (a.t >= 18) {
+        a.st = C.ST_FREE;
+        a.vy = 0;
+      }
+      break;
+    case C.ST_ATTACK: {
+      const sw = swingOf(p);
+      const dur = sw.ticks;
+      const hitT = Math.max(2, Math.floor(dur * 0.4));
+      a.vx = a.t < hitT && sw.kind === 'melee' ? a.face * 0.5 : 0;
+      a.vy = 0;
+      if (pressed & C.IN_JUMP && a.combo === 0 && a.t <= 4) {
+        startSpin(a, p);
+        break;
+      }
+      if (pressed & C.IN_ATTACK) a.buf = 1;
+      if (a.t === hitT) {
+        const finisher = a.combo === 2;
+        const might = 1 + 0.15 * boonLevel(p, C.BOON_MIGHT);
+        if (sw.kind === 'bow') {
+          shoot(s, a, C.PR_ARROW, sw.dmg[a.combo] * might, 0, p.slot, 6.5);
+          if (finisher) {
+            shoot(s, a, C.PR_ARROW, sw.dmg[0] * might, 0, p.slot, 6.5, -12);
+            shoot(s, a, C.PR_ARROW, sw.dmg[0] * might, 0, p.slot, 6.5, 12);
+          }
+        } else if (sw.kind === 'chakram') {
+          shoot(s, a, C.PR_CHAKRAM, sw.dmg[0] * might, 0, p.slot, 4.6);
+        } else if (sw.kind === 'bomb') {
+          shoot(s, a, C.PR_BOMB, sw.dmg[2] * might, 0, p.slot, 2.6);
+        } else {
+          const holdBack = dx === -a.face;
+          let thrown = false;
+          if (finisher && holdBack) {
+            for (const v of s.actors) {
+              if (!isFoe(v.kind) || v.kind === C.K_BOSS || v.kind === C.K_BRUTE || v.mount) continue;
+              const d = (v.x - a.x) * a.face;
+              if (d < -6 || d > sw.reach || Math.abs(v.y - a.y) > 12 || v.z > 26) continue;
+              if (damage(s, v, sw.dmg[2], 2, -a.face, a, p.slot)) {
+                v.thrown = 1;
+                v.atkN = (v.atkN + 1) & 255;
+                v.x = a.x - a.face * 10;
+                v.vx = -a.face * 3.6;
+                v.vz = 5;
+                a.face = -a.face;
+                thrown = true;
+                break;
+              }
+            }
+          }
+          if (!thrown) {
+            const rime = a.sub === C.CLS_RIME && finisher && !p.wpn;
+            strike(s, a, sw.dmg[a.combo], sw.reach, finisher || sw.heavy ? 2 : 1, p.slot, { depth: sw.depth, burn: sw.burn, frz: rime ? 50 : 0 });
+          }
+        }
+        spendWeapon(p);
+      }
+      if (a.t >= dur) {
+        if (a.buf && a.combo < 2) {
+          a.combo++;
+          a.t = 0;
+          a.buf = 0;
+          a.atkN = (a.atkN + 1) & 255;
+          if (dx) a.face = dx;
+        } else {
+          a.st = C.ST_FREE;
+          a.combo = 0;
+        }
+      }
+      break;
+    }
+    case C.ST_TACKLE:
+      a.vx = a.face * st.run * 1.25;
+      a.vy = 0;
+      strike(s, a, st.dmg[1] + 3, 20, 2, p.slot);
+      if (a.t >= 22) {
+        a.st = C.ST_FREE;
+        a.run = 0;
+      }
+      break;
+    case C.ST_AIR:
+    case C.ST_AIRATK: {
+      const speed = mount ? 1.8 : (a.run ? st.run : st.walk) * quick;
+      a.vx = dx * speed;
+      a.vy = dy * speed * 0.5;
+      if (dx && a.st === C.ST_AIR) a.face = dx;
+      if (a.st === C.ST_AIR && pressed & C.IN_ATTACK && a.vz !== 0) {
+        if (a.t <= 4 && !mount && a.inv === 0) {
+          startSpin(a, p);
+          break;
+        }
+        a.st = C.ST_AIRATK;
+        a.t = 0;
+        a.atkN = (a.atkN + 1) & 255;
+        p.attacks++;
+      }
+      if (a.st === C.ST_AIRATK && a.t < 18) {
+        // A running leap turns the air slash into a downward cleave.
+        if (a.run) strike(s, a, st.dmg[2] + 5, st.reach - 4, 2, p.slot);
+        else strike(s, a, st.dmg[1] + 1, st.reach - 6, 1, p.slot);
+      }
+      if (a.z <= 0 && a.vz === 0 && a.t > 1) {
+        a.st = C.ST_FREE;
+        a.t = 0;
+      }
+      break;
+    }
+    case C.ST_SPIN:
+      a.vx = a.vy = 0;
+      if (a.t >= 6 && a.t <= 18) {
+        strike(s, a, st.dmg[1], 34, 2, p.slot, { back: 34, depth: 16 });
+        if (a.t % 6 === 0) a.face = -a.face;
+      }
+      if (a.t >= 28) a.st = C.ST_FREE;
+      break;
+    case C.ST_MOUNTATK:
+      if (!mount) {
+        a.st = C.ST_FREE;
+        break;
+      }
+      a.vy = 0;
+      if (mount.kind === C.K_RAM) {
+        a.vx = a.face * 4;
+        strike(s, a, 16, 30, 2, p.slot);
+        if (a.t >= 30) a.st = C.ST_FREE;
+      } else if (mount.kind === C.K_HOUND) {
+        a.vx = 0;
+        if (a.t === 6 || a.t === 14 || a.t === 22) {
+          a.atkN = (a.atkN + 1) & 255;
+          strike(s, a, 7, 66, a.t === 22 ? 2 : 1, p.slot, { depth: 14, burn: 150 });
+        }
+        if (a.t >= 30) a.st = C.ST_FREE;
+      } else {
+        a.vx = 0;
+        if (a.t === 9) strike(s, a, 13, 92, 2, p.slot);
+        if (a.t >= 24) a.st = C.ST_FREE;
+      }
+      break;
+    case C.ST_CAST:
+      a.vx = a.vy = 0;
+      if (a.t >= 20) a.st = C.ST_FREE;
+      break;
+    case C.ST_KNEEL:
+      a.vx = a.vy = 0;
+      if (s.phase === C.PH_DUEL && inp & C.IN_USE) p.kneel = Math.min(60000, p.kneel + 1);
+      else a.st = C.ST_FREE;
+      break;
+    default:
+      updateCommon(s, a);
+      return;
+  }
+  physics(s, a);
+  if (a.z <= 0 && a.st !== C.ST_FALL) collect(s, a, p);
+}
+
+function startSpin(a: Actor, p: Player): void {
+  a.st = C.ST_SPIN;
+  a.t = 0;
+  a.z = 0;
+  a.vz = 0;
+  a.atkN = (a.atkN + 1) & 255;
+  a.run = 0;
+  if (a.hp > 4) a.hp -= 4;
+  p.attacks++;
+}
+
+function collect(s: State, a: Actor, p: Player): void {
+  for (const it of s.items) {
+    if (it.kind === 0 || it.t < 20 || it.z > 6) continue;
+    if (it.kind > C.IT_SHARD && it.kind !== C.IT_RUNE) continue;
+    if (Math.abs(it.x - a.x) > 14 || Math.abs(it.y - a.y) > 10) continue;
+    if (it.kind === C.IT_FLASK) {
+      if (p.flasks >= C.MAX_FLASKS) continue;
+      p.flasks++;
+    } else if (it.kind === C.IT_BREAD) {
+      if (a.hp >= a.maxHp) continue;
+      a.hp = Math.min(a.maxHp, a.hp + 35);
+    } else if (it.kind === C.IT_RUNE) {
+      if ((p.rune | (1 << p.cls)) & it.a) continue; // already carries that element
+      p.rune |= it.a;
+    } else {
+      p.shards = Math.min(9, p.shards + 1);
+    }
+    p.score += 50;
+    it.kind = 0;
+  }
+}
+
+/** States every actor shares: hurt, knocked down, getting up, dying, falling. */
+function updateCommon(s: State, a: Actor): void {
+  switch (a.st) {
+    case C.ST_HURT:
+      a.vx *= 0.85;
+      physics(s, a);
+      if (a.t >= 18) {
+        a.st = a.z > 0 ? C.ST_AIR : C.ST_FREE;
+        a.vx = 0;
+      }
+      break;
+    case C.ST_DOWN:
+      if (a.thrown && a.z > 0) strike(s, a, 10, 14, 2, a.lastHit, { back: 14 });
+      physics(s, a);
+      if (a.z <= 0 && a.vz === 0) {
+        a.vx = 0;
+        a.thrown = 0;
+        if (a.hp <= 0) {
+          a.st = C.ST_DEAD;
+          a.t = 0;
+        } else if (++a.buf > 34) {
+          a.st = C.ST_GETUP;
+          a.t = 0;
+          a.buf = 0;
+        }
+      }
+      break;
+    case C.ST_GETUP:
+      if (a.t >= 18) {
+        a.st = C.ST_FREE;
+        if (a.kind === C.K_HERO) a.inv = 40;
+      }
+      break;
+    case C.ST_FALL:
+      a.z -= 3;
+      if (a.t >= 36) {
+        if (a.kind === C.K_HERO) {
+          a.hp -= 25;
+          if (a.hp <= 0) {
+            a.hp = 0;
+            a.st = C.ST_DEAD;
+            a.t = 50;
+            a.z = -200;
+          } else {
+            a.x = Math.max(s.camX + 40, a.x - 70);
+            let y = C.DEPTH / 2;
+            for (let i = 0; i < 6 && inPit(s, a.x, y); i++) a.x -= 30;
+            if (inPit(s, a.x, y)) y = C.DEPTH;
+            a.y = y;
+            a.z = 110;
+            a.vx = a.vy = a.vz = 0;
+            a.st = C.ST_AIR;
+            a.t = 0;
+            a.inv = 100;
+          }
+        } else {
+          const p = playerOf(s, a.lastHit);
+          if (p && isFoe(a.kind)) p.score += C.FOE[a.kind].score;
+          a.hp = 0;
+          a.st = C.ST_DEAD;
+          a.t = 200;
+        }
+      }
+      break;
+    case C.ST_DEAD:
+      if (a.t >= 70) removeDead(s, a);
+      break;
+  }
+}
+
+function removeDead(s: State, a: Actor): void {
+  const lost = a.z < -50; // fell into a pit or blew itself up: nothing to drop
+  if (a.kind === C.K_HERO) {
+    const p = playerOf(s, a.slot);
+    if (p) {
+      p.actor = 0;
+      p.wpn = 0;
+      if (s.phase !== C.PH_DUEL) {
+        if (p.lives > 0) p.lives--;
+        if (p.lives > 0) p.respawn = 80;
+      }
+    }
+  } else if (a.kind === C.K_REVENANT) {
+    s.revSlain |= 1 << s.stage;
+    const n = Math.min(5, s.revs[s.stage].flasks) + 1;
+    for (let i = 0; i < n; i++) drop(s, C.IT_FLASK, a.x, a.y);
+    drop(s, C.IT_SHARD, a.x, a.y);
+    dropRune(s, a.x, a.y);
+  } else if (lost) {
+    // no loot
+  } else if (a.kind === C.K_BOSS) {
+    drop(s, C.IT_BREAD, a.x, a.y);
+    drop(s, C.IT_BREAD, a.x, a.y);
+    dropWeapon(s, a.x, a.y);
+  } else if (isFoe(a.kind)) {
+    const r = rnd(s);
+    if (r < 0.12) drop(s, C.IT_BREAD, a.x, a.y);
+    else if (r < 0.19) drop(s, C.IT_FLASK, a.x, a.y);
+    else if (r < 0.23) dropRune(s, a.x, a.y);
+    else if (r < 0.27) dropWeapon(s, a.x, a.y);
+  }
+  a.kind = 0;
+}
+
+function nearestHero(s: State, a: Actor, preferMounted: boolean): Actor | undefined {
+  let best: Actor | undefined;
+  let bestD = 1e9;
+  for (const h of s.actors) {
+    if (h.kind !== C.K_HERO || h.st === C.ST_DEAD || h.st === C.ST_FALL) continue;
+    let d = Math.abs(h.x - a.x) + Math.abs(h.y - a.y) * 2;
+    if (preferMounted && h.mount) d -= 400;
+    if (d < bestD) {
+      bestD = d;
+      best = h;
+    }
+  }
+  return best;
+}
+
+function bossSpecial(s: State, a: Actor, h: Actor, dmg: number): void {
+  const heroes = s.actors.filter((v) => v.kind === C.K_HERO && v.hp > 0);
+  const dir = h.x >= a.x ? 1 : -1;
+  switch (a.sub) {
+    case 0:
+      for (let i = 1; i <= 4; i++) hazard(s, a.x + dir * i * 46, a.y + (h.y - a.y) * (i / 4), 0, dmg, 1, 30 + i * 10);
+      break;
+    case 1:
+      for (const v of heroes) hazard(s, v.x, v.y, 1, dmg, 1);
+      spawnFoe(s, C.K_WISP, 1, 20, 0);
+      spawnFoe(s, C.K_WISP, -1, 66, 0);
+      break;
+    case 2:
+      for (const v of heroes) hazard(s, v.x + v.vx * 20, v.y, 2, dmg, 1, 45);
+      break;
+    case 3:
+      for (let i = -3; i <= 3; i++) hazard(s, h.x + i * 44, h.y, 3, dmg, 1, 50 + Math.abs(i) * 8);
+      break;
+    default:
+      for (const v of heroes) hazard(s, v.x, v.y, 4, dmg, 1);
+      for (let i = 0; i < 6; i++) hazard(s, a.x + Math.cos(i) * 70, a.y + Math.sin(i) * 30, 4, dmg, 1, 70);
+  }
+}
+
+function updateFoe(s: State, a: Actor): void {
+  const base = C.FOE[a.kind];
+  const rev = a.kind === C.K_REVENANT ? s.revs[s.stage] : null;
+  const mount = byId(s, a.mount);
+  if (a.mount && !mount) a.mount = 0;
+  let dmg = base.dmg + s.stage * 1.5;
+  let cooldown = base.cooldown;
+  let reach = base.reach;
+  let burn = 0;
+  if (rev) {
+    reach = C.HERO[a.sub].reach;
+    if (rev.style === C.STYLE_BERSERKER) { dmg += 4; cooldown *= 0.5; }
+    if (rev.style === C.STYLE_POISONER) { burn = 240; cooldown *= 1.6; }
+  }
+  if (mount) reach = mount.kind === C.K_TOAD ? 84 : mount.kind === C.K_HOUND ? 58 : 30;
+  if (mount && mount.kind === C.K_HOUND) burn = 150;
+  const ranged = a.kind === C.K_ARCHER || a.kind === C.K_HEXER;
+  const wisp = a.kind === C.K_WISP;
+  a.t++;
+  if (a.buf > 0 && a.st !== C.ST_DOWN) a.buf--;
+
+  switch (a.st) {
+    case C.ST_FREE: {
+      if (a.aiT > 0) a.aiT--;
+      let h = byId(s, a.target);
+      if (!h || h.kind !== C.K_HERO || h.st === C.ST_DEAD || (s.tick + a.id) % 30 === 0) {
+        h = nearestHero(s, a, rev?.style === C.STYLE_MOUNT_HUNTER);
+        a.target = h ? h.id : 0;
+      }
+      if (!h) {
+        a.vx = a.vy = 0;
+        break;
+      }
+      const melee = !ranged && !wisp && a.kind !== C.K_BOMBER;
+      let rank = 0;
+      if (melee) {
+        for (const o of s.actors) {
+          if (o === a) break;
+          if (isFoe(o.kind) && o.target === a.target && o.st <= C.ST_TACKLE && o.kind !== C.K_ARCHER && o.kind !== C.K_HEXER && o.kind !== C.K_WISP) rank++;
+        }
+      }
+      let engage = rank < 2 || a.kind === C.K_BOSS || a.kind === C.K_REVENANT;
+      if (burn && rev && a.aiT > 0) engage = false; // poisoners strike, then back away
+      const side = a.x < h.x ? -1 : 1;
+      const adx = Math.abs(h.x - a.x);
+      const ady = Math.abs(h.y - a.y);
+      let gx: number;
+      let gy: number;
+      if (ranged) {
+        const want = a.kind === C.K_ARCHER ? 170 : 150;
+        gx = Math.max(s.camX + 16, Math.min(s.camX + C.VIEW_W - 16, h.x + side * want));
+        gy = a.kind === C.K_ARCHER ? h.y : Math.min(C.DEPTH, Math.max(0, h.y + ((a.id * 29) % 60) - 30));
+      } else if (wisp) {
+        gx = a.aiT > 0 ? h.x + side * 64 : h.x;
+        gy = a.aiT > 0 ? Math.min(C.DEPTH, Math.max(0, h.y + ((a.id * 29) % 50) - 25)) : h.y;
+      } else if (a.kind === C.K_BOMBER) {
+        gx = h.x;
+        gy = h.y;
+      } else {
+        gx = engage ? h.x + side * (reach - 8) : h.x + side * (72 + (a.id % 3) * 24);
+        gy = engage ? h.y : Math.min(C.DEPTH, Math.max(0, h.y + ((a.id * 29) % 50) - 25));
+      }
+      const speed = mount ? (mount.kind === C.K_HOUND ? 1.9 : 1.6) : base.speed + (rev ? 0 : s.stage * 0.05);
+      const ex = gx - a.x;
+      const ey = gy - a.y;
+      a.vx = Math.abs(ex) < speed ? ex : Math.sign(ex) * speed;
+      a.vy = Math.abs(ey) < speed * 0.6 ? ey : Math.sign(ey) * speed * 0.6;
+      if (!wisp) {
+        if (inPit(s, a.x + a.vx * 6, a.y)) a.vx = 0;
+        if (inPit(s, a.x + a.vx * 6, a.y + a.vy * 6)) a.vy = 0;
+      }
+      a.face = h.x >= a.x ? 1 : -1;
+      const ready = a.aiT === 0 && s.phase === C.PH_PLAY;
+      const half = a.hp < a.maxHp / 2;
+      if (a.kind === C.K_BOSS) a.sp++;
+      if (rev && a.combo === 0 && half && rev.flasks > 0) {
+        a.combo = 1;
+        const it = newItem(s, C.IT_SPELL, a.x, a.y);
+        it.a = 1 << a.sub;
+        it.b = Math.min(3, rev.flasks);
+        it.c = 1;
+        it.t = C.SPELL_TICKS[it.a];
+        a.st = C.ST_CAST;
+        a.t = 0;
+      } else if (a.kind === C.K_BOSS && a.combo === 0 && half) {
+        a.combo = 1;
+        spawnFoe(s, a.sub === 3 ? C.K_HEXER : C.K_HUSK, -1, 20, 0);
+        spawnFoe(s, a.sub >= 2 ? C.K_SHIELD : C.K_HUSK, 1, 66, 1);
+        if (a.sub === 4) {
+          const it = newItem(s, C.IT_SPELL, a.x, a.y);
+          it.a = C.EL_FLAME;
+          it.b = 3;
+          it.c = 1;
+          it.t = C.SPELL_TICKS[it.a];
+        }
+        a.st = C.ST_CAST;
+        a.t = 0;
+      } else if (a.kind === C.K_BOSS && a.sp >= (half ? 240 : 330) && s.phase === C.PH_PLAY) {
+        a.sp = 0;
+        bossSpecial(s, a, h, dmg * 0.7);
+        a.st = C.ST_CAST;
+        a.t = 0;
+      } else if (ranged) {
+        const aligned = a.kind === C.K_HEXER ? adx < 260 : ady < 8 && adx < 240 && adx > 40;
+        if (ready && aligned && a.x > s.camX + 4 && a.x < s.camX + C.VIEW_W - 4) {
+          a.vx = a.vy = 0;
+          a.t = 0;
+          a.st = C.ST_WINDUP;
+        }
+      } else if (wisp) {
+        if (ready && adx < 14 && ady < 9 && Math.abs(h.z - a.z) < 34) {
+          a.atkN = (a.atkN + 1) & 255;
+          strike(s, a, dmg, 16, 1, -1, { back: 16 });
+          a.aiT = Math.round(cooldown);
+        }
+      } else if (a.kind === C.K_BOMBER) {
+        if (adx < reach && ady < 10 && s.phase === C.PH_PLAY) {
+          a.vx = a.vy = 0;
+          a.t = 0;
+          a.st = C.ST_WINDUP;
+        }
+      } else if (ready && engage && adx <= reach && ady < 9 && h.z < 24) {
+        a.vx = a.vy = 0;
+        a.t = 0;
+        if (mount && mount.kind === C.K_RAM) {
+          a.st = C.ST_TACKLE;
+          a.atkN = (a.atkN + 1) & 255;
+        } else {
+          a.st = C.ST_WINDUP;
+        }
+      } else if (ready && ady < 10 && adx > 70 && adx < 150 && !mount) {
+        const dash = a.kind === C.K_RAIDER ? 0.02 : a.kind === C.K_BOSS ? 0.03 : rev ? 0.04 : 0;
+        if (dash && rnd(s) < dash) {
+          a.st = C.ST_TACKLE;
+          a.t = 0;
+          a.atkN = (a.atkN + 1) & 255;
+        }
+      }
+      break;
+    }
+    case C.ST_WINDUP:
+      a.vx = a.vy = 0;
+      if (a.t >= base.windup) {
+        a.st = C.ST_ATTACK;
+        a.t = 0;
+        a.atkN = (a.atkN + 1) & 255;
+      }
+      break;
+    case C.ST_ATTACK:
+      a.vx = a.vy = 0;
+      if (a.t === 4) {
+        const h = byId(s, a.target);
+        if (a.kind === C.K_BOSS) {
+          strike(s, a, dmg, 58, 2, -1, { back: 58, depth: 22, frz: a.sub === 3 ? 40 : 0 });
+        } else if (a.kind === C.K_ARCHER) {
+          shoot(s, a, C.PR_ARROW, dmg, 1, -1, 4.2);
+        } else if (a.kind === C.K_HEXER) {
+          if (h) hazard(s, h.x + h.vx * 12, h.y + h.vy * 12, 5, dmg, 1, 50);
+        } else if (a.kind === C.K_BOMBER) {
+          blast(s, a.x, a.y, 46, dmg, 2, a.lastHit);
+          a.hp = 0;
+          a.st = C.ST_DEAD;
+          a.t = 64;
+          a.z = -60; // spent: no loot, quick removal
+          break;
+        } else {
+          strike(s, a, dmg, reach + 4, base.heavy || !!mount ? 2 : 1, -1, { burn });
+        }
+      }
+      if (a.t >= 22) {
+        a.st = C.ST_FREE;
+        a.aiT = Math.round(cooldown * (0.7 + rnd(s) * 0.6));
+      }
+      break;
+    case C.ST_TACKLE: {
+      const boss = a.kind === C.K_BOSS;
+      a.vx = a.face * (boss ? 3.2 : mount ? 3.4 : 2.8);
+      a.vy = 0;
+      if (inPit(s, a.x + a.vx * 4, a.y)) a.vx = 0;
+      strike(s, a, dmg + 2, 22, 2, -1, { depth: boss ? 16 : 11, burn });
+      if (a.t >= (boss ? 46 : 28)) {
+        a.st = C.ST_FREE;
+        a.aiT = Math.round(cooldown);
+      }
+      break;
+    }
+    case C.ST_CAST:
+      a.vx = a.vy = 0;
+      if (a.t >= 30) a.st = C.ST_FREE;
+      break;
+    case C.ST_AIR:
+      if (a.z <= 0) a.st = C.ST_FREE;
+      break;
+    default:
+      updateCommon(s, a);
+      return;
+  }
+  if ((a.st as number) === C.ST_DEAD) return;
+  physics(s, a);
+  if (wisp) {
+    a.vz = 0;
+    a.z = 18 + Math.abs(((s.tick + a.id * 7) % 40) - 20) * 0.4;
+  }
+}
+
+function updateMount(s: State, a: Actor): void {
+  a.t++;
+  const rider = byId(s, a.rider);
+  if (a.rider && (!rider || rider.mount !== a.id)) {
+    a.rider = 0;
+    a.aiT = 0;
+    a.z = 0;
+  }
+  if (rider && rider.mount === a.id) {
+    a.x = rider.x;
+    a.y = rider.y;
+    a.z = rider.z;
+    a.face = rider.face;
+    a.vx = rider.vx;
+    a.st = rider.st === C.ST_MOUNTATK || rider.st === C.ST_TACKLE || rider.st === C.ST_ATTACK ? C.ST_MOUNTATK : C.ST_FREE;
+    a.flash = rider.flash;
+    return;
+  }
+  if (a.st === C.ST_LEAVE) {
+    a.face = -1;
+    a.x -= 1.5;
+    if (a.x < s.camX - 60) a.kind = 0;
+    return;
+  }
+  a.st = C.ST_FREE;
+  a.vx = 0;
+  if (++a.aiT > C.MOUNT_IDLE_TICKS) a.st = C.ST_LEAVE;
+}
+
+function updateCrab(s: State, a: Actor): void {
+  a.t++;
+  a.vx = a.combo >= 4 ? -2.6 : -1.25;
+  a.vy = ((a.t >> 5) & 1 ? 0.5 : -0.5);
+  a.face = -1;
+  physics(s, a);
+  if (a.x < s.camX - 40) a.kind = 0;
+}
+
+function spawnFoe(s: State, kind: number, side: number, depth: number, i: number, mountKind = 0): Actor {
+  const x = side > 0 ? s.camX + C.VIEW_W + 26 + i * 16 : s.camX - 26 - i * 16;
+  const a = newActor(s, kind, x, depth);
+  const n = Math.max(1, s.players.filter((p) => p.conn).length);
+  a.sub = s.stage;
+  a.hp = a.maxHp = Math.round(C.FOE[kind].hp * (1 + 0.4 * (n - 1)) * (1 + 0.1 * s.stage));
+  a.face = -side;
+  a.aiT = 20 + Math.floor(rnd(s) * 40);
+  if (mountKind) {
+    const m = newActor(s, mountKind, x, depth);
+    m.rider = a.id;
+    a.mount = m.id;
+  }
+  return a;
+}
+
+function pull(it: Item, v: Actor, force: number): void {
+  if (v.kind === C.K_BOSS) force *= 0.4;
+  const dx = it.x - v.x;
+  const dy = it.y - v.y;
+  if (Math.abs(dx) > 220) return;
+  v.x += Math.abs(dx) < force ? dx : Math.sign(dx) * force;
+  v.y += Math.abs(dy) < force * 0.5 ? dy : Math.sign(dy) * force * 0.5;
+}
+
+function updateSpell(s: State, it: Item): void {
+  const e = C.SPELL_TICKS[it.a] - it.t;
+  const power = it.b;
+  const team = it.c;
+  const slot = team === 0 ? it.own : -1;
+  const frost = (it.a & C.EL_FROST) !== 0;
+  const core = it.a & 7;
+  const base = (8 + 5 * power) * (frost && core ? 1.15 : 1);
+  const chill = frost ? 90 + power * 12 : 0;
+  const ts = targetsOf(s, team);
+  const dirOf = (v: Actor): number => (v.x >= it.x ? 1 : -1);
+  const hit = (v: Actor, dmg: number, kb: number): boolean => {
+    const ok = damage(s, v, dmg, kb, dirOf(v), null, slot);
+    if (ok && chill) freeze(v, chill);
+    return ok;
+  };
+  const nearest = (from: { x: number; y: number }, skip: Set<Actor>): Actor | undefined => {
+    let best: Actor | undefined;
+    let bd = 1e9;
+    for (const v of ts) {
+      if (skip.has(v)) continue;
+      const d = Math.abs(v.x - from.x) + Math.abs(v.y - from.y);
+      if (d < bd) { bd = d; best = v; }
+    }
+    return best;
+  };
+  const mend = (amount: number): void => {
+    for (const a of s.actors) {
+      if ((team === 0 ? a.kind === C.K_HERO : isFoe(a.kind)) && a.hp > 0) a.hp = Math.min(a.maxHp, a.hp + amount);
+    }
+  };
+  switch (core) {
+    case 0: // pure frost: spikes freeze everything standing
+      if (e === 12) for (const v of ts) if (v.z < 2) hit(v, base * 0.9, 1);
+      break;
+    case C.EL_STONE:
+      if (e === 10) {
+        for (const v of ts) {
+          // An avalanche also sweeps its victims off the screen edge.
+          if (v.z < 2 && hit(v, base, 2) && frost && v.kind !== C.K_BOSS) v.vx = (team === 0 ? 1 : -1) * 4.5;
+        }
+      }
+      break;
+    case C.EL_FLAME:
+      if (e === 15) {
+        if (frost) {
+          // Steamburst scalds the other side and mends the casters' side.
+          for (const v of ts) damage(s, v, base * 1.2, 2, dirOf(v), null, slot);
+          mend(8 + 4 * power);
+        } else {
+          for (const v of ts) if (hit(v, base * 0.8, 1)) v.burn = 180;
+        }
+      }
+      break;
+    case C.EL_STORM:
+      if (e === 10 || e === 25 || e === 40) {
+        const done = new Set<Actor>();
+        for (let i = 0; i <= power; i++) {
+          const v = nearest(it, done);
+          if (!v) break;
+          done.add(v);
+          hit(v, base * 0.5, 1);
+        }
+      }
+      break;
+    case C.EL_STONE | C.EL_FLAME:
+      if (e === 5) {
+        const n = 2 + Math.min(power, 4);
+        for (let i = 0; i < n; i++) {
+          const v = ts.length ? ts[i % ts.length] : null;
+          const off = (i - (n - 1) / 2) * 46;
+          const m = newItem(s, C.IT_MAGMA, v ? v.x + (i >= ts.length ? off : 0) : it.x + off, v ? v.y : it.y);
+          m.t = 300;
+          m.a = frost ? 1 : 0; // obsidian pools chill as well as burn
+          m.b = power;
+          m.c = team;
+          m.own = it.own;
+        }
+        for (const v of ts) if (v.z < 2) hit(v, base * 0.4, 1);
+      }
+      break;
+    case C.EL_STONE | C.EL_STORM:
+      if (e < 150) for (const v of ts) pull(it, v, 1.6);
+      if (e === 150) {
+        for (const v of ts) {
+          const dx = v.x - it.x;
+          const dy = (v.y - it.y) * 2;
+          if (dx * dx + dy * dy < 70 * 70) hit(v, base * 1.3, 2);
+        }
+      }
+      break;
+    case C.EL_FLAME | C.EL_STORM:
+      if (e % 20 === 10) {
+        const done = new Set<Actor>();
+        let from: { x: number; y: number } = it;
+        for (let i = 0; i < 2 + power; i++) {
+          const v = nearest(from, done);
+          if (!v) break;
+          done.add(v);
+          hit(v, 4 + 2 * power, 1);
+          from = v;
+        }
+      }
+      break;
+    default:
+      if (e < 120) for (const v of ts) pull(it, v, 2);
+      if (e === 120) {
+        for (const v of ts) if (hit(v, base * 2, 2)) v.burn = 180;
+        if (frost) mend(20 + 4 * power);
+      }
+  }
+}
+
+function updateProjectile(s: State, it: Item): void {
+  it.t++;
+  it.x += it.vx;
+  const dir = it.vx >= 0 ? 1 : -1;
+  if (it.a === C.PR_BOMB) {
+    it.vz -= C.GRAVITY * 0.6;
+    it.z += it.vz;
+    if (it.z <= 0) {
+      blast(s, it.x, it.y, 44, it.b, it.c === 0 ? 0 : 1, it.own);
+      it.kind = 0;
+    }
+    return;
+  }
+  const ts = targetsOf(s, it.c, true);
+  if (it.a === C.PR_CHAKRAM) {
+    if (it.t === 26) it.vx = -it.vx;
+    if (it.t % 6 === 0) {
+      for (const v of ts) {
+        if (Math.abs(v.x - it.x) < 16 && Math.abs(v.y - it.y) < 12 && Math.abs(v.z + 16 - it.z) < 30) {
+          if (damage(s, v, it.b, 1, dir, null, it.own)) freeze(v, 35);
+        }
+      }
+    }
+    if (it.t > 52) it.kind = 0;
+    return;
+  }
+  for (const v of ts) {
+    if (Math.abs(v.x - it.x) < 9 && Math.abs(v.y - it.y) < 9 && Math.abs(v.z + 16 - it.z) < 28) {
+      if (damage(s, v, it.b, 1, dir, null, it.own)) {
+        it.kind = 0;
+        return;
+      }
+    }
+  }
+  if (it.t > 80 || it.x < s.camX - 40 || it.x > s.camX + C.VIEW_W + 40) it.kind = 0;
+}
+
+function updateItems(s: State): void {
+  for (const it of s.items) {
+    switch (it.kind) {
+      case C.IT_FLASK:
+      case C.IT_BREAD:
+      case C.IT_SHARD:
+      case C.IT_RUNE:
+      case C.IT_WEAPON:
+        it.t++;
+        if (it.z > 0 || it.vz > 0) {
+          it.x += it.vx;
+          it.vz -= C.GRAVITY;
+          it.z += it.vz;
+          if (it.z <= 0) { it.z = 0; it.vz = 0; it.vx = 0; }
+        }
+        if (it.x < s.camX + 12) it.x = s.camX + 12;
+        if (it.x > s.camX + C.VIEW_W - 12) it.x = s.camX + C.VIEW_W - 12;
+        if (it.kind !== C.IT_SHARD && it.t > 1200) it.kind = 0;
+        break;
+      case C.IT_RITUAL:
+        if (--it.t <= 0) {
+          it.kind = C.IT_SPELL;
+          it.t = C.SPELL_TICKS[it.a];
+          it.c = 0;
+        }
+        break;
+      case C.IT_SPELL:
+        updateSpell(s, it);
+        if (--it.t <= 0) it.kind = 0;
+        break;
+      case C.IT_MAGMA:
+        if (it.t % 15 === 0) {
+          for (const v of targetsOf(s, it.c)) {
+            const dx = v.x - it.x;
+            const dy = (v.y - it.y) * 2;
+            if (v.z < 2 && dx * dx + dy * dy < 26 * 26) {
+              if (damage(s, v, 3 + it.b, 0, 1, null, it.c === 0 ? it.own : -1)) {
+                v.burn = Math.max(v.burn, 90);
+                if (it.a) freeze(v, 20);
+              }
+            }
+          }
+        }
+        if (--it.t <= 0) it.kind = 0;
+        break;
+      case C.IT_PROJ:
+        updateProjectile(s, it);
+        break;
+      case C.IT_HAZARD:
+        if (--it.t <= 0) {
+          blast(s, it.x, it.y, 26, it.b, it.c, -1, it.a === 3 ? 60 : 0);
+          it.kind = 0;
+        }
+        break;
+    }
+  }
+}
+
+function endRun(s: State, ending: number, winner: number): void {
+  s.phase = C.PH_END;
+  s.phaseT = 0;
+  s.ending = ending;
+  s.winner = winner;
+  for (const p of s.players) {
+    if (ending === C.END_PACT && p.shards > 0) p.score += 5000;
+    if (ending === C.END_FELLOWSHIP) p.score += 2000;
+    if (ending === C.END_USURPER && p.slot === winner) p.score += 4000;
+  }
+}
+
+function applyBoon(s: State, p: Player, boon: number): void {
+  const level = boonLevel(p, boon);
+  if (level < C.BOON_MAX) {
+    const shift = boon * 2;
+    p.boons = ((p.boons & ~(3 << shift)) | ((level + 1) << shift)) >>> 0;
+  }
+  p.picked = 1;
+  const a = byId(s, p.actor);
+  if (boon === C.BOON_VIGOR && a) {
+    a.maxHp += 20;
+    a.hp = a.maxHp;
+  }
+  if (boon === C.BOON_LIFE) p.lives = Math.min(9, p.lives + 1);
+}
+
+function offerBoons(s: State): void {
+  s.phase = C.PH_BOON;
+  s.phaseT = 0;
+  for (const p of s.players) {
+    if (!p.conn) continue;
+    const pool: number[] = [];
+    for (let i = 0; i < C.BOON_COUNT; i++) if (boonLevel(p, i) < C.BOON_MAX) pool.push(i);
+    let opt = 0;
+    for (let k = 0; k < 3; k++) {
+      const i = Math.floor(rnd(s) * pool.length);
+      opt |= (pool.splice(i, 1)[0] ?? 0) << (k * 5);
+    }
+    p.opt = opt;
+    p.pick = 1;
+    p.picked = 0;
+  }
+}
+
+export function boonOption(p: Player, k: number): number {
+  return (p.opt >> (k * 5)) & 31;
+}
+
+function stepBoons(s: State): void {
+  s.phaseT++;
+  let waiting = false;
+  for (const p of s.players) {
+    if (!p.conn || p.picked) continue;
+    const pressed = p.inp & ~p.prev;
+    if (pressed & C.IN_LEFT && p.pick > 0) p.pick--;
+    if (pressed & C.IN_RIGHT && p.pick < 2) p.pick++;
+    if ((pressed & (C.IN_ATTACK | C.IN_JUMP | C.IN_MAGIC) && s.phaseT > 30) || s.phaseT >= C.BOON_TICKS) {
+      applyBoon(s, p, boonOption(p, p.pick));
+    } else {
+      waiting = true;
+    }
+  }
+  if (!waiting) nextStage(s);
+}
+
+function nextStage(s: State): void {
+  s.stage++;
+  s.wave = 0;
+  s.locked = 0;
+  s.camX = 0;
+  s.hazT = 0;
+  s.phase = C.PH_PLAY;
+  s.phaseT = 0;
+  s.items = s.items.filter((it) => it.kind === C.IT_SHARD);
+  for (const a of s.actors) {
+    if (a.kind !== C.K_HERO) {
+      a.kind = 0;
+      continue;
+    }
+    a.mount = 0;
+    a.x = 70 + a.slot * 26;
+    a.y = 18 + a.slot * 17;
+    a.z = 0;
+    a.vx = a.vy = a.vz = 0;
+    a.st = C.ST_FREE;
+    a.frz = a.burn = 0;
+    a.hp = Math.min(a.maxHp, a.hp + Math.round(a.maxHp * 0.3));
+  }
+  s.actors = s.actors.filter((a) => a.kind !== 0);
+  for (const it of s.items) {
+    it.x = 120;
+    it.z = 0;
+  }
+  for (const p of s.players) {
+    if (!p.conn) continue;
+    p.flasks = Math.min(C.MAX_FLASKS, p.flasks + boonLevel(p, C.BOON_ALCHEMY));
+    if (!p.actor) {
+      if (p.lives === 0) p.lives = 1;
+      p.respawn = 1;
+    }
+  }
+  spawnProps(s);
+}
+
+function director(s: State): void {
+  const stage = C.STAGES[s.stage];
+  if (s.phase === C.PH_PLAY) {
+    const wave = stage.waves[s.wave];
+    if (!s.locked) {
+      if (wave && s.camX + C.VIEW_W >= wave.x - 1) {
+        s.locked = 1;
+        wave.foes.forEach(([kind, side, depth, mountKind], i) => spawnFoe(s, kind, side, depth, i, mountKind ?? 0));
+        const rev = s.revs[s.stage];
+        if (s.wave === C.revenantWave(s.stage) && rev.cls && !(s.revSlain & (1 << s.stage))) {
+          const hunter = rev.style === C.STYLE_MOUNT_HUNTER;
+          const r = spawnFoe(s, C.K_REVENANT, 1, C.DEPTH / 2, 5, hunter ? C.K_RAM : 0);
+          r.sub = (rev.cls - 1) % C.CLASS_COUNT;
+        }
+      }
+    } else if (!s.actors.some((a) => isFoe(a.kind))) {
+      s.locked = 0;
+      if (wave.crab) {
+        const crab = newActor(s, C.K_CRAB, s.camX + C.VIEW_W + 20, C.DEPTH / 2);
+        crab.hp = crab.maxHp = 99;
+      }
+      s.wave++;
+      if (s.wave >= stage.waves.length) {
+        s.phase = C.PH_CLEAR;
+        s.phaseT = 0;
+      }
+    } else if (stage.hazard && ++s.hazT >= stage.hazard.every) {
+      // The stage itself strikes: telegraphed blasts near a random hero, dangerous to everyone.
+      s.hazT = 0;
+      const heroes = s.actors.filter((a) => a.kind === C.K_HERO && a.hp > 0);
+      if (heroes.length) {
+        const h = heroes[Math.floor(rnd(s) * heroes.length)];
+        const n = s.stage >= 3 ? 3 : 2;
+        for (let i = 0; i < n; i++) hazard(s, h.x + (rnd(s) - 0.5) * 150, rnd(s) * C.DEPTH, s.stage, stage.hazard.dmg, 2, 70 + i * 12);
+      }
+    }
+  } else if (s.phase === C.PH_CLEAR) {
+    if (++s.phaseT >= 240) {
+      if (s.stage < C.STAGES.length - 1) {
+        offerBoons(s);
+      } else {
+        const holders = s.players.filter((p) => p.conn && p.shards > 0 && p.actor);
+        if (holders.length >= 2) {
+          s.phase = C.PH_DUEL;
+          s.phaseT = 0;
+          for (const p of s.players) p.duelDmg = 0;
+          for (const a of s.actors) if (a.kind === C.K_HERO && a.mount) dismount(s, a);
+        } else {
+          endRun(s, C.END_FELLOWSHIP, 255);
+        }
+      }
+    }
+  } else if (s.phase === C.PH_DUEL) {
+    s.phaseT++;
+    const holders = s.players.filter((p) => p.conn && p.shards > 0);
+    const standing = holders.filter((p) => {
+      const a = byId(s, p.actor);
+      return a && a.hp > 0;
+    });
+    const top = (): number => holders.reduce((b, p) => (p.duelDmg > b.duelDmg ? p : b), holders[0]).slot;
+    if (standing.length >= 2 && standing.every((p) => p.kneel >= C.KNEEL_TICKS)) {
+      endRun(s, C.END_PACT, 255);
+    } else if (standing.length <= 1) {
+      endRun(s, C.END_USURPER, standing.length ? standing[0].slot : holders.length ? top() : 255);
+    } else if (s.phaseT >= C.DUEL_TICKS) {
+      if (holders.some((p) => p.duelDmg > 0)) endRun(s, C.END_USURPER, top());
+      else endRun(s, C.END_FELLOWSHIP, 255);
+    }
+  }
+
+  // Camera only scrolls forward, and never past the next wave's gate.
+  if (s.phase <= C.PH_CLEAR) {
+    let sum = 0;
+    let n = 0;
+    for (const a of s.actors) {
+      if (a.kind === C.K_HERO && a.st !== C.ST_DEAD) { sum += a.x; n++; }
+    }
+    if (n) {
+      const gate = (stage.waves[s.wave]?.x ?? stage.len) - C.VIEW_W;
+      const want = Math.min(gate, sum / n - C.VIEW_W / 2);
+      if (want > s.camX) s.camX = Math.min(want, s.camX + 2.5);
+    }
+  }
+}
+
+export function step(s: State): void {
+  s.tick = (s.tick + 1) >>> 0;
+  if (s.phase === C.PH_WIPE || s.phase === C.PH_END) {
+    s.phaseT = Math.min(60000, s.phaseT + 1);
+    for (const p of s.players) p.prev = p.inp;
+    return;
+  }
+  if (s.phase === C.PH_BOON) {
+    stepBoons(s);
+    for (const p of s.players) p.prev = p.inp;
+    return;
+  }
+
+  for (const p of s.players) {
+    if (p.conn && !p.actor && p.respawn > 0 && --p.respawn === 0 && p.lives > 0) spawnHero(s, p);
+    if (p.chainT > 0 && --p.chainT === 0) p.chain = 0;
+  }
+
+  const n = s.actors.length;
+  for (let i = 0; i < n; i++) {
+    const a = s.actors[i];
+    if (a.kind === 0) continue;
+    if (a.flash > 0) a.flash--;
+    if (a.kind === C.K_PROP) continue;
+    if (a.inv > 0) a.inv--;
+    if (a.hitstop > 0) {
+      a.hitstop--;
+      continue;
+    }
+    if (a.burn > 0 && --a.burn % 30 === 0 && a.hp > 0) {
+      damage(s, a, 2, 0, a.face, null, a.kind === C.K_HERO ? -1 : a.lastHit);
+    }
+    if (a.frz > 0 && a.hp > 0 && a.st !== C.ST_DOWN && a.st !== C.ST_FALL) {
+      a.frz--;
+      continue;
+    }
+    if (a.kind === C.K_HERO) {
+      const p = playerOf(s, a.slot);
+      if (p) updateHero(s, a, p);
+    } else if (isFoe(a.kind)) {
+      updateFoe(s, a);
+    } else if (isMount(a.kind)) {
+      updateMount(s, a);
+    } else {
+      updateCrab(s, a);
+    }
+    if (
+      a.kind !== 0 && !isMount(a.kind) && a.kind !== C.K_CRAB && a.z <= 0 && a.z > -1 &&
+      a.st !== C.ST_FALL && a.st !== C.ST_DEAD && inPit(s, a.x, a.y)
+    ) {
+      if (a.mount) dismount(s, a);
+      a.st = C.ST_FALL;
+      a.t = 0;
+      a.vx = a.vy = a.vz = 0;
+      a.run = 0;
+    }
+  }
+  // Mounts follow their riders after everyone has moved.
+  for (const a of s.actors) {
+    if (isMount(a.kind) && a.rider) {
+      const r = byId(s, a.rider);
+      if (r && r.mount === a.id) { a.x = r.x; a.y = r.y; a.z = r.z; a.face = r.face; }
+    }
+  }
+
+  updateItems(s);
+  director(s);
+
+  for (const p of s.players) p.prev = p.inp;
+  s.actors = s.actors.filter((a) => a.kind !== 0);
+  s.items = s.items.filter((it) => it.kind !== 0);
+
+  if (s.phase <= C.PH_CLEAR) {
+    const live = s.players.filter((p) => p.conn);
+    if (live.length && live.every((p) => !p.actor && p.lives === 0)) {
+      s.phase = C.PH_WIPE;
+      s.phaseT = 0;
+    }
+  }
+}
