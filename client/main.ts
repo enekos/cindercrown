@@ -5,7 +5,9 @@ import { addPlayer, createState, step } from '../shared/simulation.ts';
 import type { ClientMsg, RevenantInfo, RosterEntry, ServerMsg, State } from '../shared/types.ts';
 import { Audio } from './audio.ts';
 import { Input } from './input.ts';
-import { CLASS_COLORS, Renderer, type View } from './renderer.ts';
+import { crown, elementIcon, gamepad, selectionScene, trophy } from './selection.ts';
+import { CLASS_COLORS, HEROES, HERO_HEADS } from './heroes.ts';
+import { Renderer, type View } from './renderer.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
@@ -27,7 +29,8 @@ type Mode = 'menu' | 'lobby' | 'game';
 let mode: Mode = 'menu';
 let online = false;
 let autoplay = false;
-let cls = Number(localStorage.getItem('cc.cls') ?? 0) % C.CLASS_COUNT;
+const savedClass = Number(localStorage.getItem('cc.cls'));
+let cls = C.CLASS_NAMES[savedClass] ? savedClass : 0;
 let you = 0;
 let roster: RosterEntry[] = [];
 let revs: RevenantInfo[] = [];
@@ -55,6 +58,13 @@ function setMode(next: Mode): void {
   lobby.classList.toggle('on', next === 'lobby');
   screen.classList.toggle('playing', next === 'game');
   quitBtn.hidden = next !== 'game';
+  renderer.resize();
+  lastPaint = -Infinity;
+  if (next !== 'menu') {
+    for (const dialog of document.querySelectorAll('dialog[open]')) {
+      if (dialog instanceof HTMLDialogElement) dialog.close();
+    }
+  }
   if (next !== 'game') {
     audio.music(-1);
     if ((state.phase === C.PH_WIPE || state.phase === C.PH_END) || !state.players.some((p) => p.conn)) state = newAttract();
@@ -80,6 +90,25 @@ function playerName(): string {
 
 // --- Menu -------------------------------------------------------------------
 
+const scene = selectionScene();
+const menuBackground = $<HTMLCanvasElement>('game').getContext('2d');
+const demo = params.has('demo');
+const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+let lastPaint = -Infinity;
+crown.id = 'crest';
+document.querySelector('.masthead')?.prepend(crown);
+$('recordsBtn').prepend(trophy);
+$('controlsBtn').prepend(gamepad);
+for (const id of ['records', 'controls']) {
+  $(id + 'Btn').addEventListener('click', () => $<HTMLDialogElement>(id).showModal());
+}
+const joinDialog = $<HTMLDialogElement>('joinDialog');
+$('showJoin').addEventListener('click', () => {
+  $('joinError').textContent = '';
+  joinDialog.showModal();
+  codeInput.select();
+});
+
 const classBox = $('classes');
 C.CLASS_NAMES.forEach((label, i) => {
   const b = document.createElement('button');
@@ -88,8 +117,12 @@ C.CLASS_NAMES.forEach((label, i) => {
   const title = document.createElement('b');
   title.textContent = label;
   const sub = document.createElement('span');
-  sub.textContent = `${C.CLASS_ELEMENT[i]} magic - ${C.CLASS_WEAPON[i]}`;
-  b.append(title, sub);
+  sub.className = 'weapon';
+  sub.textContent = C.CLASS_WEAPON[i];
+  const element = document.createElement('span');
+  element.className = 'element';
+  element.append(elementIcon(i), C.CLASS_ELEMENT[i]);
+  b.append(scene.cards[i], element, title, sub);
   b.addEventListener('click', () => {
     cls = i;
     localStorage.setItem('cc.cls', String(i));
@@ -97,7 +130,22 @@ C.CLASS_NAMES.forEach((label, i) => {
   });
   classBox.append(b);
 });
+classBox.addEventListener('keydown', (event) => {
+  const dx = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+  if (!dx) return;
+  event.preventDefault();
+  const focused = [...classBox.children].findIndex(button => button === event.target);
+  const next = classBox.children[(focused + dx + C.CLASS_COUNT) % C.CLASS_COUNT];
+  if (next instanceof HTMLButtonElement) {
+    next.focus();
+    next.click();
+  }
+});
 function paintClasses(): void {
+  lastPaint = -Infinity;
+  $('speaker').style.setProperty('--c', CLASS_COLORS[cls]);
+  $('speaker').textContent = HEROES[cls].name;
+  $('line').textContent = `“${HEROES[cls].line}”`;
   [...classBox.children].forEach((el, i) => el.setAttribute('aria-pressed', String(i === cls)));
 }
 paintClasses();
@@ -132,9 +180,11 @@ $('join').addEventListener('click', () => {
   audio.unlock();
   const code = codeInput.value.toUpperCase();
   if (!/^[A-Z]{4}$/.test(code)) {
-    note.textContent = 'Room codes are four letters.';
+    $('joinError').textContent = 'Room codes are four letters.';
+    codeInput.focus();
     return;
   }
+  joinDialog.close();
   connect(code);
 });
 codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join').click(); });
@@ -156,12 +206,16 @@ $('copy').addEventListener('click', async () => {
 });
 $('crtBtn').addEventListener('click', () => {
   const on = screen.classList.toggle('crt');
+  $('crtBtn').setAttribute('aria-pressed', String(on));
   localStorage.setItem('cc.crt', on ? '1' : '0');
 });
 if (localStorage.getItem('cc.crt') !== '0') screen.classList.add('crt');
+$('crtBtn').setAttribute('aria-pressed', String(screen.classList.contains('crt')));
+$('muteBtn').setAttribute('aria-pressed', String(!audio.muted));
 $('muteBtn').addEventListener('click', () => {
   audio.unlock();
   audio.setMuted(!audio.muted);
+  $('muteBtn').setAttribute('aria-pressed', String(!audio.muted));
   $('muteBtn').textContent = audio.muted ? 'Muted' : 'Sound';
 });
 
@@ -262,6 +316,12 @@ function connect(code: string): void {
         const li = document.createElement('li');
         li.style.setProperty('--c', CLASS_COLORS[r.cls]);
         li.textContent = r.name + (r.slot === msg.you ? ' (you)' : '');
+        const face = document.createElement('canvas');
+        const head = HERO_HEADS[r.cls];
+        face.width = head.width;
+        face.height = head.height;
+        face.getContext('2d')?.drawImage(head, 0, 0);
+        li.prepend(face);
         const tag = document.createElement('span');
         tag.textContent = C.CLASS_NAMES[r.cls];
         li.append(tag);
@@ -352,6 +412,19 @@ function tick(): void {
 let last = performance.now();
 let acc = 0;
 function frame(now: number): void {
+  if (mode !== 'game') {
+    // Character select runs at sprite cadence. Only ?demo runs a fight behind it.
+    if (lastPaint === -Infinity || (!still.matches && now - lastPaint >= 1000 / 15)) {
+      scene.paint(demo ? null : menuBackground, still.matches ? 0 : Math.floor(now / C.TICK_MS), cls);
+      lastPaint = now;
+    }
+    if (!demo) {
+      last = now;
+      acc = 0;
+      requestAnimationFrame(frame);
+      return;
+    }
+  }
   acc += Math.min(250, now - last);
   last = now;
   let steps = 0;
@@ -373,7 +446,7 @@ function frame(now: number): void {
 const skip = Number(params.get('demo') ?? params.get('autoplay') ?? 0);
 if (params.has('autoplay')) {
   autoplay = true;
-  roster = [{ slot: 0, name: 'Brakka', cls: 0 }, { slot: 1, name: 'Sirel', cls: 1 }, { slot: 2, name: 'Oona', cls: 2 }, { slot: 3, name: 'Ysolde', cls: 3 }];
+  roster = HEROES.map(({ name }, slot) => ({ slot, cls: slot, name }));
   const s = newAttract();
   if (params.has('rev')) {
     s.revs[0] = { cls: 2, style: 0, flasks: 3 };

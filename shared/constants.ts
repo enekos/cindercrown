@@ -40,6 +40,16 @@ export const PROP_BARREL = 0;
 export const PROP_CRATE = 1;
 export const PROP_URN = 2;
 export const PROP_CHEST = 3;
+export const PROP_KEG = 4;
+export const PROP_CRYSTAL = 5;
+export const PROP_BARRIER = 6;
+export const PROP_CAGE = 7;
+export const PROP_CANNON = 8;
+export const PROP_BELL = 9;
+export const PROP_SPIKES = 10;
+export const SPIKE_PERIOD = 150;
+export const SPIKE_WARNING = 42;
+export const SPIKE_ACTIVE = 16;
 
 export const CLS_WARDEN = 0; // stone
 export const CLS_DANCER = 1; // flame
@@ -95,6 +105,7 @@ export const IT_HAZARD = 10; // telegraphed strike: a = look, b = damage, c = 1 
 export const PR_ARROW = 0;
 export const PR_CHAKRAM = 1;
 export const PR_BOMB = 2;
+export const PR_SHOT = 3;
 
 export const EL_STONE = 1;
 export const EL_FLAME = 2;
@@ -230,7 +241,12 @@ const H = K_HUSK, R = K_RAIDER, B = K_BRUTE, A = K_ARCHER, S = K_SHIELD, X = K_H
 export const STAGES: StageDef[] = [
   {
     name: 'Kilnroad Outskirts', boss: 'Kiln Matron Vesh', len: 2100, pits: [], hazard: null,
-    props: [[260, 30, 0], [300, 36, 0], [470, 72, 1], [820, 20, 0], [1180, 64, 2], [1260, 30, 1], [1700, 50, 0], [1730, 58, 0], [1900, 40, 3]],
+    props: [
+      [140, 69, PROP_CAGE], [218, 18, PROP_CRATE], [282, 69, PROP_BARRIER], [412, 30, PROP_CANNON], [462, 67, PROP_BARREL], [510, 27, PROP_KEG], [560, 34, PROP_KEG],
+      [680, 67, PROP_URN], [755, 26, PROP_BARRIER], [825, 60, PROP_KEG], [879, 52, PROP_KEG], [970, 15, PROP_CAGE],
+      [1090, 64, PROP_BELL], [1180, 18, PROP_SPIKES], [1260, 54, PROP_CRATE], [1340, 31, PROP_CANNON], [1450, 28, PROP_KEG],
+      [1580, 15, PROP_URN], [1680, 66, PROP_BARRIER], [1730, 46, PROP_KEG], [1780, 43, PROP_KEG], [1900, 15, PROP_CHEST], [1990, 68, PROP_BARREL],
+    ],
     waves: [
       { x: 620, foes: [[H, 1, 20], [H, 1, 60], [H, -1, 40]] },
       { x: 1040, foes: [[H, 1, 15], [R, 1, 45], [H, -1, 70], [A, 1, 30]], crab: true },
@@ -241,7 +257,13 @@ export const STAGES: StageDef[] = [
   {
     name: 'Mirefen Hollow', boss: 'Bog-Mother Ysh', len: 2300, hazard: { every: 420, dmg: 10 },
     pits: [[900, 985, 56, 86], [1480, 1570, 0, 28]],
-    props: [[240, 60, 2], [420, 20, 0], [700, 40, 1], [1150, 30, 2], [1190, 70, 0], [1700, 60, 1], [2050, 30, 3], [2090, 62, 2]],
+    props: [
+      [154, 18, PROP_BELL], [229, 66, PROP_URN], [310, 38, PROP_CRYSTAL], [406, 71, PROP_CAGE], [509, 23, PROP_BARRIER],
+      [651, 65, PROP_CRATE], [728, 24, PROP_SPIKES], [838, 52, PROP_KEG], [883, 45, PROP_KEG], [1004, 26, PROP_CRYSTAL],
+      [1150, 30, PROP_URN], [1190, 70, PROP_BARREL], [1290, 43, PROP_BARRIER], [1390, 16, PROP_CAGE], [1490, 65, PROP_CRYSTAL],
+      [1610, 34, PROP_BELL], [1700, 60, PROP_CRATE], [1790, 26, PROP_KEG], [1840, 34, PROP_KEG], [1920, 69, PROP_SPIKES],
+      [2050, 30, PROP_CHEST], [2110, 62, PROP_URN], [2210, 42, PROP_CRYSTAL],
+    ],
     waves: [
       { x: 600, foes: [[W, 1, 20], [W, 1, 60], [W, -1, 40], [H, 1, 43], [H, -1, 70]] },
       { x: 1080, foes: [[A, 1, 20], [A, 1, 66], [R, -1, 30], [R, 1, 50], [M, -1, 60]], crab: true },
@@ -253,7 +275,13 @@ export const STAGES: StageDef[] = [
   {
     name: 'The Sundered Span', boss: 'Span-Warden Orrik', len: 2500, hazard: { every: 300, dmg: 14 },
     pits: [[700, 790, 0, 30], [1250, 1350, 56, 86], [1800, 1880, 0, 26], [1800, 1880, 60, 86]],
-    props: [[330, 50, 1], [520, 70, 0], [900, 60, 2], [1480, 30, 0], [1510, 40, 1], [2200, 43, 3]],
+    props: [
+      [148, 70, PROP_CRATE], [216, 27, PROP_CANNON], [330, 28, PROP_KEG], [382, 33, PROP_KEG], [459, 66, PROP_BARRIER], [525, 22, PROP_URN],
+      [628, 16, PROP_CAGE], [730, 62, PROP_SPIKES], [855, 34, PROP_CANNON], [950, 65, PROP_CRYSTAL], [1020, 21, PROP_BARRIER],
+      [1130, 70, PROP_BELL], [1220, 26, PROP_URN], [1357, 40, PROP_CRATE], [1460, 66, PROP_BARRIER], [1530, 28, PROP_KEG], [1582, 34, PROP_KEG],
+      [1664, 55, PROP_CANNON], [1770, 14, PROP_SPIKES], [1914, 66, PROP_CAGE], [1988, 41, PROP_KEG],
+      [2090, 62, PROP_BARRIER], [2200, 22, PROP_CHEST], [2290, 52, PROP_CANNON], [2410, 50, PROP_KEG],
+    ],
     waves: [
       { x: 600, foes: [[S, 1, 60], [S, 1, 30], [R, -1, 45], [R, -1, 70]] },
       { x: 1100, foes: [[B, 1, 40], [A, 1, 15], [A, 1, 70], [R, -1, 50, K_RAM]], crab: true },
@@ -265,7 +293,13 @@ export const STAGES: StageDef[] = [
   {
     name: 'Frostspine Pass', boss: 'Rime Jarl Hald', len: 2600, hazard: { every: 280, dmg: 14 },
     pits: [[1000, 1090, 0, 30], [1700, 1800, 58, 86]],
-    props: [[280, 40, 0], [560, 20, 2], [820, 66, 1], [1300, 50, 0], [1340, 60, 0], [1900, 30, 1], [2300, 43, 3], [2340, 70, 2]],
+    props: [
+      [150, 24, PROP_CRYSTAL], [223, 73, PROP_BARRIER], [314, 38, PROP_CRATE], [394, 19, PROP_CRYSTAL], [485, 68, PROP_CAGE],
+      [595, 28, PROP_URN], [730, 16, PROP_BELL], [820, 66, PROP_CRATE], [932, 33, PROP_SPIKES], [1040, 62, PROP_CRYSTAL],
+      [1150, 38, PROP_CANNON], [1300, 41, PROP_KEG], [1350, 45, PROP_KEG], [1430, 15, PROP_BARRIER], [1530, 61, PROP_CRYSTAL],
+      [1650, 36, PROP_CAGE], [1760, 28, PROP_SPIKES], [1900, 30, PROP_CRATE], [2010, 62, PROP_CRYSTAL], [2100, 21, PROP_BELL],
+      [2210, 68, PROP_BARRIER], [2300, 29, PROP_CHEST], [2380, 68, PROP_URN], [2460, 33, PROP_CRYSTAL],
+    ],
     waves: [
       { x: 560, foes: [[X, 1, 43], [H, 1, 20], [H, 1, 66], [H, -1, 43], [W, -1, 20], [W, 1, 60]] },
       { x: 1100, foes: [[B, 1, 30], [B, -1, 60], [A, 1, 15], [A, 1, 72], [X, -1, 20]], crab: true },
@@ -277,7 +311,13 @@ export const STAGES: StageDef[] = [
   {
     name: 'Hall of the Cinder Crown', boss: 'The Crowned Ember', len: 2800, hazard: { every: 240, dmg: 16 },
     pits: [[900, 1000, 30, 56]],
-    props: [[300, 14, 2], [300, 74, 2], [640, 43, 1], [1300, 20, 0], [1330, 68, 0], [1900, 43, 3], [2400, 16, 2], [2400, 72, 2], [2440, 43, 1]],
+    props: [
+      [148, 69, PROP_CAGE], [220, 21, PROP_URN], [305, 47, PROP_CANNON], [390, 71, PROP_SPIKES], [465, 42, PROP_KEG], [513, 44, PROP_KEG],
+      [640, 43, PROP_CRATE], [750, 17, PROP_BARRIER], [831, 64, PROP_BELL], [950, 16, PROP_SPIKES], [1052, 66, PROP_CRYSTAL],
+      [1190, 27, PROP_CAGE], [1300, 20, PROP_BARREL], [1330, 68, PROP_BARREL], [1430, 41, PROP_CANNON], [1550, 30, PROP_KEG], [1600, 41, PROP_KEG],
+      [1740, 63, PROP_BARRIER], [1820, 22, PROP_CRYSTAL], [1900, 43, PROP_CHEST], [2000, 68, PROP_SPIKES], [2100, 30, PROP_CANNON], [2190, 29, PROP_KEG],
+      [2290, 53, PROP_BELL], [2400, 16, PROP_URN], [2400, 72, PROP_URN], [2500, 43, PROP_CRATE], [2600, 18, PROP_SPIKES], [2700, 64, PROP_CRYSTAL],
+    ],
     waves: [
       { x: 560, foes: [[B, 1, 43], [S, 1, 15], [S, 1, 70], [A, -1, 30], [A, -1, 60]] },
       { x: 1160, foes: [[R, 1, 43, K_TOAD], [R, -1, 43, K_RAM], [R, 1, 20, K_HOUND], [X, -1, 70], [H, 1, 70]], crab: true },

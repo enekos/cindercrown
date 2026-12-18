@@ -26,6 +26,7 @@ export class Input {
     window.addEventListener('keydown', (e) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (e.defaultPrevented || (target?.tagName === 'BUTTON' && e.code === 'Space')) return;
       const bit = KEYS[e.code];
       if (bit) {
         this.keys |= bit;

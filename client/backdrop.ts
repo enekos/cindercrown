@@ -1,4 +1,5 @@
 import * as C from '../shared/constants.ts';
+import { paintRoadside } from './roadside.ts';
 
 /** Procedural scenery: every stage is painted once into parallax layers, then animated with weather and light. */
 
@@ -9,6 +10,7 @@ export interface Backdrop {
   near: HTMLCanvasElement;
   ground: HTMLCanvasElement;
   fore: HTMLCanvasElement;
+  ladles: number[];
 }
 export const FAR = 0.15;
 export const MID = 0.4;
@@ -46,15 +48,19 @@ function gradient(ctx: Ctx, h: number, stops: [number, string][]): void {
 /** A jagged silhouette band; `cap` paints a lighter top edge (snow, moonlight). */
 function ridge(ctx: Ctx, r: () => number, base: number, amp: number, stepW: number, color: string, cap = '', rough = 0.5): void {
   let y = base - r() * amp;
+  ctx.fillStyle = color;
   for (let x = 0; x < ctx.canvas.width; x += stepW) {
-    y += (r() - 0.5) * amp * rough;
-    y = Math.max(base - amp, Math.min(base, y));
-    ctx.fillStyle = color;
-    ctx.fillRect(x, Math.round(y), stepW, ctx.canvas.height - Math.round(y));
-    if (cap) {
-      ctx.fillStyle = cap;
-      ctx.fillRect(x, Math.round(y), stepW, 2 + Math.round(r() * 3));
+    const next = Math.max(base - amp, Math.min(base, y + (r() - 0.5) * amp * rough));
+    for (let i = 0; i < stepW; i++) {
+      const top = Math.round(y + (next - y) * i / stepW + Math.sin(x + i) * 1.2);
+      ctx.fillStyle = color;
+      ctx.fillRect(x + i, top, 1, ctx.canvas.height - top);
+      if (cap) {
+        ctx.fillStyle = cap;
+        ctx.fillRect(x + i, top, 1, 3);
+      }
     }
+    y = next;
   }
 }
 
@@ -63,12 +69,15 @@ function peaks(ctx: Ctx, r: () => number, base: number, minH: number, maxH: numb
     const h = minH + r() * (maxH - minH);
     const w = h * (0.7 + r() * 0.5);
     for (let i = 0; i < h; i += 2) {
-      const half = (w / 2) * (i / h);
+      const half = (w / 2) * (i / h) * (1 + Math.sin(i / 6 + x) * 0.09);
       ctx.fillStyle = color;
       ctx.fillRect(Math.round(x - half), Math.round(base - h + i), Math.round(half * 2) + 1, 2);
+      ctx.fillStyle = '#0a0a243d';
+      const spine = Math.round(x + Math.sin(i / 7) * half / 4);
+      ctx.fillRect(spine, Math.round(base - h + i), Math.round(x + half - spine), 2);
       if (cap && i < h * 0.32) {
         ctx.fillStyle = cap;
-        ctx.fillRect(Math.round(x - half), Math.round(base - h + i), Math.round(half * (1.2 + Math.sin(i) * 0.3)) + 1, 2);
+        ctx.fillRect(Math.round(x - half), Math.round(base - h + i), Math.round(half * (1.4 + Math.sin(i / 6) * 0.3)) + 1, 2);
       }
     }
   }
@@ -76,15 +85,19 @@ function peaks(ctx: Ctx, r: () => number, base: number, minH: number, maxH: numb
 
 function deadTree(ctx: Ctx, r: () => number, x: number, base: number, h: number, color: string): void {
   ctx.fillStyle = color;
-  ctx.fillRect(x, base - h, 4, h);
-  ctx.fillRect(x - 1, base - 6, 6, 6);
-  for (let k = 0; k < 5; k++) {
-    const by = base - h + 4 + k * (h / 6);
-    const len = 8 + r() * 16;
+  const trunk = (i: number) => Math.round(x + Math.sin(i / 9) * 2 + i * 0.08);
+  for (let i = 0; i < h; i++) ctx.fillRect(trunk(i), base - i, Math.ceil(5 - 4 * i / h), 1);
+  for (let k = 0; k < 6; k++) {
+    const start = Math.round(h * (0.25 + 0.11 * k));
+    const len = Math.floor(11 + r() * 14);
     const dir = k % 2 ? 1 : -1;
-    ctx.fillRect(dir > 0 ? x + 3 : x - len, by, len, 2);
-    ctx.fillRect(dir > 0 ? x + 3 + len - 2 : x - len, by - 6, 2, 7);
-    if (r() < 0.5) ctx.fillRect(dir > 0 ? x + 3 + len * 0.5 : x - len * 0.5, by - 4, 2, 4);
+    for (let i = 0; i < len; i++) {
+      const y = Math.round(base - start - i * (i < 9 ? 0.5 : 1) + Math.sin(i * 0.3));
+      const bx = trunk(start) + 1 + dir * (i - Math.max(0, i - 13) * 0.5);
+      const bend = i === 9 ? 5 : 0;
+      ctx.fillRect(Math.round(bx), y, i < len / 2 ? 3 : 1, 2 + bend);
+      if (i === 6 || i === 13) ctx.fillRect(Math.round(bx), y - 6, 1, 7);
+    }
   }
 }
 
@@ -175,28 +188,59 @@ export function buildBackdrop(stage: number): Backdrop {
     // Kilnroad Outskirts: a burnt dusk over potters' chimneys.
     gradient(sk, HORIZON, [[0, '#1a1230'], [0.4, '#5a2448'], [0.72, '#c94f2e'], [0.9, '#f09a4c'], [1, '#ffd08a']]);
     for (let i = 0; i < 50; i++) { sk.fillStyle = `rgba(255,230,210,${0.2 + r() * 0.5})`; sk.fillRect(r() * C.VIEW_W, r() * 62, 1, 1); }
-    sk.fillStyle = '#ffe2ae'; sk.beginPath(); sk.arc(352, 130, 24, 0, 7); sk.fill();
-    sk.fillStyle = '#fff3d6'; sk.beginPath(); sk.arc(352, 130, 19, 0, 7); sk.fill();
-    for (let i = 0; i < 6; i++) { sk.fillStyle = 'rgba(120,40,60,0.35)'; sk.fillRect(280 + r() * 150, 112 + i * 6, 40 + r() * 70, 2); }
-    ridge(fa, r, HORIZON - 14, 62, 14, '#4d2346');
-    ridge(fa, r, HORIZON - 4, 34, 9, '#3d1c3c');
+    const sun = sk.createRadialGradient(350, 96, 16, 350, 96, 137);
+    sun.addColorStop(0, '#ffb737'); sun.addColorStop(0.5, '#ff602c77'); sun.addColorStop(1, '#ff454500');
+    sk.fillStyle = sun; sk.fillRect(0, 0, C.VIEW_W, HORIZON);
+    sk.fillStyle = '#ffcb68'; sk.beginPath(); sk.arc(350, 96, 27, 0, 7); sk.fill();
+    sk.fillStyle = '#fff3c4'; sk.beginPath(); sk.arc(350, 96, 24, 0, 7); sk.fill();
+    for (let i = 0; i < 36; i++) {
+      const x = Math.floor(r() * 520) - 60;
+      const y = Math.floor(r() * 90) + 18;
+      const width = Math.floor(r() * 53) + 35;
+      sk.fillStyle = '#4d1f4238';
+      for (let j = 0; j < width; j++) {
+        const h = Math.sin(Math.PI * j / width) * (5 + 2 * Math.sin(j * 0.26) + Math.cos(j * 0.47));
+        sk.fillRect(x + j, y, 1, -Math.round(h));
+      }
+      sk.fillStyle = '#ff826433'; sk.fillRect(x, y, width, 1);
+    }
+    for (let i = 0; i < 6; i++) { sk.fillStyle = 'rgba(120,40,60,0.35)'; sk.fillRect(280 + r() * 150, 87 + i * 6, 40 + r() * 70, 2); }
+    ridge(fa, r, HORIZON - 8, 53, 14, '#742844');
+    ridge(fa, r, HORIZON - 4, 38, 9, '#4a1f40');
     for (let x = 60; x < far.width; x += 100 + r() * 90) {
-      const h = 52 + r() * 46;
+      x = Math.round(x);
+      const h = Math.round(44 + r() * 46);
       fa.fillStyle = '#2e1634';
       fa.fillRect(x, HORIZON - h, 12, h);
       fa.fillRect(x - 3, HORIZON - h, 18, 4);
       fa.fillRect(x - 8, HORIZON - 16, 28, 16);
+      fa.fillStyle = '#4a1e3e'; fa.fillRect(x + 7, HORIZON - h + 4, 4, h - 20);
+      for (let i = 8; i < h - 16; i += 9) {
+        fa.fillStyle = '#190f25'; fa.fillRect(x - 1, HORIZON - h + i, 14, 2);
+        fa.fillStyle = '#753453'; fa.fillRect(x + 6, HORIZON - h + i, 7, 1);
+        fa.fillStyle = '#ef7946'; fa.fillRect(x + 2, HORIZON - h + i + 3, 1, 3);
+      }
       fa.fillStyle = '#ffb347'; fa.fillRect(x + 2, HORIZON - h - 2, 8, 2);
       fa.fillStyle = '#ff7a2a'; fa.fillRect(x - 2, HORIZON - 9, 5, 5);
       fa.fillStyle = 'rgba(36,18,40,0.55)';
-      for (let k = 0; k < 7; k++) fa.fillRect(x + 2 + k * 4, HORIZON - h - 8 - k * 6, 10 + k * 4, 5);
+      for (let k = 0; k < 27; k++) {
+        const sx = Math.round(x + 2 + k * 1.9 + Math.sin(k / 3) * 4);
+        fa.fillStyle = `rgba(46,16,48,${0.46 - k * 0.016})`;
+        fa.fillRect(sx, HORIZON - h - 4 - k * 2, 8 + Math.floor(k * 1.12), 2);
+      }
     }
     for (let x = 20; x < mid.width; x += 70 + r() * 120) deadTree(mi, r, x, HORIZON, 44 + r() * 40, '#241228');
     for (let x = 140; x < mid.width; x += 260 + r() * 160) {
       // kiln hut with a glowing mouth
       mi.fillStyle = '#2c1830'; mi.fillRect(x, HORIZON - 34, 46, 34);
       for (let i = 0; i < 12; i += 2) mi.fillRect(x + i, HORIZON - 34 - i, 46 - i * 2, 2);
-      mi.fillStyle = '#ff8a2a'; mi.fillRect(x + 16, HORIZON - 14, 14, 14);
+      mi.fillStyle = '#532037'; mi.fillRect(x + 2, HORIZON - 35, 42, 3);
+      mi.fillStyle = '#1c1027'; mi.fillRect(x + 5, HORIZON - 29, 36, 2);
+      for (let j = 0; j < 5; j++) {
+        mi.fillStyle = '#d34a2b'; mi.fillRect(x + 10 + j * 6, HORIZON - 25, 2, 4);
+      }
+      mi.fillStyle = '#aa3427'; mi.fillRect(x + 13, HORIZON - 14, 20, 14);
+      mi.fillStyle = '#ff8a2a'; mi.fillRect(x + 16, HORIZON - 17, 14, 17);
       mi.fillStyle = '#ffd24a'; mi.fillRect(x + 19, HORIZON - 9, 8, 9);
     }
     for (let x = 0; x < near.width; x += 30) { ne.fillStyle = '#1c0e20'; ne.fillRect(x, HORIZON - 15, 3, 15); ne.fillRect(x, HORIZON - 11, 30, 2); ne.fillRect(x, HORIZON - 5, 30, 1); }
@@ -207,11 +251,21 @@ export function buildBackdrop(stage: number): Backdrop {
       ne.beginPath(); ne.arc(x + 30, HORIZON - 6, 7, 0, 7); ne.fill();
     }
     for (let x = 0; x < near.width; x += 5 + r() * 9) { ne.fillStyle = '#2a1626'; ne.fillRect(x, HORIZON - 2 - r() * 5, 1, 7); }
-    gr.fillStyle = '#6b4a3a'; gr.fillRect(0, 0, len, gh);
+    gr.fillStyle = '#694039'; gr.fillRect(0, 0, len, gh);
     const band = gr.createLinearGradient(0, 0, 0, gh); band.addColorStop(0, 'rgba(255,170,90,0.25)'); band.addColorStop(0.4, 'rgba(0,0,0,0)'); band.addColorStop(1, 'rgba(20,6,20,0.45)');
     gr.fillStyle = band; gr.fillRect(0, 0, len, gh);
     gr.fillStyle = '#9a6c4c'; gr.fillRect(0, 0, len, 2);
-    speckle(gr, r, len, ['#5a3c30', '#7a5642', '#4e342c'], 12);
+    for (let y = 4; y < gh; y += 9) {
+      for (let x = Math.floor(r() * -32); x < len; ) {
+        const w = Math.round(16 + r() * 26);
+        gr.fillStyle = r() > 0.5 ? '#56263648' : '#ffc88515';
+        gr.fillRect(x, y, w, 7);
+        gr.fillStyle = '#ffa66535'; gr.fillRect(x + 2, y, w - 5, 1);
+        gr.fillStyle = '#280e2136'; gr.fillRect(x + 1, y + 7, w - 3, 1);
+        x += w + 1;
+      }
+    }
+    speckle(gr, r, len, ['#573238', '#864e42', '#532e34'], 10);
     for (let y = 30; y < 70; y += 26) for (let x = 0; x < len; x += 3) { if (r() < 0.6) { gr.fillStyle = 'rgba(40,22,20,0.35)'; gr.fillRect(x, y + Math.sin(x / 40) * 3, 3, 2); } }
     for (let i = 0; i < len / 26; i++) {
       const x = r() * len, y = 6 + r() * (gh - 14);
@@ -399,7 +453,8 @@ export function buildBackdrop(stage: number): Backdrop {
     ['#060a1c', '#14285a', '#5a8ad0'], ['#2a0a08', '#c2401a', '#ff9a3a'],
   ];
   pits(gr, stage, pitGlow[stage]);
-  return { sky, far, mid, near, ground, fore };
+  const ladles = paintRoadside(ne, stage, r);
+  return { sky, far, mid, near, ground, fore, ladles };
 }
 
 interface Mote { x: number; y: number; v: number; p: number }
@@ -419,7 +474,7 @@ export class Ambience {
     const [v, c] = makeCanvas(C.VIEW_W, C.VIEW_H);
     const g = c.createRadialGradient(C.VIEW_W / 2, C.VIEW_H / 2, 110, C.VIEW_W / 2, C.VIEW_H / 2, 300);
     g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,0.6)');
+    g.addColorStop(1, 'rgba(14,4,26,0.36)');
     c.fillStyle = g;
     c.fillRect(0, 0, C.VIEW_W, C.VIEW_H);
     this.vignette = v;
@@ -518,7 +573,7 @@ export class Ambience {
       }
       g.globalCompositeOperation = prev;
     } else if (stage === 0) {
-      this.glow(g, 352 - 0, 130, 70, 'rgba(255,190,110,0.35)', 1);
+      this.glow(g, 350, 96, 75, 'rgba(255,190,110,0.35)', 1);
     } else if (stage === 1) {
       this.glow(g, 130, 70, 80, 'rgba(160,255,200,0.22)', 1);
       for (let i = 0; i < 6; i++) {
@@ -546,7 +601,7 @@ export class Ambience {
         g.fillRect(x, HORIZON - 6 + i * 16, 190, 10); g.fillRect(x + 30, HORIZON - 10 + i * 16, 110, 18);
       }
     }
-    g.globalAlpha = 0.82;
+    g.globalAlpha = stage === 2 || stage === 4 ? 0.16 : 0.52;
     g.drawImage(foreLayer, -Math.round(cam * FORE), 0);
     g.globalAlpha = 1;
     for (let i = 0; i < this.motes.length; i++) {

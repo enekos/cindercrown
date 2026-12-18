@@ -77,11 +77,16 @@ function playerOf(s: State, slot: number): Player | undefined {
   return undefined;
 }
 
-function spawnProps(s: State): void {
+// Scroll is one-way. Stream only the strip the camera just revealed, including
+// a margin for projectiles. Use the same precision as a network snapshot.
+function spawnProps(s: State, previous = -Infinity): void {
+  const edge = C.VIEW_W + 80;
   for (const [x, y, type] of C.STAGES[s.stage].props) {
+    if (x <= Math.fround(previous) + edge || x > Math.fround(s.camX) + edge) continue;
     const a = newActor(s, C.K_PROP, x, y);
     a.sub = type;
-    a.hp = a.maxHp = type === C.PROP_CHEST ? 3 : 1;
+    a.hp = a.maxHp = type === C.PROP_CHEST || type === C.PROP_BARRIER ? 3 : type === C.PROP_CAGE ? 2 : 1;
+    if (type === C.PROP_SPIKES) a.t = C.SPIKE_PERIOD;
   }
 }
 
@@ -170,7 +175,23 @@ function dropWeapon(s: State, x: number, y: number): void {
   drop(s, C.IT_WEAPON, x, y, 1 + Math.floor(rnd(s) * (C.WEAPONS.length - 1)));
 }
 
-function breakProp(s: State, v: Actor): void {
+// Broken cages stay in the simulation as the fleeing prisoner. Kegs and
+// crystals keep a short fuse so a chain reaction travels across the screen.
+function breakProp(s: State, v: Actor, slot: number): void {
+  v.lastHit = slot;
+  if (v.sub === C.PROP_KEG || v.sub === C.PROP_CRYSTAL) {
+    v.t = v.sub === C.PROP_KEG ? 15 : 8;
+    return;
+  }
+  if (v.sub === C.PROP_CAGE) {
+    v.t = 110;
+    dropWeapon(s, v.x, v.y);
+    const rescuer = playerOf(s, slot);
+    if (rescuer) rescuer.score += 300;
+    return;
+  }
+  v.kind = 0;
+  if (v.sub === C.PROP_BARRIER || v.sub === C.PROP_SPIKES) return;
   const r = rnd(s);
   if (v.sub === C.PROP_CHEST) {
     dropWeapon(s, v.x, v.y);
@@ -188,7 +209,38 @@ function breakProp(s: State, v: Actor): void {
   } else if (r < 0.6) {
     drop(s, C.IT_FLASK, v.x, v.y);
   }
-  v.kind = 0;
+}
+
+function updateProp(s: State, a: Actor): void {
+  if (a.x < s.camX - 80) { a.kind = 0; return; }
+  if (a.t === 0) return;
+  a.t--;
+  if (a.sub === C.PROP_SPIKES) {
+    if (a.t < C.SPIKE_ACTIVE) {
+      for (const v of targetsOf(s, 2)) {
+        if (v.z > 10 || Math.abs(v.x - a.x) > 16 || Math.abs(v.y - a.y) > 9) continue;
+        damage(s, v, 12, 2, v.x >= a.x ? 1 : -1, a, -1);
+      }
+    }
+    if (!a.t) {
+      a.t = C.SPIKE_PERIOD;
+      a.atkN = (a.atkN + 1) & 255;
+    }
+  } else if (a.sub === C.PROP_CAGE) {
+    if (a.t < 65) a.x -= 2;
+    if (!a.t) a.kind = 0;
+  } else if (a.sub === C.PROP_KEG || a.sub === C.PROP_CRYSTAL) {
+    if (a.vx) {
+      a.x += a.vx;
+      if (s.actors.some(v => (isFoe(v.kind) || isBarrier(v) || (v.kind === C.K_PROP && v.sub === C.PROP_KEG)) &&
+          v.hp > 0 && Math.abs(v.x - a.x) < 14 && Math.abs(v.y - a.y) < 13)) a.t = 0;
+    }
+    if (!a.t) {
+      a.kind = 0;
+      if (a.sub === C.PROP_KEG) blast(s, a.x, a.y, 65, 38, 0, a.lastHit);
+      else blast(s, a.x, a.y, 76, 8, 0, a.lastHit, 120);
+    }
+  }
 }
 
 function canHit(s: State, a: Actor, v: Actor): boolean {
@@ -221,8 +273,9 @@ function damage(s: State, v: Actor, dmg: number, kb: number, dir: number, src: A
     return true;
   }
   if (v.kind === C.K_PROP) {
+    if (v.sub === C.PROP_CANNON || v.sub === C.PROP_BELL) return false;
     v.flash = 6;
-    if (--v.hp <= 0) breakProp(s, v);
+    if (--v.hp <= 0) breakProp(s, v, slot);
     return true;
   }
   // Shield-bearers (and the Span-Warden) turn aside light blows from the front.
@@ -344,7 +397,7 @@ function blast(s: State, x: number, y: number, radius: number, dmg: number, team
     const dx = v.x - x;
     const dy = (v.y - y) * 2;
     if (dx * dx + dy * dy > radius * radius || v.z > 40) continue;
-    if (damage(s, v, dmg, 2, dx >= 0 ? 1 : -1, null, v.kind === C.K_HERO ? -1 : slot) && frz) freeze(v, frz);
+    if (damage(s, v, dmg, frz && team === 0 ? 1 : 2, dx >= 0 ? 1 : -1, null, v.kind === C.K_HERO ? -1 : slot) && frz) freeze(v, frz);
   }
 }
 
@@ -356,11 +409,26 @@ function hazard(s: State, x: number, y: number, look: number, dmg: number, team:
   it.c = team;
 }
 
+export function isBarrier(a: Actor): boolean {
+  return a.kind === C.K_PROP && a.sub === C.PROP_BARRIER;
+}
+
 function physics(s: State, a: Actor): void {
+  const prevX = a.x, prevY = a.y;
   a.x += a.vx;
   a.y += a.vy;
   if (a.y < 0) a.y = 0;
   if (a.y > C.DEPTH) a.y = C.DEPTH;
+  // Slide along the face we crossed. Landing on a fence never traps a player.
+  if (a.z < 17 && !a.thrown && (a.kind === C.K_HERO || (isFoe(a.kind) && a.kind !== C.K_WISP))) {
+    for (const wall of s.actors) {
+      if (!isBarrier(wall) || Math.abs(wall.x - a.x) >= 16 || Math.abs(wall.y - a.y) >= 10) continue;
+      if (Math.abs(prevX - wall.x) >= 16) a.x = wall.x + Math.sign(prevX - wall.x) * 16;
+      else if (Math.abs(prevY - wall.y) >= 10) a.y = wall.y + Math.sign(prevY - wall.y) * 10;
+      else continue;
+      if (isFoe(a.kind) && !wall.flash) damage(s, wall, 1, 0, a.face, null, -1);
+    }
+  }
   if (a.kind === C.K_HERO) {
     const lo = s.camX + 10;
     const hi = s.camX + C.VIEW_W - 10;
@@ -437,6 +505,15 @@ function doMagic(s: State, a: Actor, p: Player): void {
   }
 }
 
+// Keep the prompt and the authoritative action in the same priority order.
+export function useTarget(s: State, a: Actor): Item | Actor | undefined {
+  if (a.mount || s.phase === C.PH_DUEL) return;
+  return s.items.find(it => it.kind === C.IT_WEAPON && it.z <= 6 && Math.abs(it.x - a.x) < 16 && Math.abs(it.y - a.y) < 11)
+    ?? s.actors.find(m => isMount(m.kind) && !m.rider && Math.abs(m.x - a.x) < 28 && Math.abs(m.y - a.y) < 14)
+    ?? s.actors.find(v => v.kind === C.K_PROP && v.hp > 0 && Math.abs(v.x - a.x) < 26 && Math.abs(v.y - a.y) < 14 &&
+      (v.sub === C.PROP_CANNON || v.sub === C.PROP_BELL || v.sub === C.PROP_KEG));
+}
+
 function useAction(s: State, a: Actor, p: Player): void {
   if (a.mount) {
     dismount(s, a);
@@ -445,25 +522,31 @@ function useAction(s: State, a: Actor, p: Player): void {
     a.st = C.ST_AIR;
     return;
   }
-  for (const it of s.items) {
-    if (it.kind !== C.IT_WEAPON || it.z > 6) continue;
-    if (Math.abs(it.x - a.x) < 16 && Math.abs(it.y - a.y) < 11) {
-      p.wpn = it.a;
-      p.uses = C.WEAPONS[it.a].uses;
-      p.score += 50;
-      it.kind = 0;
-      return;
-    }
-  }
-  for (const m of s.actors) {
-    if (!isMount(m.kind) || m.rider) continue;
-    if (Math.abs(m.x - a.x) < 28 && Math.abs(m.y - a.y) < 14) {
-      m.rider = a.id;
-      m.aiT = 0;
-      m.st = C.ST_FREE;
-      a.mount = m.id;
-      a.run = 0;
-      return;
+  const target = useTarget(s, a);
+  if (!target) return;
+  if ('own' in target) {
+    p.wpn = target.a;
+    p.uses = C.WEAPONS[target.a].uses;
+    p.score += 50;
+    target.kind = 0;
+  } else if (isMount(target.kind)) {
+    target.rider = a.id;
+    target.aiT = 0;
+    target.st = C.ST_FREE;
+    a.mount = target.id;
+    a.run = 0;
+  } else {
+    target.hp = 0;
+    target.lastHit = p.slot;
+    target.t = 32;
+    if (target.sub === C.PROP_CANNON) {
+      shoot(s, target, C.PR_SHOT, 55, 0, p.slot, 9);
+    } else if (target.sub === C.PROP_BELL) {
+      for (const v of s.actors) {
+        if (v.kind === C.K_HERO && v.hp > 0) v.hp = Math.min(v.maxHp, v.hp + 25);
+      }
+    } else {
+      target.vx = 3 * a.face;
     }
   }
 }
@@ -1268,7 +1351,24 @@ function updateProjectile(s: State, it: Item): void {
     }
     return;
   }
+  if (it.a === C.PR_ARROW && it.c === 1) {
+    const cover = s.actors.find(v => isBarrier(v) && Math.abs(v.x - it.x) < 10 && Math.abs(v.y - it.y) < 10);
+    if (cover) {
+      damage(s, cover, 1, 0, dir, null, -1);
+      it.kind = 0;
+      return;
+    }
+  }
   const ts = targetsOf(s, it.c, true);
+  if (it.a === C.PR_SHOT) {
+    // Sweep the lane once, independent of how many actors overlap one another.
+    for (const v of ts) {
+      if (v.x <= it.x - it.vx || v.x > it.x || Math.abs(v.y - it.y) > 19 || v.z > 34) continue;
+      damage(s, v, it.b, 2, dir, null, it.own);
+    }
+    if (it.x > s.camX + C.VIEW_W + 30) it.kind = 0;
+    return;
+  }
   if (it.a === C.PR_CHAKRAM) {
     if (it.t === 26) it.vx = -it.vx;
     if (it.t % 6 === 0) {
@@ -1535,7 +1635,11 @@ function director(s: State): void {
     if (n) {
       const gate = (stage.waves[s.wave]?.x ?? stage.len) - C.VIEW_W;
       const want = Math.min(gate, sum / n - C.VIEW_W / 2);
-      if (want > s.camX) s.camX = Math.min(want, s.camX + 2.5);
+      if (want > s.camX) {
+        const previous = s.camX;
+        s.camX = Math.min(want, s.camX + 2.5);
+        spawnProps(s, previous);
+      }
     }
   }
 }
@@ -1563,7 +1667,7 @@ export function step(s: State): void {
     const a = s.actors[i];
     if (a.kind === 0) continue;
     if (a.flash > 0) a.flash--;
-    if (a.kind === C.K_PROP) continue;
+    if (a.kind === C.K_PROP) { updateProp(s, a); continue; }
     if (a.inv > 0) a.inv--;
     if (a.hitstop > 0) {
       a.hitstop--;

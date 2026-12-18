@@ -1,6 +1,6 @@
 /** Every sound is synthesised: FM voices, filtered noise, and a small step sequencer. No audio files. */
 
-type Sfx = 'swing' | 'hit' | 'heavy' | 'hurt' | 'jump' | 'pickup' | 'shard' | 'ritual' | 'join' | 'quake' | 'flame' | 'storm' | 'well' | 'fall' | 'death' | 'crab' | 'clear' | 'wipe' | 'taunt' | 'boon' | 'freeze' | 'clang' | 'explode' | 'fuse' | 'break' | 'arrow' | 'warn' | 'rune' | 'equip';
+type Sfx = 'swing' | 'hit' | 'heavy' | 'hurt' | 'jump' | 'pickup' | 'shard' | 'ritual' | 'join' | 'quake' | 'flame' | 'storm' | 'well' | 'fall' | 'death' | 'crab' | 'clear' | 'wipe' | 'taunt' | 'boon' | 'freeze' | 'clang' | 'explode' | 'fuse' | 'cannon' | 'bell' | 'rescue' | 'break' | 'arrow' | 'warn' | 'rune' | 'equip';
 
 // Semitone offsets from the stage root, 16 steps per bar, -1 rests. Original riffs in natural minor.
 const SONGS = [
@@ -149,6 +149,19 @@ export class Audio {
       case 'boon': [0, 7, 12, 16, 19].forEach((n, i) => this.fm(m, t + i * 0.08, hz(64 + n), 3, 500, 0.5, 0.25, 'sine')); break;
       case 'freeze': this.fm(m, t, 1800, 2.76, 900, 0.35, 0.3, 'sine', 0.6); this.burst(m, t, 0.25, 0.3, 6000, 2, 'highpass'); break;
       case 'clang': this.fm(m, t, 520, 3.53, 1400, 0.3, 0.5, 'square'); this.fm(m, t, 1130, 1.41, 600, 0.2, 0.3, 'sine'); break;
+      case 'bell':
+        this.fm(m, t, 523, 1.41, 410, 1.65, 0.42, 'sine');
+        this.fm(m, t + 0.14, 784, 2.71, 220, 1.2, 0.25, 'sine');
+        break;
+      case 'rescue':
+        this.burst(m, t, 0.18, 0.58, 1400, 0.8);
+        [0, 4, 7, 12].forEach((n, i) => this.fm(m, t + 0.07 * i, hz(72 + n), 1.5, 80, 0.22, 0.22, 'triangle'));
+        break;
+      case 'cannon':
+        this.burst(m, t, 0.32, 0.82, 900, 0.7, 'lowpass', 0.15);
+        this.fm(m, t, 115, 1.8, 200, 0.5, 0.9, 'sine', 0.28);
+        this.fm(m, t + 0.04, 680, 1, 25, 0.24, 0.17, 'triangle', 0.21);
+        break;
       case 'explode': this.burst(m, t, 0.5, 1, 400, 0.5, 'lowpass', 0.2); this.fm(m, t, 70, 0.5, 200, 0.45, 0.9, 'sine', 0.3); break;
       case 'fuse': this.burst(m, t, 0.5, 0.25, 5000, 3, 'bandpass', 1.5); break;
       case 'break': this.burst(m, t, 0.14, 0.7, 1400, 0.6, 'bandpass', 0.4); this.fm(m, t, 200, 1.7, 300, 0.08, 0.4, 'square', 0.5); break;

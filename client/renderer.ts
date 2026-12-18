@@ -1,6 +1,13 @@
 import * as C from '../shared/constants.ts';
-import { boonLevel, boonOption, byId, isFoe, isMount, swingOf } from '../shared/simulation.ts';
+import { boonLevel, boonOption, byId, isFoe, isMount } from '../shared/simulation.ts';
 import type { Actor, Item, Player, RevenantInfo, RosterEntry, State } from '../shared/types.ts';
+import { drawFigure, lookOf } from './figures.ts';
+import { CLASS_COLORS, ELEMENT_COLORS, HERO_HEADS } from './heroes.ts';
+import { INK, outline, pixels, rect } from './pixels.ts';
+import { slag } from './roadside.ts';
+import { paintProp, interactionHint, plume } from './scenery.ts';
+import { BOON_ICONS, RAM, HOUND, TOAD, HOARD, WISPS } from './details.ts';
+import { drawWeapon } from './weapons.ts';
 import type { Audio, Sfx } from './audio.ts';
 import { Ambience, FAR, MID, NEAR, buildBackdrop, makeCanvas, type Backdrop } from './backdrop.ts';
 
@@ -19,46 +26,29 @@ interface Particle {
   life: number; max: number; color: string; size: number; grav: number;
 }
 interface Floater { x: number; y: number; text: string; life: number; color: string; size: number }
-interface Burst { kind: 'ring' | 'bolt' | 'pillar'; x: number; y: number; life: number; max: number; color: string; r: number }
-interface Look {
-  w: number; torso: number; leg: number; head: number; scale: number;
-  skin: string; body: string; trim: string; legs: string; hair: string; weapon: string; eye: string;
-  shade?: string; robe?: boolean;
-}
-interface Pose { sweep: [number, number] | null; shoulderY: number; reach: number }
-
-export const ELEMENT_COLORS = ['#d9b36a', '#ff6a2a', '#6fd3ff', '#bfeaff'];
-export const CLASS_COLORS = ['#8fbf6a', '#ff6b5a', '#7fa8ff', '#8fe6e0'];
+interface Burst { kind: 'ring' | 'plume' | 'bolt' | 'pillar'; x: number; y: number; life: number; max: number; color: string; r: number }
 const FONT = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
-const OUTLINE = '#140c18';
+const OUTLINE = INK;
+const HEART = pixels({ r: '#ee4658', h: '#ffac90', d: '#ad2851' }, `
+  .rr.rr.
+  rhrrrrr
+  rrrrrrr
+  .rrrrd.
+  ..rrd..
+  ...d...`);
+const FLASK = pixels({ h: '#fff5c3', r: '#ff5b24', o: '#ffa326' }, `
+  .hhh.
+  ..h..
+  .hhh.
+  oohho
+  rhoor
+  rrrrr
+  .rrr.`);
 const SPR_W = 280;
-const SPR_H = 160;
+const SPR_H = 206;
 const OX = 140;
 const OY = 136;
 
-const HERO_LOOKS: Look[] = [
-  { w: 12, torso: 12, leg: 8, head: 7, scale: 1, skin: '#e0a878', body: '#5f7a4a', shade: '#48603a', trim: '#c9953a', legs: '#3d3226', hair: '#a8522a', weapon: 'hammer', eye: '#1a1014' },
-  { w: 8, torso: 11, leg: 12, head: 6, scale: 1, skin: '#d99a6c', body: '#c8443c', shade: '#9a2c30', trim: '#f2c14e', legs: '#4a1f2a', hair: '#1c1420', weapon: 'sabres', eye: '#1a1014' },
-  { w: 9, torso: 12, leg: 12, head: 6, scale: 1, skin: '#c8b8a8', body: '#3f5fb0', shade: '#2c4488', trim: '#9fe8ff', legs: '#232c4f', hair: '#e8eef8', weapon: 'spear', eye: '#1a1014' },
-  { w: 9, torso: 12, leg: 11, head: 6, scale: 1, skin: '#e8c8b0', body: '#2f8a8a', shade: '#1f6468', trim: '#f4fbff', legs: '#1c3c48', hair: '#f4fbff', weapon: 'glaive', eye: '#1a1014' },
-];
-const FOE_LOOKS: Record<number, Look> = {
-  [C.K_HUSK]: { w: 8, torso: 11, leg: 10, head: 6, scale: 1, skin: '#5c5662', body: '#3b3540', shade: '#2a2530', trim: '#ff7a2a', legs: '#2a2530', hair: '#2a2530', weapon: 'claws', eye: '#ff9a3a' },
-  [C.K_RAIDER]: { w: 8, torso: 11, leg: 11, head: 6, scale: 1, skin: '#c9a27a', body: '#6e1f2e', shade: '#4e1420', trim: '#d8c8a0', legs: '#2e1a20', hair: '#3a0f18', weapon: 'blade', eye: '#1a1014' },
-  [C.K_BRUTE]: { w: 12, torso: 13, leg: 10, head: 7, scale: 1.45, skin: '#9a8f6a', body: '#4a5a3a', shade: '#38462c', trim: '#2c2a22', legs: '#33301f', hair: '#33301f', weapon: 'club', eye: '#ffd24a' },
-  [C.K_ARCHER]: { w: 7, torso: 11, leg: 12, head: 6, scale: 1, skin: '#c9a27a', body: '#4a5a34', shade: '#364226', trim: '#b89a5a', legs: '#2a2a1e', hair: '#2e3a22', weapon: 'bow', eye: '#1a1014' },
-  [C.K_SHIELD]: { w: 10, torso: 12, leg: 10, head: 7, scale: 1.1, skin: '#b0a090', body: '#5a6880', shade: '#434e64', trim: '#c8d4e8', legs: '#2c3444', hair: '#8a98b0', weapon: 'blade', eye: '#1a1014' },
-  [C.K_HEXER]: { w: 9, torso: 12, leg: 11, head: 6, scale: 1, skin: '#a890b8', body: '#4a2a6a', shade: '#341c4e', trim: '#d08aff', legs: '#341c4e', hair: '#2a1640', weapon: 'staff', eye: '#ff7be8', robe: true },
-  [C.K_BOMBER]: { w: 8, torso: 8, leg: 7, head: 6, scale: 1, skin: '#8ab06a', body: '#6a4a2a', shade: '#4e3620', trim: '#2c2a22', legs: '#3a2a1a', hair: '#6a4a2a', weapon: 'bomb', eye: '#ffd24a' },
-};
-const BOSS_LOOKS: Look[] = [
-  { w: 13, torso: 13, leg: 10, head: 7, scale: 1.9, skin: '#d08a5a', body: '#7a2a1a', shade: '#541a10', trim: '#f2c14e', legs: '#3a1810', hair: '#f2c14e', weapon: 'greataxe', eye: '#fff2a8' },
-  { w: 14, torso: 13, leg: 9, head: 7, scale: 1.9, skin: '#7a9a6a', body: '#2a4a34', shade: '#1c3424', trim: '#b8e07a', legs: '#1a2a1c', hair: '#5a3a1e', weapon: 'staff', eye: '#d8ff8a', robe: true },
-  { w: 13, torso: 13, leg: 10, head: 7, scale: 1.9, skin: '#9fb0c8', body: '#22304f', shade: '#162238', trim: '#9fe8ff', legs: '#141c30', hair: '#9fe8ff', weapon: 'greataxe', eye: '#ffffff' },
-  { w: 13, torso: 13, leg: 10, head: 7, scale: 1.95, skin: '#b8d4e8', body: '#4a6a9a', shade: '#344e78', trim: '#f4fbff', legs: '#2a3a5a', hair: '#f4fbff', weapon: 'maul', eye: '#7fe8ff' },
-  { w: 13, torso: 14, leg: 10, head: 7, scale: 2.05, skin: '#3a2a30', body: '#1a1016', shade: '#0c0608', trim: '#ff7a2a', legs: '#120a0e', hair: '#ffb347', weapon: 'greataxe', eye: '#ff4b2a' },
-];
-const REVENANT_TINT = { skin: '#8b6fb0', body: '#2a1040', shade: '#180828', legs: '#180828', trim: '#ff4be0', hair: '#12061c', eye: '#ff4be0' };
 const WEAPON_SPRITE = ['', 'emberbrand', 'skylance', 'maul', 'bow', 'chakram', 'bombhand'];
 const WEAPON_COLOR = ['', '#ff8a3a', '#9fe8ff', '#c8c8d8', '#c9a15a', '#bfeaff', '#ff5a4a'];
 
@@ -86,7 +76,9 @@ export class Renderer {
   private flashScreen = 0;
   private frame = 0;
   private banner: { title: string; sub: string; until: number; color: string } | null = null;
+  private marker: { x: number; y: number; color: string } | null = null;
   private hudScale = 1;
+  private touch = window.matchMedia('(pointer: coarse)');
 
   constructor(game: HTMLCanvasElement, hud: HTMLCanvasElement, audio: Audio) {
     this.game = game;
@@ -130,11 +122,12 @@ export class Renderer {
     }
   }
 
-  private boom(x: number, y: number, color: string, r = 44): void {
+  private boom(x: number, y: number, color: string, r = 44, fire = true): void {
     this.bursts.push({ kind: 'ring', x, y, life: 0, max: 16, color, r });
     this.spark(x, y, 6, 22, color, 4, 2);
     this.spark(x, y, 6, 10, '#ffffff', 2.5, 1.5);
     this.shake = Math.max(this.shake, 6);
+    if (fire) this.bursts.push({ kind: 'plume', x, y, life: 0, max: 37, color: '', r: Math.round(r * 0.53) });
   }
 
   /** Sounds and effects come from diffing displayed states, so they survive prediction and rollback. */
@@ -190,14 +183,32 @@ export class Renderer {
           this.spark(a.x, a.y, a.z + 18, heavy ? 12 : 6, a.kind === C.K_HERO ? '#ff5a5a' : '#ffe08a', heavy ? 3 : 2);
           if (heavy) this.bursts.push({ kind: 'ring', x: a.x, y: a.y, life: 0, max: 10, color: '#fff2c0', r: 18 });
           this.shake = Math.max(this.shake, Math.min(7, lost / 3));
-          this.floaters.push({ x: a.x, y: C.GROUND_TOP + a.y - a.z - 34, text: String(lost), life: 0, color: a.kind === C.K_HERO ? '#ff8a8a' : lost >= 20 ? '#ffd24a' : '#fff2c0', size: lost >= 20 ? 10 : 7 });
+          this.floaters.push({ x: a.x, y: C.GROUND_TOP + a.y - a.z - 54, text: String(lost), life: 0, color: a.kind === C.K_HERO ? '#ff8a8a' : lost >= 20 ? '#ffd24a' : '#fff2c0', size: lost >= 20 ? 10 : 7 });
         }
         if (lost < 0 && a.kind === C.K_HERO && a.st !== C.ST_AIR) {
           this.floaters.push({ x: a.x, y: C.GROUND_TOP + a.y - 40, text: `+${-lost}`, life: 0, color: '#7dff9a', size: 7 });
         }
         if (a.kind === C.K_CRAB && lost < 0) play('crab');
-        if (a.kind === C.K_PROP && lost > 0) { play('hit'); this.spark(a.x, a.y, 8, 5, '#c9a15a', 2); }
-        if (a.atkN !== p.atkN && a.st !== C.ST_DOWN) play('swing');
+        if (a.kind === C.K_PROP && lost > 0) {
+          if (a.hp > 0) {
+            play('hit');
+            this.spark(a.x, a.y, 8, 5, '#c9a15a', 2);
+          } else if (a.sub === C.PROP_BELL) {
+            play('bell');
+            this.bursts.push({ kind: 'ring', x: a.x, y: a.y, life: 0, max: 35, color: '#91ff97', r: 82 });
+            this.spark(a.x, a.y, 22, 18, '#b9ff9b', 2, 2, 0.02);
+          } else if (a.sub === C.PROP_CANNON) {
+            play('cannon');
+            this.bursts.push({ kind: 'plume', x: a.x + 23, y: a.y - 10, life: 0, max: 28, color: '', r: 14 });
+            this.spark(a.x + 19, a.y, 16, 16, '#ffb452', 4);
+            this.shake = Math.max(this.shake, 5);
+          } else if (a.sub === C.PROP_CAGE) {
+            play('rescue');
+            this.spark(a.x, a.y, 18, 18, '#ddc3a9', 3, 2.5);
+            this.floaters.push({ x: a.x, y: C.GROUND_TOP + a.y - 82, text: a.lastHit < 0 ? 'FREED!' : 'THANKS! +300', life: 0, color: '#fff68a', size: 9 });
+          } else if (a.sub === C.PROP_KEG) play('fuse');
+        }
+        if (a.kind !== C.K_PROP && a.atkN !== p.atkN && a.st !== C.ST_DOWN) play('swing');
         if (a.frz > 0 && p.frz === 0) { play('freeze'); this.spark(a.x, a.y, a.z + 14, 10, '#bfeaff', 2, 1.5, 0.05); }
         if (a.buf === 10 && p.buf < 10 && (a.kind === C.K_SHIELD || a.kind === C.K_BOSS) && a.st !== C.ST_DOWN) {
           play('clang');
@@ -226,11 +237,20 @@ export class Renderer {
     }
     for (const [id, p] of this.seen) {
       if (now.has(id)) continue;
-      if (p.kind === C.K_PROP && onScreen(p.x)) {
-        play('break');
-        const wood = p.sub === C.PROP_URN ? '#b06a4a' : '#8a5a30';
-        this.spark(p.x, p.y, 8, 14, wood, 3, 2.5, 0.25);
-        this.spark(p.x, p.y, 8, 6, '#f2c14e', 2, 1.5);
+      if (p.kind === C.K_PROP && p.sub !== C.PROP_CAGE && onScreen(p.x)) {
+        if (p.sub === C.PROP_KEG) {
+          play('explode');
+          this.boom(p.x, p.y, '#ff8723', 55);
+        } else if (p.sub === C.PROP_CRYSTAL) {
+          play('freeze');
+          this.boom(p.x, p.y, '#67eeff', 62, false);
+          this.spark(p.x, p.y, 18, 20, '#aaffff', 4, 3);
+        } else {
+          play('break');
+          const debris = p.sub === C.PROP_SPIKES ? '#b794a7' : p.sub === C.PROP_URN ? '#f29278' : '#b56c37';
+          this.spark(p.x, p.y, 8, 14, debris, 3, 2.5, 0.25);
+          this.spark(p.x, p.y, 8, 6, '#f2c14e', 2, 1.5);
+        }
       }
       this.seen.delete(id);
     }
@@ -242,7 +262,7 @@ export class Renderer {
       if (!p) {
         if (it.kind === C.IT_RITUAL) play('ritual');
         if (it.kind === C.IT_SPELL) this.castFx(it, play);
-        if (it.kind === C.IT_PROJ) play(it.a === C.PR_BOMB ? 'jump' : 'arrow');
+        if (it.kind === C.IT_PROJ && it.a !== C.PR_SHOT) play(it.a === C.PR_BOMB ? 'jump' : 'arrow');
         if (it.kind === C.IT_HAZARD) play('warn');
       } else {
         if (it.kind === C.IT_RITUAL && it.c !== p.c) { play('join'); this.spark(it.x, it.y, 10, 16, '#ffffff', 2.5); }
@@ -339,6 +359,7 @@ export class Renderer {
     g.drawImage(b.mid, -Math.round(cam * MID), 0);
     g.drawImage(b.near, -Math.round(cam * NEAR), 0);
     g.drawImage(b.ground, -cam, C.GROUND_TOP);
+    slag(g, Math.round(cam * NEAR), this.frame, b.ladles);
     this.amb.lights(g, s.stage, this.frame, cam);
     const pit = C.STAGES[s.stage].pits[0];
     if (pit && s.stage === 4 && this.frame % 3 === 0) {
@@ -355,6 +376,7 @@ export class Renderer {
       list.push({ y: a.y, draw: () => this.drawActor(view, a, cam) });
     }
     list.sort((p, q) => p.y - q.y);
+    this.marker = null;
     for (const entry of list) entry.draw();
     this.g = g;
     for (const it of s.items) if (it.kind === C.IT_SPELL) this.drawSpell(s, it, cam);
@@ -374,6 +396,7 @@ export class Renderer {
 
     g.setTransform(1, 0, 0, 1, 0, 0);
     this.amb.weather(g, s.stage, this.frame, cam, b.fore);
+    this.drawMarker(sx, sy);
     if (this.flashScreen > 0) {
       g.fillStyle = `rgba(255,255,255,${this.flashScreen * 0.06})`;
       g.fillRect(0, 0, C.VIEW_W, C.VIEW_H);
@@ -386,6 +409,18 @@ export class Renderer {
     this.drawHud(view, cam);
   }
 
+  // Keep the local player's pointer visible behind taller fighters and spell effects.
+  private drawMarker(sx: number, sy: number): void {
+    if (!this.marker) return;
+    const x = this.marker.x + sx;
+    const y = this.marker.y + sy;
+    for (let i = 0; i < 4; i++) {
+      rect(this.main, INK, x - 4 + i, y + i, 9 - i * 2, 2);
+      rect(this.main, this.marker.color, x - 3 + i, y + i, 7 - i * 2, 1);
+    }
+    rect(this.main, '#fffcd2', x - 3, y, 7);
+  }
+
   private drawBursts(cam: number): void {
     const g = this.main;
     for (const b of this.bursts) {
@@ -394,7 +429,10 @@ export class Renderer {
       const x = Math.round(b.x - cam);
       const gy = C.GROUND_TOP + b.y;
       g.globalAlpha = Math.max(0, 1 - k);
-      if (b.kind === 'ring') {
+      if (b.kind === 'plume') {
+        g.globalAlpha = Math.min(1, (1 - k) * 2);
+        plume(g, x, Math.round(gy), k, b.r);
+      } else if (b.kind === 'ring') {
         g.strokeStyle = b.color;
         g.lineWidth = 3 * (1 - k) + 1;
         g.beginPath(); g.ellipse(x, gy, b.r * (0.3 + k), b.r * (0.3 + k) * 0.5, 0, 0, 7); g.stroke();
@@ -423,19 +461,19 @@ export class Renderer {
     g.fill();
   }
 
-  private lookOf(a: Actor): Look {
-    if (a.kind === C.K_HERO) return HERO_LOOKS[a.sub] ?? HERO_LOOKS[0];
-    if (a.kind === C.K_REVENANT) return { ...(HERO_LOOKS[a.sub] ?? HERO_LOOKS[0]), ...REVENANT_TINT, scale: 1.25 };
-    if (a.kind === C.K_BOSS) return BOSS_LOOKS[a.sub] ?? BOSS_LOOKS[0];
-    return FOE_LOOKS[a.kind] ?? FOE_LOOKS[C.K_HUSK];
-  }
-
   /** Paint into the scratch sprite, then stamp it with a one-pixel outline (and optional tint). */
   private begin(): void {
     this.sp.setTransform(1, 0, 0, 1, 0, 0);
     this.sp.clearRect(0, 0, SPR_W, SPR_H);
     this.sp.setTransform(1, 0, 0, 1, OX, OY);
+    this.sp.imageSmoothingEnabled = false;
     this.g = this.sp;
+  }
+
+  private tone(color: string): void {
+    this.sp.globalCompositeOperation = 'source-atop';
+    rect(this.sp, color, -OX, -OY, SPR_W, SPR_H);
+    this.sp.globalCompositeOperation = 'source-over';
   }
 
   private tint(color: string): void {
@@ -448,15 +486,14 @@ export class Renderer {
     sl.globalCompositeOperation = 'source-over';
   }
 
-  private stamp(x: number, y: number, outline: string, frozen = false, alpha = 1): void {
+  private stamp(x: number, y: number, edge: string, frozen = false, alpha = 1): void {
     const g = this.main;
     this.g = g;
     const dx = x - OX;
     const dy = y - OY;
     g.globalAlpha = alpha;
-    this.tint(outline);
-    g.drawImage(this.sil, dx - 1, dy); g.drawImage(this.sil, dx + 1, dy);
-    g.drawImage(this.sil, dx, dy - 1); g.drawImage(this.sil, dx, dy + 1);
+    this.tint(edge);
+    outline(g, this.sil, dx, dy);
     g.drawImage(this.spr, dx, dy);
     if (frozen) {
       this.tint('#aee4ff');
@@ -490,10 +527,17 @@ export class Renderer {
       return;
     }
     if (a.kind === C.K_PROP) {
-      this.drawShadow(x, wy, 0, 9);
+      this.drawShadow(x, wy, 0, a.sub >= C.PROP_BARRIER ? 18 : 10);
       this.begin();
-      this.drawProp(a);
-      this.stamp(x + (a.flash > 0 ? (a.flash & 1 ? 1 : -1) : 0), Math.round(C.GROUND_TOP + wy), OUTLINE);
+      paintProp(this.sp, a, s.tick);
+      if (a.flash > 3 || (!a.hp && (a.sub === C.PROP_KEG || a.sub === C.PROP_CRYSTAL) && (a.t & 4))) this.tone('#ffffffb0');
+      if (!a.hp && (a.sub === C.PROP_BELL || a.sub === C.PROP_CANNON) && !a.t) this.tone('#30233977');
+      const obscures = a.sub !== C.PROP_SPIKES && !(a.sub === C.PROP_CAGE && !a.hp) && s.actors.some(v => v.kind === C.K_HERO &&
+        Math.abs(v.x - a.x) < 13 && v.y < a.y && a.y - v.y + v.z < 24);
+      this.stamp(x + (a.flash > 0 ? (a.flash & 1 ? 1 : -1) : 0), Math.round(C.GROUND_TOP + wy), OUTLINE, false, obscures ? 0.47 : 1);
+      if (a.sub === C.PROP_CRYSTAL || (a.hp && a.sub === C.PROP_BELL)) {
+        this.amb.glow(g, x, C.GROUND_TOP + wy - 18, 23, a.sub === C.PROP_CRYSTAL ? '#46deff' : '#76ff91', 0.35);
+      }
       if (a.sub === C.PROP_CHEST) this.amb.glow(g, x, C.GROUND_TOP + wy - 8, 16, 'rgba(255,210,90,0.5)', 0.5 + Math.sin(this.frame * 0.1) * 0.2);
       return;
     }
@@ -504,10 +548,10 @@ export class Renderer {
     }
     const blink = a.kind === C.K_HERO && a.inv > 0 && a.st !== C.ST_DOWN && a.st !== C.ST_ROLL && (s.tick & 3) < 2;
     const mount = byId(s, a.mount);
-    const look = this.lookOf(a);
-    if (a.st !== C.ST_FALL) this.drawShadow(x, wy, wz, mount ? 15 : 7 * look.scale + 3);
+    const look = lookOf(a);
+    if (a.st !== C.ST_FALL) this.drawShadow(x, wy, wz, mount ? 20 : 10 * look.scale + 4);
     if (a.st === C.ST_DEAD && a.t > 30 && (a.t & 3) < 2) return;
-    let footY = Math.round(C.GROUND_TOP + wy - wz);
+    const footY = Math.round(C.GROUND_TOP + wy - wz);
     const p = a.kind === C.K_HERO ? s.players.find((q) => q.slot === a.slot) : undefined;
 
     if (a.kind === C.K_REVENANT && this.frame % 2 === 0) {
@@ -528,8 +572,7 @@ export class Renderer {
       seat = mount.kind === C.K_RAM ? 13 : mount.kind === C.K_HOUND ? 12 : 11;
     }
     const weapon = p && p.wpn ? WEAPON_SPRITE[p.wpn] : look.weapon;
-    const pose = this.drawFigure(a, look, 0, -seat, s.tick, !!mount, weapon, p);
-    footY -= 0;
+    const pose = drawFigure(this.sp, a, look, -seat, s.tick, weapon, p);
     const clip = a.st === C.ST_FALL;
     if (clip) {
       g.save();
@@ -537,8 +580,11 @@ export class Renderer {
       g.rect(0, 0, C.VIEW_W, C.GROUND_TOP + wy + 2);
       g.clip();
     }
-    const outline = a.kind === C.K_REVENANT ? '#7a1a9a' : a.kind === C.K_BOSS && a.sub === 4 ? '#5a1408' : OUTLINE;
-    this.stamp(x, footY, outline, a.frz > 0, blink ? 0.35 : 1);
+    const edge = a.kind === C.K_REVENANT ? '#ec37cc' : a.kind === C.K_BOSS && a.sub === 4 ? '#5a1408' : OUTLINE;
+    if (pose.flash || a.kind === C.K_REVENANT) {
+      this.tone(pose.flash ? '#fffaffb0' : '#69149b80');
+    }
+    this.stamp(x, footY, edge, a.frz > 0, blink ? 0.78 : 1);
     if (clip) g.restore();
 
     // Weapon trail.
@@ -546,336 +592,54 @@ export class Renderer {
       const [from, to] = pose.sweep;
       const color = a.kind === C.K_HERO ? (p && p.wpn ? WEAPON_COLOR[p.wpn] : ELEMENT_COLORS[a.sub]) : a.kind === C.K_REVENANT ? '#ff4be0' : '#ffd0b0';
       g.save();
-      g.translate(x + a.face * look.scale, footY - seat + pose.shoulderY);
+      g.translate(x + a.face * pose.shoulderX, footY - seat + pose.shoulderY);
       g.scale(a.face, 1);
       g.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 3; i++) {
-        g.globalAlpha = 0.5 - i * 0.15;
-        g.strokeStyle = i === 0 ? '#ffffff' : color;
-        g.lineWidth = 2 + i * 2;
+      // The leading edge follows the weapon tip. Fade and taper toward the tail.
+      if (a.st === C.ST_SPIN) g.scale(1, 0.44);
+      const span = to - from;
+      const steps = Math.ceil(Math.abs(span) * 7);
+      for (let i = 0; i < steps; i++) {
+        const t = i / steps;
+        const width = 0.5 + t * (a.combo === 2 ? 8 : 5);
+        const angle = from + span * t;
+        const next = angle + span / steps;
+        g.globalAlpha = 0.15 + t * 0.62;
+        g.strokeStyle = color;
+        g.lineWidth = width;
         g.beginPath();
-        g.arc(0, 0, pose.reach - i * 2, Math.min(from, to), Math.max(from, to));
+        g.arc(0, 0, pose.reach - width / 2, angle, next, span < 0);
+        g.stroke();
+      }
+      for (let i = 0; i < 2; i++) {
+        g.globalAlpha = i ? 0.24 : 0.88;
+        g.strokeStyle = i === 0 ? '#ffffff' : color;
+        g.lineWidth = i ? 1 : 1.5;
+        g.beginPath();
+        g.arc(0, 0, pose.reach + i * 3, from + span * 0.28, to, span < 0);
         g.stroke();
       }
       g.restore();
       g.globalAlpha = 1;
     }
+    if (a.st === C.ST_WINDUP && a.kind !== C.K_BOMBER) {
+      const ty = Math.round(footY - seat - (look.leg + look.torso + look.head) * look.scale - 14);
+      rect(g, INK, x - 2, ty - 1, 5, 10);
+      rect(g, (a.t & 4) ? '#ff5b38' : '#ffda67', x - 1, ty, 3, 5);
+      rect(g, '#ffdc6b', x - 1, ty + 6, 3, 2);
+    }
     if (a.frz > 0 && this.frame % 8 === 0) this.particles.push({ x: wx + (Math.random() - 0.5) * 14, y: wy, z: wz + Math.random() * 30, vx: 0, vy: 0, vz: -0.2, life: 0, max: 20, color: '#eaf8ff', size: 1, grav: 0 });
-    if (a.kind === C.K_HERO && a.slot === view.you && !view.attract) {
-      g.fillStyle = CLASS_COLORS[a.sub];
+    if (a.kind === C.K_HERO && a.slot === view.you && !view.attract && !clip) {
       const ty = footY - seat - (look.leg + look.torso + look.head) * look.scale - 9 + Math.round(Math.sin(this.frame * 0.15));
-      g.fillRect(x - 2, ty, 5, 2);
-      g.fillRect(x - 1, ty + 2, 3, 1);
-      g.fillRect(x, ty + 3, 1, 1);
+      this.marker = { x, y: Math.round(ty), color: CLASS_COLORS[a.sub] };
     }
     if (isFoe(a.kind) && a.kind !== C.K_BOSS && a.kind !== C.K_REVENANT && a.hp < a.maxHp && a.hp > 0) {
       const w = 16;
-      const ty = footY - seat - (look.leg + look.torso + look.head) * look.scale - 6;
+      const ty = Math.round(footY - seat - (look.leg + look.torso + look.head) * look.scale) - 6;
       g.fillStyle = '#1a1014'; g.fillRect(x - w / 2 - 1, ty - 1, w + 2, 4);
       g.fillStyle = a.frz > 0 ? '#8fd8ff' : '#e0483a'; g.fillRect(x - w / 2, ty, Math.round(w * a.hp / a.maxHp), 2);
     }
     if (a.kind === C.K_BOMBER && a.st === C.ST_WINDUP) this.amb.glow(g, x, footY - 20, 20 + a.t * 0.6, 'rgba(255,90,40,0.7)', (a.t & 3) < 2 ? 0.9 : 0.4);
-  }
-
-  private drawFigure(a: Actor, look: Look, x: number, footY: number, tick: number, mounted: boolean, weapon: string, p?: Player): Pose {
-    const g = this.g;
-    const flash = a.flash > 2 || (a.kind === C.K_BOMBER && a.st === C.ST_WINDUP && (a.t & 7) < 3);
-    const col = (c: string): string => (flash ? '#ffffff' : c);
-    const st = a.st;
-    const moving = Math.abs(a.vx) + Math.abs(a.vy) > 0.15 && a.z <= 0 && (st === C.ST_FREE || st === C.ST_TACKLE) && a.frz === 0;
-    const phase = moving ? tick * (a.run || st === C.ST_TACKLE ? 0.5 : 0.3) : 0;
-    let legA = Math.round(Math.sin(phase) * 4);
-    let legB = -legA;
-    let bob = moving ? Math.round(Math.abs(Math.sin(phase))) : 0;
-    let arm = 0.9;
-    let lean = 0;
-    let lying = false;
-    let crouch = 0;
-    let L = look.leg;
-    let flip = 1;
-    let spin = 0;
-    let sweep: [number, number] | null = null;
-    const isHero = a.kind === C.K_HERO || a.kind === C.K_REVENANT;
-    const ranged = weapon === 'bow' || weapon === 'chakram' || weapon === 'bombhand';
-
-    if (st === C.ST_ATTACK) {
-      if (a.kind === C.K_HERO) {
-        const dur = p ? swingOf(p).ticks : C.HERO[a.sub].atkTicks;
-        const k = Math.min(1, a.t / (dur * 0.5));
-        if (ranged) {
-          arm = weapon === 'bow' ? -0.1 : -1.8 + k * 2.2;
-        } else {
-          let from = -2.0, to = 0.6;
-          if (a.combo === 1) { from = 0.9; to = -1.4; }
-          if (a.combo === 2) { from = -2.7; to = 1.0; lean = 0.15; }
-          arm = from + (to - from) * k;
-          if (k > 0.15 && a.t < dur * 0.8) sweep = [from, arm];
-        }
-      } else if (weapon === 'bow') {
-        arm = -0.05;
-      } else if (weapon === 'staff') {
-        arm = -1.2;
-      } else {
-        const k = Math.min(1, a.t / 7);
-        arm = -2.3 + k * 3.1;
-        lean = 0.12;
-        if (a.t < 12) sweep = [-2.3, arm];
-      }
-    } else if (st === C.ST_WINDUP) {
-      arm = weapon === 'bow' ? -0.05 : weapon === 'bomb' ? -1.57 : -2.4 + Math.sin(a.t * 0.9) * 0.12;
-      lean = weapon === 'bow' ? 0 : -0.1;
-    } else if (st === C.ST_TACKLE) {
-      arm = -0.1; lean = 0.35;
-    } else if (st === C.ST_AIR) {
-      legA = 3; legB = -2; arm = -0.6;
-    } else if (st === C.ST_AIRATK) {
-      const k = Math.min(1, a.t / 8);
-      arm = -2.2 + k * 3.4; legA = 4; legB = -3; lean = 0.2;
-      if (a.t < 14) sweep = [-2.2, arm];
-    } else if (st === C.ST_SPIN) {
-      arm = 0; flip = Math.floor(a.t / 3) % 2 ? -1 : 1;
-      sweep = [0, Math.PI * 2];
-    } else if (st === C.ST_ROLL) {
-      spin = (a.t / 18) * Math.PI * 2; crouch = 4; arm = 1.2;
-    } else if (st === C.ST_MOUNTATK) {
-      arm = -0.3; lean = 0.2;
-    } else if (st === C.ST_CAST) {
-      arm = -1.6 + Math.sin(a.t * 0.8) * 0.1;
-    } else if (st === C.ST_HURT) {
-      lean = -0.3; arm = 1.3;
-    } else if (st === C.ST_DOWN || st === C.ST_DEAD) {
-      lying = a.z <= 0;
-      lean = lying ? 0 : -0.9;
-      arm = 1.5;
-    } else if (st === C.ST_GETUP) {
-      crouch = 4; lean = 0.3;
-    } else if (st === C.ST_KNEEL) {
-      crouch = 5; arm = 1.4; lean = 0.1;
-    } else if (st === C.ST_FALL) {
-      arm = -2.6; legA = 3; legB = -3;
-    } else if (!moving) {
-      arm = (weapon === 'bomb' ? -1.57 : 0.9) + Math.sin(tick * 0.06 + a.id) * 0.06;
-      bob = Math.sin(tick * 0.05 + a.id) > 0.6 ? 1 : 0;
-    }
-    if (weapon === 'bomb' && st === C.ST_FREE) arm = -1.57;
-    if (mounted) { L = 4; legA = 3; legB = 3; crouch = 0; }
-    L -= crouch;
-
-    g.save();
-    g.translate(x, footY);
-    g.scale(a.face * flip * look.scale, look.scale);
-    if (lying) {
-      g.translate(-look.torso / 2, -3);
-      g.rotate(-Math.PI / 2);
-    } else if (spin) {
-      g.translate(0, -(L + look.torso) / 2);
-      g.rotate(spin);
-      g.translate(0, (L + look.torso) / 2);
-    } else if (lean) {
-      g.rotate(lean);
-    }
-    const W = look.w;
-    const T = look.torso;
-    const H = look.head;
-    const top = -L - T - bob;
-    const shade = look.shade ?? look.legs;
-    // Cape or tail behind the body.
-    if (isHero && look.weapon === 'spear') {
-      const sway = moving ? Math.round(Math.sin(phase) * 2) : 0;
-      g.fillStyle = col('#2a3f80'); g.fillRect(-W / 2 - 3 - sway, top + 2, 4, T + 4);
-      g.fillStyle = col('#1e2e60'); g.fillRect(-W / 2 - 4 - sway, top + T, 3, 5);
-    }
-    if (isHero && look.weapon === 'glaive') { g.fillStyle = col('#f4fbff'); g.fillRect(-W / 2 - 2, top - 1, 4, 6); g.fillStyle = col('#c8e0e8'); g.fillRect(-W / 2 - 3, top + 3, 3, 4); }
-    if (a.kind === C.K_BOSS) { g.fillStyle = col(a.sub === 1 ? '#1c3424' : a.sub === 3 ? '#e8f0ff' : '#40101a'); g.fillRect(-W / 2 - 4, top + 1, 5, T + 6); }
-    // Back arm.
-    g.fillStyle = col(shade);
-    g.fillRect(-W / 2 - 1, top + 3, 3, 7);
-    // Legs or robe.
-    if (look.robe) {
-      g.fillStyle = col(look.body);
-      g.fillRect(-W / 2 - 1, -L - bob, W + 2, L + bob);
-      g.fillStyle = col(shade);
-      g.fillRect(-W / 2 - 1, -L - bob, 3, L + bob);
-      g.fillStyle = col(look.trim);
-      g.fillRect(-W / 2 - 1, -2, W + 2, 2);
-    } else {
-      g.fillStyle = col(shade === look.legs ? look.legs : look.legs);
-      g.fillRect(-W / 2 + 1 + legB, -L - bob, 3, L + bob);
-      g.fillStyle = col(look.legs);
-      g.fillRect(W / 2 - 4 + legA, -L - bob, 3, L + bob);
-      g.fillStyle = col('#1a1014');
-      g.fillRect(-W / 2 + 1 + legB, -2, 4, 2);
-      g.fillRect(W / 2 - 4 + legA, -2, 4, 2);
-    }
-    // Torso with a shaded back half and a lit shoulder.
-    g.fillStyle = col(look.body);
-    g.fillRect(-W / 2, top, W, T + 1);
-    g.fillStyle = col(shade);
-    g.fillRect(-W / 2, top, Math.max(2, Math.floor(W / 3)), T + 1);
-    g.fillStyle = flash ? '#ffffff' : 'rgba(255,255,255,0.22)';
-    g.fillRect(W / 2 - 2, top, 2, 3);
-    g.fillStyle = col(look.trim);
-    g.fillRect(-W / 2, top + T - 3, W, 2);
-    if (a.kind === C.K_HUSK) { g.fillRect(-1, top + 2, 1, 4); g.fillRect(0, top + 5, 2, 1); g.fillRect(-3, top + 8, 2, 1); }
-    if (a.kind === C.K_SHIELD) { g.fillRect(-W / 2, top, W, 2); g.fillRect(-1, top + 2, 2, T - 5); }
-    if (a.kind === C.K_ARCHER) { g.fillStyle = col('#7a5230'); g.fillRect(-W / 2 - 2, top + 1, 3, 9); g.fillStyle = col('#e8dcc0'); g.fillRect(-W / 2 - 2, top - 1, 1, 3); g.fillRect(-W / 2, top - 2, 1, 4); }
-    if (isHero && look.weapon === 'hammer') { g.fillStyle = col(look.trim); g.fillRect(-W / 2, top, 3, 3); g.fillRect(W / 2 - 3, top, 3, 3); }
-    if (isHero && look.weapon === 'sabres') { g.fillStyle = col(look.trim); g.fillRect(-W / 2 + 2, top + 2, W - 4, 1); }
-    if (isHero && look.weapon === 'glaive') { g.fillStyle = col('#f4fbff'); g.fillRect(-W / 2, top, W, 2); }
-    // Head.
-    const hx = -Math.floor(H / 2) + 1;
-    const hy = top - H;
-    g.fillStyle = col(look.skin);
-    g.fillRect(hx, hy, H, H);
-    g.fillStyle = col(look.hair);
-    if (a.kind === C.K_BOSS) {
-      g.fillRect(hx - 1, hy - 1, H + 2, 2);
-      if (a.sub === 1) {
-        g.fillRect(hx - 3, hy - 6, 1, 6); g.fillRect(hx - 5, hy - 8, 3, 1); g.fillRect(hx + H + 1, hy - 6, 1, 6); g.fillRect(hx + H + 1, hy - 8, 3, 1); g.fillRect(hx + 2, hy - 4, 1, 3);
-      } else if (a.sub === 3) {
-        g.fillRect(hx - 3, hy - 3, 3, 2); g.fillRect(hx - 4, hy - 6, 2, 4); g.fillRect(hx + H, hy - 3, 3, 2); g.fillRect(hx + H + 2, hy - 6, 2, 4);
-        g.fillRect(hx + 1, hy + H - 2, H - 1, 5);
-      } else {
-        g.fillRect(hx - 1, hy - 4, 2, 3); g.fillRect(hx + 2, hy - 5, 2, 4); g.fillRect(hx + H - 2, hy - 4, 2, 3);
-      }
-    } else if (a.kind === C.K_RAIDER || a.kind === C.K_ARCHER) {
-      g.fillRect(hx - 1, hy - 1, H + 1, 3); g.fillRect(hx - 1, hy, 2, H + 1);
-    } else if (a.kind === C.K_HEXER) {
-      g.fillRect(hx - 1, hy - 1, H + 1, 3); g.fillRect(hx - 1, hy, 2, H + 1); g.fillRect(hx + 1, hy - 4, 3, 3); g.fillRect(hx, hy - 6, 2, 2);
-    } else if (a.kind === C.K_SHIELD) {
-      g.fillRect(hx - 1, hy - 1, H + 2, 4); g.fillRect(hx - 1, hy, 2, H); g.fillRect(hx + 2, hy - 3, 2, 2);
-    } else if (a.kind === C.K_BRUTE) {
-      g.fillRect(hx, hy - 1, H, 2); g.fillRect(hx + H - 2, hy - 3, 2, 2);
-    } else if (a.kind === C.K_BOMBER) {
-      g.fillRect(hx - 2, hy + 1, 2, 2); g.fillRect(hx + H, hy + 1, 2, 2);
-    } else if (isHero && look.weapon === 'hammer') {
-      g.fillRect(hx - 1, hy - 1, H + 1, 2);
-      g.fillRect(hx + 1, hy + H - 3, H - 1, 5); // beard
-    } else if (isHero && look.weapon === 'sabres') {
-      g.fillRect(hx - 1, hy - 1, H + 1, 2); g.fillRect(hx - 3, hy, 3, 2); g.fillRect(hx - 4, hy + 2, 2, 6);
-    } else if (isHero && look.weapon === 'glaive') {
-      g.fillRect(hx - 2, hy - 2, H + 2, 3); g.fillRect(hx - 2, hy, 3, H + 1);
-      g.fillStyle = col('#7fe8ff'); g.fillRect(hx + 2, hy - 2, 2, 1);
-    } else if (isHero) {
-      g.fillRect(hx - 1, hy - 2, H + 1, 3); g.fillRect(hx - 1, hy, 2, H);
-    } else {
-      g.fillRect(hx, hy, H, 1);
-    }
-    g.fillStyle = flash ? '#ffffff' : look.eye;
-    g.fillRect(hx + H - 2, hy + 2, 1, 2);
-    // Weapon arm.
-    g.save();
-    g.translate(1, top + 3);
-    g.rotate(arm);
-    g.fillStyle = col(look.skin);
-    g.fillRect(0, -1, 7, 3);
-    const reach = this.drawWeapon(weapon, col, a.kind === C.K_REVENANT, a, tick);
-    g.restore();
-    if (weapon === 'sabres') {
-      g.save();
-      g.translate(-1, top + 4);
-      g.rotate(arm + 0.7);
-      g.fillStyle = col(look.skin);
-      g.fillRect(0, -1, 6, 2);
-      this.drawWeapon('sabres', col, a.kind === C.K_REVENANT, a, tick);
-      g.restore();
-    }
-    if (a.kind === C.K_SHIELD || (a.kind === C.K_BOSS && a.sub === 2)) {
-      const glint = a.buf > 0;
-      g.fillStyle = glint ? '#ffffff' : col('#8a98b0'); g.fillRect(W / 2 - 1, top + 1, 4, T + 3);
-      g.fillStyle = glint ? '#ffffff' : col('#c8d4e8'); g.fillRect(W / 2 - 1, top + 1, 4, 2); g.fillRect(W / 2 + 2, top + 1, 1, T + 3);
-      g.fillStyle = col('#f2c14e'); g.fillRect(W / 2, top + 6, 2, 2);
-    }
-    g.restore();
-    return { sweep, shoulderY: (top + 3) * look.scale, reach: reach * look.scale };
-  }
-
-  /** Draws along +x from the hand; returns the tip distance for the swing trail. */
-  private drawWeapon(weapon: string, col: (c: string) => string, cursed: boolean, a: Actor, tick: number): number {
-    const g = this.g;
-    const steel = cursed ? '#d08aff' : '#dfe6f0';
-    switch (weapon) {
-      case 'hammer':
-        g.fillStyle = col('#7a5230'); g.fillRect(5, -1, 12, 2);
-        g.fillStyle = col(cursed ? '#8a4ab8' : '#9aa0ac'); g.fillRect(14, -5, 7, 10);
-        g.fillStyle = col(steel); g.fillRect(14, -5, 7, 2);
-        g.fillStyle = col('#6a707c'); g.fillRect(14, 3, 7, 2);
-        return 21;
-      case 'sabres':
-        g.fillStyle = col('#f2c14e'); g.fillRect(5, -2, 2, 4);
-        g.fillStyle = col(steel); g.fillRect(7, -1, 11, 2); g.fillRect(16, -2, 3, 2);
-        return 19;
-      case 'spear':
-        g.fillStyle = col('#7a5230'); g.fillRect(-7, -1, 30, 2);
-        g.fillStyle = col(cursed ? '#d08aff' : '#9fe8ff'); g.fillRect(22, -2, 6, 4); g.fillRect(27, -1, 3, 2);
-        return 30;
-      case 'glaive':
-        g.fillStyle = col('#4a3a50'); g.fillRect(-5, -1, 24, 2);
-        g.fillStyle = col(cursed ? '#d08aff' : '#bfeaff'); g.fillRect(17, -6, 3, 9); g.fillRect(19, -7, 4, 3); g.fillRect(22, -5, 2, 5); g.fillRect(19, 2, 3, 2);
-        g.fillStyle = col('#ffffff'); g.fillRect(18, -5, 1, 6);
-        return 25;
-      case 'claws':
-        g.fillStyle = col('#ff9a3a'); g.fillRect(6, -2, 3, 1); g.fillRect(6, 0, 4, 1); g.fillRect(6, 2, 3, 1);
-        return 12;
-      case 'blade':
-        g.fillStyle = col('#3a2a20'); g.fillRect(5, -1, 3, 3);
-        g.fillStyle = col(steel); g.fillRect(8, -1, 10, 2); g.fillRect(15, -3, 4, 2);
-        return 19;
-      case 'club':
-        g.fillStyle = col('#5a4030'); g.fillRect(5, -1, 6, 3); g.fillRect(10, -3, 9, 6);
-        g.fillStyle = col('#c8c8c8'); g.fillRect(12, -4, 1, 1); g.fillRect(16, -4, 1, 1); g.fillRect(14, 3, 1, 1);
-        return 19;
-      case 'emberbrand':
-        g.fillStyle = col('#3a2a20'); g.fillRect(5, -1, 3, 3); g.fillStyle = col('#f2c14e'); g.fillRect(7, -3, 2, 7);
-        g.fillStyle = col('#ff6a2a'); g.fillRect(9, -2, 13, 4);
-        g.fillStyle = col('#ffd24a'); g.fillRect(9, -1, 13, 2); g.fillRect(21, -1, 3, 2);
-        if (tick % 3 === 0) { g.fillStyle = '#ffb347'; g.fillRect(11 + (tick % 9), -4, 1, 2); }
-        return 24;
-      case 'skylance':
-        g.fillStyle = col('#c8d4e8'); g.fillRect(-8, -1, 40, 2);
-        g.fillStyle = col('#9fe8ff'); g.fillRect(30, -3, 8, 6); g.fillRect(37, -2, 4, 4); g.fillRect(40, -1, 3, 2);
-        g.fillStyle = col('#ffffff'); g.fillRect(31, -1, 8, 1);
-        return 43;
-      case 'maul':
-        g.fillStyle = col('#5a4030'); g.fillRect(5, -1, 16, 3);
-        g.fillStyle = col('#70788a'); g.fillRect(17, -8, 10, 16);
-        g.fillStyle = col('#c8c8d8'); g.fillRect(17, -8, 10, 3); g.fillRect(25, -8, 2, 16);
-        g.fillStyle = col('#3a4050'); g.fillRect(17, 5, 10, 3);
-        return 27;
-      case 'bow': {
-        const drawn = a.st === C.ST_WINDUP || (a.st === C.ST_ATTACK && a.t < 5);
-        g.fillStyle = col('#7a5230');
-        g.fillRect(8, -9, 2, 4); g.fillRect(10, -6, 2, 5); g.fillRect(11, -2, 2, 5); g.fillRect(10, 2, 2, 5); g.fillRect(8, 6, 2, 4);
-        g.fillStyle = col('#e8dcc0');
-        if (drawn) { g.fillRect(4, -1, 1, 2); g.fillRect(5, -5, 1, 4); g.fillRect(6, -8, 1, 3); g.fillRect(5, 1, 1, 4); g.fillRect(6, 5, 1, 4); g.fillRect(4, 0, 12, 1); g.fillStyle = col('#dfe6f0'); g.fillRect(15, -1, 3, 3); }
-        else g.fillRect(8, -8, 1, 17);
-        return 16;
-      }
-      case 'chakram':
-        g.fillStyle = col('#bfeaff'); g.fillRect(6, -4, 8, 2); g.fillRect(6, 3, 8, 2); g.fillRect(5, -3, 2, 7); g.fillRect(13, -3, 2, 7);
-        g.fillStyle = col('#ffffff'); g.fillRect(7, -4, 3, 1);
-        return 15;
-      case 'bombhand':
-      case 'bomb': {
-        const big = weapon === 'bomb';
-        const r = big ? 5 : 3;
-        g.fillStyle = col('#2a2a32'); g.fillRect(7, -r, r * 2, r * 2); g.fillRect(6, -r + 1, r * 2 + 2, r * 2 - 2);
-        g.fillStyle = col('#70788a'); g.fillRect(8, -r + 1, 2, 2);
-        g.fillStyle = (tick >> 2) & 1 ? '#ffd24a' : '#ff5a2a'; g.fillRect(7 + r, -r - 3, 2, 3);
-        return 14;
-      }
-      case 'staff':
-        g.fillStyle = col('#4a3020'); g.fillRect(-6, -1, 26, 2);
-        g.fillStyle = col(a.kind === C.K_BOSS ? '#b8e07a' : '#d08aff'); g.fillRect(19, -3, 6, 6);
-        g.fillStyle = col('#ffffff'); g.fillRect(20, -2, 2, 2);
-        return 25;
-      default:
-        g.fillStyle = col('#4a3a30'); g.fillRect(5, -1, 18, 2);
-        g.fillStyle = col(steel); g.fillRect(16, -7, 7, 13);
-        g.fillStyle = col('#8a94a4'); g.fillRect(16, -1, 7, 2);
-        g.fillStyle = col('#ffffff'); g.fillRect(22, -7, 1, 13);
-        return 23;
-    }
   }
 
   private drawMount(m: Actor, x: number, y: number, rider: Actor | null, tick: number): void {
@@ -895,21 +659,31 @@ export class Renderer {
       g.fillStyle = col('#a8845c'); g.fillRect(-14, -17, 28, 3);
       g.fillStyle = col('#6a4e36'); g.fillRect(-14, -8, 28, 3); g.fillRect(-16, -14, 3, 5);
       g.fillStyle = col('#7a1f2b'); g.fillRect(-5, -18, 10, 6);
-      g.fillStyle = col('#8a6a4a'); g.fillRect(11, -21 + dip, 9, 9);
-      g.fillStyle = col('#e8dcc0');
-      g.fillRect(12, -24 + dip, 7, 3); g.fillRect(18, -23 + dip, 3, 7); g.fillRect(15, -18 + dip, 4, 2);
-      g.fillStyle = '#1a1014'; g.fillRect(17, -17 + dip, 1, 2);
+      for (let i = 0; i < 5; i++) {
+        rect(g, '#e1b572', -14 + i * 5, -15, 3, 3);
+        rect(g, '#714134', -12 + i * 5, -8, 3, 4);
+      }
+      rect(g, '#e0903c', -5, -13, 10);
+      rect(g, '#562538', -1, -13, 3, 8);
+      g.drawImage(RAM, 7, -27 + dip);
     } else if (m.kind === C.K_HOUND) {
       g.fillStyle = col('#2a1014');
       g.fillRect(-11 + step, -7, 3, 7); g.fillRect(-6 - step, -7, 3, 7); g.fillRect(6 + step, -7, 3, 7); g.fillRect(10 - step, -7, 3, 7);
       g.fillStyle = col('#5a1a1e'); g.fillRect(-14, -16, 27, 10);
       g.fillStyle = col('#7a2a2a'); g.fillRect(-14, -16, 27, 3);
       g.fillStyle = col('#3a1014'); g.fillRect(-14, -9, 27, 3);
-      g.fillStyle = col('#5a1a1e'); g.fillRect(-18, -17 - step, 5, 3); g.fillRect(10, -22, 10, 9); g.fillRect(18, -19, 5, 5);
-      g.fillStyle = col('#2a1014'); g.fillRect(11, -25, 3, 4); g.fillRect(16, -25, 3, 4);
+      rect(g, '#5a1a1e', -18, -17 - step, 5, 3);
+      rect(g, '#8e2830', -14, -14, 8, 6);
+      rect(g, '#ed4531', -14, -14, 7, 2);
+      rect(g, '#9e2729', 5, -12, 8, 5);
+      rect(g, '#f48127', 4, -15, 2, 8);
+      rect(g, '#e34b20', -12 + step, -3, 4, 2);
+      rect(g, '#e34b20', 10 - step, -3, 4, 2);
       const mane = ['#ff5a1a', '#ff8a2a', '#ffd24a'];
       for (let i = 0; i < 6; i++) { g.fillStyle = col(mane[(i + (tick >> 2)) % 3]); g.fillRect(-8 + i * 4, -19 - ((i + (tick >> 2)) % 3), 3, 4); }
-      g.fillStyle = '#ffd24a'; g.fillRect(18, -20, 2, 2);
+      rect(g, '#e84e2a', -18, -19 - step, 6, 3);
+      rect(g, '#ffbe3d', -21, -20 - step, 6, 2);
+      g.drawImage(HOUND, 7, -26);
       if (attacking && rider) {
         const t = rider.t;
         for (let i = 0; i < 9; i++) {
@@ -925,8 +699,13 @@ export class Renderer {
       g.fillStyle = col('#7ac27c'); g.fillRect(-11, -16, 22, 3);
       g.fillStyle = col('#c8e0a0'); g.fillRect(-6, -7, 18, 3);
       g.fillStyle = col('#2a4a34'); g.fillRect(-8, -13, 3, 2); g.fillRect(-1, -11, 2, 2); g.fillRect(-10, -9, 2, 2);
-      g.fillStyle = col('#f2e8a0'); g.fillRect(8, -19, 5, 5);
-      g.fillStyle = '#1a1014'; g.fillRect(10, -18, 2, 3);
+      g.drawImage(TOAD, 1, -20);
+      rect(g, '#85ca53', -14, -10 - step, 6, 4);
+      rect(g, '#225047', -15, -6 - step, 8, 3);
+      rect(g, '#d8e579', -14, -10 - step, 4);
+      rect(g, '#43774c', 8, -8, 5, 7);
+      rect(g, '#d8e579', 9, -1, 7);
+      rect(g, '#85ca53', 10, -7, 3, 5);
       if (attacking && rider) {
         const t = rider.t;
         const len = t < 9 ? (t / 9) * 88 : Math.max(0, 88 - (t - 9) * 9);
@@ -943,51 +722,25 @@ export class Renderer {
     const s = Math.floor(tick / 4) % 2;
     g.fillStyle = col('#a8521a');
     for (let i = 0; i < 3; i++) { g.fillRect(x - 9 + i * 3, y - 3 + ((i + s) % 2), 2, 3); g.fillRect(x + 2 + i * 3, y - 3 + ((i + s + 1) % 2), 2, 3); }
-    g.fillStyle = col('#e8862a'); g.fillRect(x - 8, y - 10, 16, 7);
-    g.fillStyle = col('#ffb85a'); g.fillRect(x - 7, y - 10, 14, 2);
-    g.fillStyle = col('#6a3a8a'); g.fillRect(x - 5, y - 17, 11, 7);
-    g.fillStyle = col('#8a52aa'); g.fillRect(x - 5, y - 17, 11, 2);
-    g.fillStyle = col('#f2c14e'); g.fillRect(x - 1, y - 15, 3, 3);
-    g.fillStyle = col('#e8862a'); g.fillRect(x - 11, y - 9, 3, 2); g.fillRect(x - 12, y - 12, 2, 4);
-    g.fillStyle = '#1a1014'; g.fillRect(x - 6, y - 8, 1, 2); g.fillRect(x - 3, y - 8, 1, 2);
-  }
-
-  private drawProp(a: Actor): void {
-    const g = this.g;
-    const col = (c: string): string => (a.flash > 3 ? '#ffffff' : c);
-    if (a.sub === C.PROP_BARREL) {
-      g.fillStyle = col('#7a4a26'); g.fillRect(-6, -16, 12, 16);
-      g.fillStyle = col('#9a6234'); g.fillRect(-7, -13, 14, 10); g.fillRect(-3, -16, 4, 16);
-      g.fillStyle = col('#5a3418'); g.fillRect(-7, -13, 2, 10);
-      g.fillStyle = col('#4a4a52'); g.fillRect(-7, -13, 14, 1); g.fillRect(-7, -5, 14, 1);
-    } else if (a.sub === C.PROP_CRATE) {
-      g.fillStyle = col('#8a6234'); g.fillRect(-8, -15, 16, 15);
-      g.fillStyle = col('#6a4622'); g.fillRect(-8, -15, 16, 2); g.fillRect(-8, -2, 16, 2); g.fillRect(-8, -15, 2, 15); g.fillRect(6, -15, 2, 15);
-      g.fillStyle = col('#a87a44'); for (let i = 0; i < 9; i++) g.fillRect(-5 + i, -12 + i, 2, 1);
-    } else if (a.sub === C.PROP_URN) {
-      g.fillStyle = col('#b06a4a'); g.fillRect(-5, -13, 10, 13); g.fillRect(-6, -10, 12, 7);
-      g.fillStyle = col('#8a4a32'); g.fillRect(-6, -10, 2, 7); g.fillRect(-3, -16, 6, 3);
-      g.fillStyle = col('#d08a62'); g.fillRect(2, -11, 2, 6); g.fillRect(-4, -17, 8, 1);
-      g.fillStyle = col('#7fe8ff'); g.fillRect(-3, -8, 6, 1); g.fillRect(-1, -9, 2, 3);
-    } else {
-      g.fillStyle = col('#6a3a1a'); g.fillRect(-10, -12, 20, 12);
-      g.fillStyle = col('#8a4e22'); g.fillRect(-10, -16, 20, 5); g.fillRect(-9, -17, 18, 1);
-      g.fillStyle = col('#f2c14e'); g.fillRect(-10, -12, 20, 1); g.fillRect(-10, -16, 2, 16); g.fillRect(8, -16, 2, 16); g.fillRect(-2, -13, 4, 5);
-      g.fillStyle = col('#1a1014'); g.fillRect(-1, -11, 2, 2);
+    g.drawImage(HOARD, x - 7, y - 18 + s);
+    for (const dir of [-1, 1]) {
+      const cy = y - 9 + s * dir;
+      rect(g, '#e05123', x + dir * 9 - 2, cy, 5, 5);
+      rect(g, '#ff9a2c', x + dir * 9 - 2, cy - 3, 2, 5);
+      rect(g, '#ffac48', x + dir * 9 + 1, cy - 2, 2, 4);
     }
+    if (a.flash > 2) this.tone('#ffffffaf');
   }
 
   private drawWisp(a: Actor, x: number, y: number, s: State): void {
     const g = this.main;
     const color = s.stage === 1 ? '#9dff7a' : s.stage === 3 ? '#bfeaff' : '#ffb85a';
-    const white = a.flash > 2;
-    const f = Math.sin(this.frame * 0.4 + a.id) * 1.5;
-    this.amb.glow(g, x, y - 4, 18, color, a.frz > 0 ? 0.3 : 0.8);
-    g.fillStyle = OUTLINE; g.fillRect(x - 5, y - 10, 10, 11);
-    g.fillStyle = white ? '#ffffff' : color; g.fillRect(x - 4, y - 9, 8, 9); g.fillRect(x - 3, y - 11 - f, 5, 3); g.fillRect(x - a.face * 6, y - 5 + f, 3, 3);
-    g.fillStyle = '#ffffff'; g.fillRect(x - 2, y - 7, 4, 4);
-    g.fillStyle = OUTLINE; g.fillRect(x + a.face * 1 - 1, y - 6, 1, 2); g.fillRect(x + a.face * 3 - 1, y - 6, 1, 2);
-    if (a.frz > 0) { g.fillStyle = 'rgba(174,228,255,0.6)'; g.fillRect(x - 5, y - 10, 10, 11); }
+    const f = Math.round(Math.sin(this.frame * 0.3 + a.id));
+    this.amb.glow(g, x, y - 5, 20, color, a.frz > 0 ? 0.3 : 0.8);
+    this.begin();
+    this.sp.drawImage(WISPS[s.stage === 1 ? 1 : s.stage === 3 ? 2 : 0], -5, -12 + f);
+    if (a.flash > 2) this.tone('#ffffff');
+    this.stamp(x, y, INK, a.frz > 0);
     if (this.frame % 4 === 0) this.particles.push({ x: a.x, y: a.y, z: a.z + 2, vx: 0, vy: 0, vz: -0.2, life: 0, max: 14, color, size: 1, grav: 0 });
   }
 
@@ -1041,14 +794,22 @@ export class Renderer {
       g.save();
       g.translate(x - 8, y + b);
       g.rotate(-0.5);
-      const fake = { st: C.ST_FREE, t: 0, kind: 0 } as Actor;
-      this.drawWeapon(WEAPON_SPRITE[it.a], (c) => c, false, fake, s.tick);
+      drawWeapon(g, WEAPON_SPRITE[it.a], { st: C.ST_FREE, t: 0, kind: 0 }, s.tick);
       g.restore();
       if (this.frame % 10 === 0) this.particles.push({ x: it.x + (Math.random() - 0.5) * 14, y: it.y, z: 4 + Math.random() * 10, vx: 0, vy: 0, vz: 0.4, life: 0, max: 24, color, size: 1, grav: 0 });
     } else if (it.kind === C.IT_PROJ) {
       this.drawShadow(x, it.y, it.z, 3);
       const dir = it.vx >= 0 ? 1 : -1;
-      if (it.a === C.PR_ARROW) {
+      if (it.a === C.PR_SHOT) {
+        this.amb.glow(g, x, y, 22, '#ff6b22', 0.76);
+        rect(g, '#f63a12', x - 29, y - 3, 32, 6);
+        rect(g, '#ffce32', x - 22, y - 5, 26, 10);
+        rect(g, '#fffdd9', x - 36, y - 1, 38, 2);
+        rect(g, INK, x - 5, y - 4, 11, 8);
+        rect(g, INK, x - 4, y - 5, 9, 10);
+        rect(g, '#7f6880', x - 3, y - 4, 6, 4);
+        rect(g, '#fff5db', x - 2, y - 4, 3, 2);
+      } else if (it.a === C.PR_ARROW) {
         g.fillStyle = it.c === 0 ? '#fff2c0' : '#ff8a8a'; g.fillRect(x - 6 * dir - (dir < 0 ? 0 : 0), y - 1, 10 * dir, 1);
         g.fillStyle = '#dfe6f0'; g.fillRect(x + 3 * dir, y - 2, 2, 3);
         g.fillStyle = 'rgba(255,255,255,0.3)'; g.fillRect(x - 14 * dir, y - 1, 8 * dir, 1);
@@ -1222,7 +983,9 @@ export class Renderer {
 
   private text(str: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left', outline = true): void {
     const h = this.h;
-    h.font = `bold ${size}px ${FONT}`;
+    const display = size >= 8;
+    h.font = display ? `${size * 1.48}px Jersey, ${FONT}` : `bold ${size}px ${FONT}`;
+    if (display) y -= size * 0.1;
     h.textAlign = align;
     h.textBaseline = 'top';
     if (outline) {
@@ -1258,6 +1021,7 @@ export class Renderer {
     const s = view.state;
     h.setTransform(1, 0, 0, 1, 0, 0);
     h.clearRect(0, 0, this.hud.width, this.hud.height);
+    h.imageSmoothingEnabled = false;
     h.setTransform(this.hudScale, 0, 0, this.hudScale, 0, 0);
 
     for (const f of this.floaters) {
@@ -1272,40 +1036,55 @@ export class Renderer {
 
     const players = s.players.filter((p) => p.conn);
     players.forEach((p, i) => {
-      const x = 5 + i * 119;
+      const x = 4 + i * 119;
       const name = view.roster.find((r) => r.slot === p.slot)?.name ?? `P${p.slot + 1}`;
       const a = byId(s, p.actor);
-      h.fillStyle = 'rgba(18,10,20,0.74)';
-      h.fillRect(x - 2, 3, 114, p.wpn ? 33 : 26);
-      h.fillStyle = CLASS_COLORS[p.cls];
-      h.fillRect(x - 2, 3, 2, p.wpn ? 33 : 26);
-      this.text(name + (p.slot === view.you ? ' *' : ''), x + 3, 5, 7, CLASS_COLORS[p.cls], 'left', false);
-      this.text(String(p.score), x + 109, 5, 7, '#f4e8d8', 'right', false);
-      h.fillStyle = '#3a1a20'; h.fillRect(x + 3, 15, 70, 4);
+      const color = CLASS_COLORS[p.cls];
+      const head = HERO_HEADS[p.cls];
+      const bottom = p.wpn ? 40 : 32;
+      rect(h, '#110c1fe8', x, 5, 113, bottom - 4);
+      rect(h, '#110c1fe8', x + 2, 3, 109, 2);
+      rect(h, '#41253d', x + 2, bottom, 109);
+      rect(h, color + '42', x + 2, 5, 25, 25);
+      rect(h, color, x + 2, 5, 25, 1);
+      rect(h, color, x + 2, 29, 25, 1);
+      h.drawImage(head, x + 15 - Math.ceil(head.width / 2), 17 - Math.floor(head.height / 2));
+      if (p.slot === view.you) rect(h, color, x, 5, 2, 25);
+      this.text(name, x + 30, 6, 7, color, 'left', false);
+      this.text(String(p.score), x + 110, 6, 7, '#ffe2a0', 'right', false);
+
       if (a) {
         const frac = Math.max(0, a.hp / a.maxHp);
-        h.fillStyle = frac > 0.3 ? '#6adf7a' : '#ff5a4a';
-        h.fillRect(x + 3, 15, 70 * frac, 4);
-        h.fillStyle = 'rgba(255,255,255,0.3)'; h.fillRect(x + 3, 15, 70 * frac, 1);
+        const hp = 61 * frac;
+        rect(h, '#4b1f37', x + 30, 15, 61, 5);
+        rect(h, frac > 0.3 ? '#49c67c' : '#f84354', x + 30, 15, hp, 5);
+        rect(h, frac > 0.3 ? '#acf89d' : '#ffb060', x + 30, 15, hp);
+        rect(h, '#130a1b55', x + 30, 19, hp);
+        for (let k = 1; k < 5; k++) rect(h, '#110c1f99', x + 30 + k * 12, 15, 1, 5);
       } else {
-        this.text(p.lives > 0 ? 'RETURNING' : 'FALLEN', x + 4, 13.5, 6, '#ff8a8a', 'left', false);
+        this.text(p.lives > 0 ? 'RETURNING' : 'FALLEN', x + 30, 14, 6, '#ff8a8a', 'left', false);
       }
-      this.text(`x${p.lives}`, x + 109, 13, 7, '#ff8a8a', 'right', false);
-      let fx = x + 3;
-      for (let k = 0; k < p.flasks; k++) { h.fillStyle = '#ff7a2a'; h.fillRect(fx, 21.5, 4, 4.5); h.fillStyle = '#ffd24a'; h.fillRect(fx + 1, 22.5, 1.5, 1.5); fx += 6; }
+      h.drawImage(HEART, x + 94, 15);
+      this.text(String(p.lives), x + 110, 14, 7, '#ff9399', 'right', false);
+      let fx = x + 30;
+      for (let k = 0; k < p.flasks; k++, fx += 5) h.drawImage(FLASK, fx, 22);
       for (let el = 0; el < 4; el++) {
         if (!(p.rune & (1 << el))) continue;
-        h.fillStyle = '#3a3044'; h.fillRect(fx + 1, 21, 5.5, 5.5);
-        h.fillStyle = ELEMENT_COLORS[el]; h.fillRect(fx + 2.5, 22.5, 2.5, 2.5);
-        fx += 7;
+        rect(h, '#473955', fx, 23, 5, 5);
+        rect(h, ELEMENT_COLORS[el], fx + 1, 24, 3, 3);
+        fx += 6;
       }
-      for (let k = 0; k < p.shards; k++) { h.fillStyle = '#ff7be8'; h.fillRect(x + 104 - k * 6, 21.5, 4, 4.5); }
+      if (p.shards) {
+        rect(h, '#f14dcf', x + 99, 23, 3, 5);
+        rect(h, '#ffd4ff', x + 100, 22, 1, 4);
+        this.text(String(p.shards), x + 110, 22, 6, '#ff95d4', 'right', false);
+      }
       if (p.wpn) {
-        this.text(`${C.WEAPONS[p.wpn].name} ${p.uses}`, x + 3, 28, 5.5, WEAPON_COLOR[p.wpn], 'left', false);
+        this.text(`${C.WEAPONS[p.wpn].name} ${p.uses}`, x + 30, 31, 6, WEAPON_COLOR[p.wpn], 'left', false);
       }
       let boons = 0;
       for (let b = 0; b < C.BOON_COUNT; b++) boons += boonLevel(p, b);
-      for (let k = 0; k < boons; k++) { h.fillStyle = '#ffd24a'; h.fillRect(x + 76 + k * 3, 16, 2, 2); }
+      for (let k = 0; k < boons; k++) rect(h, '#ffd24a', x + 3 + k * 4, 30, 3, 2);
     });
 
     const me = s.players.find((p) => p.slot === view.you);
@@ -1335,15 +1114,21 @@ export class Renderer {
     if (s.phase === C.PH_PLAY && !s.locked && !foes && s.wave < C.STAGES[s.stage].waves.length && (this.frame >> 4) & 1) {
       this.text('GO >>', C.VIEW_W - 12, 120, 14, '#ffd24a', 'right');
     }
-    if (s.stage === 0 && s.wave === 0 && s.phase === C.PH_PLAY && s.tick < 1100) {
-      this.text('MOVE arrows/WASD   J attack   K jump   L magic   E mount / pick up weapon', C.VIEW_W / 2, 238, 6, '#f4e8d8', 'center');
-      this.text('double-tap left/right: run   double-tap up/down: dodge roll   run+attack: tackle', C.VIEW_W / 2, 248, 5.5, '#c8b8a8', 'center');
-      this.text('attack+jump: spin   back + 3rd hit: throw   smash barrels, crates and urns for loot', C.VIEW_W / 2, 256, 5.5, '#c8b8a8', 'center');
+    if (s.stage === 0 && s.wave === 0 && s.phase === C.PH_PLAY && s.tick < 750 && !this.touch.matches) {
+      this.text('WASD  move     J  attack     K  jump     L  magic     E  use', C.VIEW_W / 2, 259, 6, '#ffe5ae', 'center');
     }
     const mine = me ? byId(s, me.actor) : undefined;
-    if (mine && !me!.wpn) {
-      const near = s.items.find((it) => it.kind === C.IT_WEAPON && Math.abs(it.x - mine.x) < 16 && Math.abs(it.y - mine.y) < 11);
-      if (near) this.text(`E: take ${C.WEAPONS[near.a].name}`, near.x - cam, C.GROUND_TOP + near.y - 30, 6, WEAPON_COLOR[near.a], 'center');
+    const hint = mine && s.phase <= C.PH_CLEAR && interactionHint(s, mine);
+    if (hint && mine) {
+      const pad = navigator.getGamepads?.().some(Boolean);
+      const key = pad ? (hint.use ? 'Y' : 'A') : this.touch.matches ? (hint.use ? 'Use' : 'Atk') : (hint.use ? 'E' : 'J');
+      const label = key + '  ' + hint.action;
+      const w = 6 + Math.ceil(label.length * 2.6);
+      const x = Math.round(Math.max(w + 2, Math.min(C.VIEW_W - w - 2, hint.x - cam)));
+      const y = Math.round(C.GROUND_TOP + Math.min(hint.y, mine.y) - 84);
+      rect(h, '#190d20ee', x - w, y, w * 2, 14);
+      rect(h, '#ffca58', x - w, y + 13, w * 2);
+      this.text(label, x, y + 2, 8, '#fff6b8', 'center', false);
     }
     for (const it of s.items) {
       if (it.kind !== C.IT_RITUAL) continue;
@@ -1357,10 +1142,19 @@ export class Renderer {
     if (this.banner && this.frame < this.banner.until && s.phase !== C.PH_BOON) {
       const left = this.banner.until - this.frame;
       h.globalAlpha = Math.min(1, left / 20);
-      h.fillStyle = 'rgba(18,10,20,0.6)';
-      h.fillRect(0, 62, C.VIEW_W, 34);
-      this.text(this.banner.title, C.VIEW_W / 2, 66, 14, this.banner.color, 'center');
-      this.text(this.banner.sub, C.VIEW_W / 2, 84, 7, '#f4e8d8', 'center');
+      const shade = h.createLinearGradient(64, 0, C.VIEW_W - 64, 0);
+      shade.addColorStop(0, '#140b1b00');
+      shade.addColorStop(0.5, '#170c21cc');
+      shade.addColorStop(1, '#140b1b00');
+      h.fillStyle = shade;
+      h.fillRect(64, 51, C.VIEW_W - 128, 40);
+      for (const x of this.banner.sub.length < 24 ? [173, 307] : []) {
+        rect(h, '#ffa547', x - 23, 81, 46, 0.6);
+        rect(h, '#ffdf83', x - 2, 80, 5, 2);
+        rect(h, '#ffdf83', x, 79, 1, 4);
+      }
+      this.text(this.banner.title, C.VIEW_W / 2, 55, 17, this.banner.color, 'center');
+      this.text(this.banner.sub, C.VIEW_W / 2, 78, 6, '#fff0d6', 'center');
       h.globalAlpha = 1;
     }
 
@@ -1416,8 +1210,9 @@ export class Renderer {
         h.strokeStyle = chosen ? '#ffd24a' : '#4a2a44';
         h.lineWidth = chosen ? 2 : 1;
         h.strokeRect(x, 84 + lift, 104, 84);
-        this.text(def.name.toUpperCase(), x + 52, 94 + lift, 9, chosen ? '#ffd24a' : '#f4e8d8', 'center', false);
-        this.wrap(def.text, x + 52, 114 + lift, 92, 6.5, '#d8c8c0');
+        h.drawImage(BOON_ICONS[boon], x + 43, 91 + lift, 18, 18);
+        this.text(def.name.toUpperCase(), x + 52, 113 + lift, 10, chosen ? '#ffd24a' : '#f4e8d8', 'center', false);
+        this.wrap(def.text, x + 52, 129 + lift, 92, 6.5, '#d8c8c0');
         const level = boonLevel(me, boon);
         for (let i = 0; i < C.BOON_MAX; i++) {
           h.fillStyle = i < level ? '#ffd24a' : i === level ? '#ff7a2a' : '#3a2a3a';

@@ -4,79 +4,208 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Cindercrown: Cursed Bloodlines</title>
+<link rel="preload" href="/fonts/jersey-10.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  @font-face { font-family: Jersey; src: url(/fonts/jersey-10.woff2) format('woff2'); font-display: swap; }
   :root {
-    --ink: #120a14; --panel: rgba(22, 12, 26, 0.9); --line: #4a2a44; --text: #f4e8d8; --dim: #b8a2a8;
-    --ember: #ff7a2a; --gold: #ffd24a; --curse: #ff7be8;
+    --ink: #100b1b; --panel: #211426; --line: #794455; --text: #fff1d2; --dim: #ceb6bc;
+    --ember: #ff843c; --gold: #ffd672; --curse: #ff95d4;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --display: Jersey, var(--mono);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #07040a; color: var(--text); font-family: var(--mono); overflow: hidden; }
   body { display: grid; place-items: center; }
   #screen {
-    position: relative; width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9;
-    background: var(--ink); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+    position: relative; width: min(100vw, calc(100dvh * 16 / 9)); aspect-ratio: 16 / 9;
+    background: var(--ink); overflow: hidden; user-select: none; -webkit-user-select: none; container-type: inline-size;
   }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  #game { image-rendering: pixelated; image-rendering: crisp-edges; }
+  #screen.playing { touch-action: none; }
+  canvas { image-rendering: pixelated; }
+  #game, #hud, #crt, .veil { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #hud { image-rendering: auto; }
   #crt {
-    position: absolute; inset: 0; pointer-events: none; display: none;
+    pointer-events: none; display: none;
     background:
-      repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,0.28) 3px, rgba(0,0,0,0) 4px),
-      radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%);
+      repeating-linear-gradient(to bottom, transparent 0, transparent 2px, #10051a20 3px, transparent 4px),
+      radial-gradient(ellipse at center, transparent 66%, #14081955);
   }
   #screen.crt #crt { display: block; }
-  .veil { position: absolute; inset: 0; display: none; overflow-y: auto; background: linear-gradient(rgba(12,6,14,0.55), rgba(12,6,14,0.88)); padding: 3.5% 5%; }
+  .veil { display: none; overflow-y: auto; scrollbar-width: thin; }
   .veil.on { display: block; }
-  h1 { margin: 0; font-size: clamp(26px, 6.4vw, 68px); letter-spacing: 0.14em; line-height: 1; color: var(--gold); text-shadow: 0 0.06em 0 #9a2a1a, 0 0 0.5em rgba(255,122,42,0.55); }
-  .sub { margin: 0.5em 0 1.4em; font-size: clamp(10px, 1.5vw, 15px); letter-spacing: 0.42em; color: var(--curse); text-transform: uppercase; }
-  .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 4%; align-items: start; }
-  @media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
-  label, .label { display: block; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); margin: 0 0 6px; }
-  input[type=text] {
-    width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--text); background: rgba(0,0,0,0.45);
-    border: 2px solid var(--line); border-radius: 0; outline: none; text-transform: none;
+  .masthead { text-align: center; padding-top: 1.3cqw; }
+  #crest { display: block; height: 3.35cqw; width: auto; margin: auto; filter: drop-shadow(0 0 .65cqw #f6371999); }
+  h1 { margin: -.25cqw 0 0; font: 400 8.6cqw/.76 var(--display); letter-spacing: .025em; }
+  h1 span {
+    display: inline-block; background: linear-gradient(#fff5b3 22%, #ffcd5b 49%, #ffa02f 50%, #ff6d28 78%);
+    background-clip: text; color: transparent;
+    filter: drop-shadow(0 .22cqw #b33021) drop-shadow(0 .32cqw #5e1724) drop-shadow(0 .26cqw #140b1d);
   }
-  input[type=text]:focus-visible, button:focus-visible { border-color: var(--gold); outline: 2px solid var(--gold); outline-offset: 1px; }
-  .classes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 14px 0; }
-  button {
-    font: inherit; color: var(--text); background: rgba(0,0,0,0.45); border: 2px solid var(--line); padding: 10px 12px;
-    cursor: pointer; text-align: left; letter-spacing: 0.06em;
+  .sub {
+    display: flex; align-items: center; justify-content: center; gap: 1.3cqw; margin: .55cqw 0 0;
+    font: 400 1.8cqw/1 var(--display); letter-spacing: .29em; color: #ffe2af; text-shadow: 0 2px var(--ink); text-transform: uppercase;
   }
-  button:hover { border-color: var(--ember); }
-  button:disabled { opacity: 0.45; cursor: default; }
-  .cls b { display: block; font-size: 13px; }
-  .cls span { display: block; font-size: 11px; color: var(--dim); margin-top: 3px; }
-  .cls[aria-pressed=true] { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, rgba(0,0,0,0.5)); }
-  .cls[aria-pressed=true] b { color: var(--c); }
-  .primary { background: var(--ember); border-color: var(--ember); color: #1a0a06; font-weight: 700; text-align: center; text-transform: uppercase; }
-  .primary:hover { background: var(--gold); border-color: var(--gold); }
-  .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-  .row > * { flex: 1 1 0; min-width: 0; }
-  .row .code { flex: 0 0 6.5em; text-transform: uppercase; letter-spacing: 0.3em; text-align: center; }
-  .note { min-height: 1.4em; margin-top: 10px; font-size: 12px; color: var(--curse); }
-  .board { border: 2px solid var(--line); background: var(--panel); padding: 10px 12px; margin-bottom: 12px; }
-  .board h2 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--gold); }
-  .board ol, .board ul { margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.55; }
-  .board li { display: flex; justify-content: space-between; gap: 10px; }
-  .board li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .board .num { color: var(--gold); font-variant-numeric: tabular-nums; flex: none; }
-  .board .taunt { color: var(--curse); }
-  .board .empty { color: var(--dim); }
-  #codeBig { font-size: clamp(34px, 9vw, 96px); letter-spacing: 0.3em; color: var(--gold); line-height: 1; margin: 4px 0 10px; }
-  #roster { list-style: none; margin: 0 0 14px; padding: 0; font-size: 15px; }
-  #roster li { padding: 7px 10px; border-left: 4px solid var(--c); background: rgba(0,0,0,0.4); margin-bottom: 5px; display: flex; justify-content: space-between; }
-  #roster li span { color: var(--dim); font-size: 12px; }
-  #bar { position: absolute; right: 6px; bottom: 6px; display: flex; gap: 4px; z-index: 5; }
-  #bar button { padding: 4px 8px; font-size: 10px; background: rgba(12,6,14,0.7); text-transform: uppercase; letter-spacing: 0.12em; }
+  .sub::before, .sub::after { content: ''; width: 7cqw; height: 2px; background: linear-gradient(90deg, transparent, #ed7547); }
+  .sub::after { transform: scaleX(-1); }
+  button, input {
+    font: 400 max(15px, 2cqw)/1 var(--display); color: var(--text); background: var(--panel); border: 2px solid var(--line);
+    border-radius: 0; padding: .8cqw 1cqw; letter-spacing: .025em; box-shadow: inset 0 2px #ffffff12, 0 3px #100917;
+  }
+  button { cursor: pointer; text-transform: uppercase; }
+  button:hover { border-color: var(--gold); color: var(--gold); }
+  button:active { translate: 0 2px; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid #fffbd4; outline-offset: 3px; }
+  .tool {
+    position: absolute; top: 2.4cqw; display: flex; gap: .75cqw; align-items: center; padding: .55cqw 1cqw;
+    font-size: max(14px,1.58cqw); letter-spacing: .06em; background: #130d20c9; border-color: #583048;
+  }
+  .tool canvas { width: 1.65cqw; height: auto; }
+  #recordsBtn { left: 3cqw; }
+  #controlsBtn { right: 3cqw; }
+  #controlsBtn canvas { width: 2cqw; }
+  .selection { margin: 2.85cqw auto 0; width: 76cqw; }
+  .classes, .actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.45cqw; }
+  .cls {
+    --frame: #664259;
+    padding: .33cqw; position: relative; background: var(--ink); border: max(2px, .19cqw) solid var(--frame);
+    box-shadow: 0 0 0 .22cqw var(--ink), 0 .48cqw #0b0711; text-align: center;
+    transition: translate .15s steps(3), box-shadow .15s;
+  }
+  .cls:hover { --frame: var(--c); translate: 0 -.3cqw; }
+  .cls[aria-pressed=true] {
+    --frame: #ffdd71; translate: 0 -.6cqw;
+    box-shadow: inset 0 0 0 .14cqw #96411f, 0 0 0 .18cqw #b94a20, 0 0 0 .33cqw #2b0d1b, 0 0 2.3cqw #ff8e2980;
+  }
+  .cls[aria-pressed=true]::before {
+    content: ''; width: 1.6cqw; height: .9cqw; background: #ffe586; position: absolute; left: calc(50% - .8cqw); top: -1.7cqw;
+    clip-path: polygon(0 0,100% 0,100% 30%,80% 30%,80% 60%,65% 60%,65% 90%,35% 90%,35% 60%,20% 60%,20% 30%,0 30%);
+  }
+  .cls > canvas { width: 100%; display: block; }
+  .cls .element {
+    position: absolute; top: 1.1cqw; left: 1.2cqw; display: flex; gap: .45cqw; align-items: center;
+    color: var(--c); font: bold max(9px,.96cqw)/1 var(--mono); letter-spacing: .1em; text-shadow: 0 2px var(--ink);
+  }
+  .element canvas { height: 1.12cqw; width: auto; }
+  .cls b, .weapon { display: block; }
+  .cls b { color: #fff2db; font: 400 2.32cqw/1 var(--display); letter-spacing: .01em; text-transform: none; }
+  .cls[aria-pressed=true] b { color: var(--gold); }
+  .weapon { color: var(--dim); font: 400 1.05cqw/1.6 var(--mono); margin: .23cqw 0 .6cqw; text-transform: capitalize; }
+  .actions { margin-top: 2.8cqw; align-items: stretch; }
+  .actions > * { min-height: 4.35cqw; }
+  .actions button { background: linear-gradient(#452039, #29162e); border-color: #a86158; text-shadow: 0 2px var(--ink); }
+  .actions button:hover { border-color: var(--gold); }
+  button.primary {
+    background: linear-gradient(#ffc75f, #ffae38 48%, #ff9a29 49%, #ff7c23);
+    border-color: #ffe597; color: #321023; text-shadow: 0 1px #ffc55b; box-shadow: inset 0 -3px #c34a21, 0 3px #5b1b26;
+  }
+  button.primary:hover { filter: brightness(1.16); }
+  .play { display: inline-block; width: .56em; height: .64em; background: currentColor; clip-path: polygon(0 0,100% 50%,0 100%); margin-right: .38em; }
+  label { text-transform: uppercase; font: bold max(10px,.9cqw)/1 var(--mono); letter-spacing: .13em; color: var(--dim); }
+  .player { position: relative; text-align: left; }
+  .player span { position: absolute; top: -.5em; left: .9cqw; padding: 0 .42em; background: #100b1b; }
+  input { background: #0e0a17; box-shadow: inset 0 3px #06040a; width: 100%; min-width: 0; font-family: var(--mono); font-size: max(16px,1.36cqw); }
+  input::placeholder { color: #ae909d; opacity: 1; }
+  #name { height: 100%; padding: 1cqw 1.25cqw .65cqw; }
+  .note { min-height: 1.3em; margin-top: 1.05cqw; text-align: center; font: max(11px,1.05cqw)/1.3 var(--mono); color: var(--gold); }
+  #voice { margin: 1.65cqw 0 0; text-align: center; font: max(16px,1.8cqw)/1.1 var(--display); letter-spacing: .03em; color: #e7cbd0; }
+  #voice strong { font-weight: normal; margin-right: .55em; color: var(--c); }
+  #note:empty, #note:not(:empty) + #voice { display: none; }
+  footer { position: absolute; left: 3cqw; bottom: 1.85cqw; font: max(10px,1cqw)/1.2 var(--mono); color: var(--dim); }
+  kbd { border: 1px solid #78526b; box-shadow: 0 2px #473047; padding: .18em .38em; color: var(--text); background: #211627; }
+  footer kbd:not(:first-child) { margin-left: 1.3cqw; }
+  #bar { position: absolute; right: 3cqw; bottom: 1.25cqw; display: flex; gap: .6cqw; z-index: 5; }
+  #bar button { padding: .35em .6em; font: bold max(10px,1cqw)/1 var(--mono); color: var(--dim); background: #100b1bdd; border-width: 1px; }
+  #bar [aria-pressed=true] { color: var(--gold); }
+  .playing #bar { right: .6cqw; bottom: .6cqw; }
+  .playing #bar button { font-size: max(9px,.85cqw); }
+  dialog, .room {
+    margin: auto; background: #190f21; color: var(--text); border: 2px solid #bb7053;
+    box-shadow: 0 0 0 4px #130a1a, inset 0 0 0 4px #2c1729, 0 18px 80px #08030e88; padding: clamp(20px,3vw,48px);
+    width: min(92vw, 650px); font-size: clamp(13px,1.2vw,17px); line-height: 1.55;
+  }
+  dialog::backdrop { background: #080411da; }
+  dialog h2, .room h2 { font: 400 clamp(26px,3.2vw,48px)/1 var(--display); margin: 0 0 .6em; color: var(--gold); }
+  dialog h2:not(:first-child) { margin-top: .8em; }
+  dialog button, .room button { font-size: clamp(18px,2vw,30px); padding: .52em .7em; }
+  dialog form { text-align: right; }
+  dialog ul, dialog ol, #roster { list-style: none; padding: 0; }
+  dialog li, #roster li { display: flex; justify-content: space-between; gap: .8em; padding: .4em 0; }
+  dialog li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  dialog .num { color: var(--gold); flex: none; }
+  dialog .taunt, .error { color: var(--curse); }
+  dialog p, .hint, .empty { color: var(--dim); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+  .row > * { flex: 1 1 auto; }
+  #code { flex: 1 1 6em; letter-spacing: .25em; font-size: 24px; text-transform: uppercase; }
+  #joinDialog { width: min(92vw, 520px); }
+  #lobby { padding: 4cqw; }
+  .room { width: min(92%, 760px); text-align: center; }
+  #codeBig { font: 400 clamp(50px,7cqw,100px)/1 var(--display); letter-spacing: .19em; color: var(--gold); }
+  #roster li { padding: .35em .7em; align-items: center; background: var(--ink); border-left: 4px solid var(--c); margin-top: .3em; }
+  #roster canvas { width: 2.5em; }
+  #roster span { color: var(--c); margin-left: auto; }
+  @media (orientation: portrait) {
+    #screen:not(.playing) { display: flex; flex-direction: column; width: 100vw; height: 100dvh; aspect-ratio: auto; }
+    #screen:not(.playing) .veil.on { position: relative; flex: 1; }
+    #menu { container-type: inline-size; width: min(100%, 56dvh); margin-inline: auto; }
+    #screen:not(.playing) #game { object-fit: cover; }
+    .masthead { padding-top: 3cqw; }
+    #crest { height: 6.8cqw; }
+    h1 { font-size: 13cqw; }
+    .sub { font-size: 3.2cqw; }
+    .tool { padding: 1.4cqw; font-size: 0; gap: 0; }
+    .tool canvas, #controlsBtn canvas { width: 5cqw; }
+    .selection { width: min(89cqw, 62dvh); margin-top: 6cqw; }
+    .classes, .actions { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 3cqw; }
+    .cls { padding: .7cqw; }
+    .cls b { font-size: min(5.4cqw,3.5dvh); }
+    .weapon { font-size: min(2.7cqw,1.9dvh); }
+    .element canvas { height: 2.4cqw; }
+    .cls .element { font-size: 2.2cqw; left: 2cqw; top: 2cqw; }
+    .cls[aria-pressed=true]::before { width: 4cqw; height: 2cqw; left: 45%; top: -3cqw; }
+    .actions { margin: 5cqw auto 0; }
+    .actions > * { min-height: 43px; font-size: max(19px,4cqw); }
+    .player span { font-size: 10px; }
+    #name { padding: 5px 10px 2px; }
+    #note, #voice { margin: 4cqw 0; }
+    footer { display: none; }
+    #screen:not(.playing) #bar { position: relative; bottom: auto; right: auto; padding: 8px; justify-content: center; background: #100b1b; }
+    #screen:not(.playing) #bar button { font-size: 12px; }
+    #lobby { padding-bottom: 12px; }
+    #roster li { overflow-wrap: anywhere; }
+    #roster canvas { flex: 0 0 auto; }
+    #roster span { max-width: 46%; }
+  }
+  @media (orientation: portrait) and (max-height: 700px) {
+    .selection { width: min(78cqw, 52dvh); }
+    .cls b { font-size: min(4.5cqw,2.9dvh); }
+    .actions button { font-size: 17px; }
+    .actions > * { min-height: 38px; }
+    .weapon { font-size: min(2.55cqw,1.7dvh); }
+    #name { padding-left: 6px; font-size: 15px; }
+    .player span { font-size: 9px; }
+    #voice { margin: 2cqw -6cqw 0; font-size: 14px; }
+  }
+  @media (orientation: landscape) and (max-width: 720px) {
+    footer { display: none; }
+    #voice { font-size: 2.4cqw; }
+    #name { font-size: 13px; }
+    .player span { font-size: 8px; }
+    .actions button { font-size: 2.35cqw; }
+    .element canvas { height: 1.4cqw; }
+    .cls .element { font-size: 1.25cqw; }
+    .weapon { font-size: 1.3cqw; }
+    .tool { font-size: 2cqw; }
+    #bar button { padding: .2em .4em; font-size: 9px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .cls { transition: none; } }
   #touch { display: none; position: absolute; inset: 0; pointer-events: none; z-index: 4; }
   @media (pointer: coarse) { #screen.playing #touch { display: block; } }
   #touch button {
     position: absolute; pointer-events: auto; width: 11%; aspect-ratio: 1; border-radius: 50%; text-align: center; padding: 0;
-    background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.35); font-size: 12px;
+    background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.35); font-size: max(16px,2.4cqw); text-shadow: 0 2px var(--ink);
   }
-  .hint { font-size: 11px; color: var(--dim); line-height: 1.6; margin-top: 12px; }
-  kbd { border: 1px solid var(--line); padding: 0 4px; color: var(--text); }
 </style>
 </head>
 <body>
@@ -84,55 +213,67 @@
   <canvas id="game"></canvas>
   <canvas id="hud"></canvas>
   <div id="crt"></div>
-
   <div id="menu" class="veil on">
-    <h1>CINDERCROWN</h1>
-    <p class="sub">Cursed Bloodlines</p>
-    <div class="cols">
-      <div>
-        <label for="name">Your name</label>
-        <input id="name" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Nameless">
-        <div class="classes" id="classes"></div>
-        <div class="row">
-          <button id="create" class="primary">Create room</button>
-          <button id="solo">Solo run</button>
-        </div>
-        <div class="row">
-          <input id="code" class="code" type="text" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="Room code">
-          <button id="join">Join room</button>
-        </div>
-        <div class="note" id="note" role="status"></div>
-        <p class="hint">
-          <kbd>arrows</kbd>/<kbd>WASD</kbd> move &middot; <kbd>J</kbd> attack &middot; <kbd>K</kbd> jump &middot; <kbd>L</kbd> magic &middot; <kbd>E</kbd> mount / take weapon / kneel<br>
-          Double-tap <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> to dodge roll. Smash barrels and urns for weapons, runes and flasks.<br>
-          Open a ritual circle with <kbd>L</kbd>; allies who step in and press <kbd>L</kbd> fuse their element into the spell. Gamepads work too.
-        </p>
+    <header class="masthead">
+      <h1><span>CINDERCROWN</span></h1>
+      <p class="sub">Cursed Bloodlines</p>
+    </header>
+    <button class="tool" id="recordsBtn">Records</button>
+    <button class="tool" id="controlsBtn">Controls</button>
+    <div class="selection">
+      <div class="classes" id="classes" role="group" aria-label="Choose your hero"></div>
+      <div class="actions">
+        <label class="player"><span>Player name</span><input id="name" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Nameless"></label>
+        <button id="solo" class="primary"><i class="play"></i>Solo run</button>
+        <button id="create">Create room</button>
+        <button id="showJoin">Join room</button>
       </div>
-      <div>
-        <div class="board"><h2>Crowns &amp; Fellowships</h2><ol id="leaders"><li class="empty">No bloodline has finished the road yet.</li></ol></div>
-        <div class="board"><h2>Hall of the Fallen</h2><ul id="fallen"><li class="empty">No revenants walk. Yet.</li></ul></div>
-      </div>
+      <div class="note" id="note" role="status"></div>
+      <p id="voice"><strong id="speaker"></strong><span id="line"></span></p>
     </div>
-  </div>
-
-  <div id="lobby" class="veil">
-    <span class="label">Room code - share it</span>
-    <div id="codeBig">----</div>
-    <div class="cols">
-      <div>
-        <ul id="roster"></ul>
-        <div class="row">
-          <button id="start" class="primary">Start the run</button>
-          <button id="copy">Copy invite link</button>
-          <button id="leave">Leave</button>
-        </div>
-        <div class="note" id="lobbyNote" role="status"></div>
+    <footer><kbd>WASD</kbd> Move <kbd>J</kbd> Attack <kbd>K</kbd> Jump <kbd>L</kbd> Magic <kbd>E</kbd> Use</footer>
+    <dialog id="records" aria-label="Records">
+      <h2>Crowns &amp; Fellowships</h2>
+      <ol id="leaders"><li class="empty">No bloodline has finished the road yet.</li></ol>
+      <h2>Hall of the Fallen</h2>
+      <ul id="fallen"><li class="empty">No revenants walk. Yet.</li></ul>
+      <form method="dialog"><button>Back</button></form>
+    </dialog>
+    <dialog id="controls" aria-label="Controls">
+      <h2>Controls</h2>
+      <p><kbd>WASD</kbd> or arrows to move. Double-tap left or right to run, up or down to roll.</p>
+      <p><kbd>J</kbd> Attack &nbsp; <kbd>K</kbd> Jump &nbsp; <kbd>L</kbd> Magic &nbsp; <kbd>E</kbd> Use</p>
+      <p>Attack while running to tackle. Jump and attack together to spin. Hold back on the third hit to throw.</p>
+      <p>Use to mount, equip, kneel, kick a keg, fire a cannon or ring a healing bell.</p>
+      <p>Smash cages to free smiths, crystals to freeze foes and crates for loot. Jump or break fences and spike traps.</p>
+      <p>Cast magic to open a ritual circle. Allies can step inside and cast to fuse their elements.</p>
+      <p>Gamepad &middot; A attack, B jump, X magic, Y use.</p>
+      <form method="dialog"><button>Back</button></form>
+    </dialog>
+    <dialog id="joinDialog" aria-labelledby="joinTitle">
+      <h2 id="joinTitle">Join a room</h2>
+      <label for="code">Room code</label>
+      <div class="row">
+        <input id="code" type="text" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE">
+        <button id="join" class="primary">Join room</button>
       </div>
-      <p class="hint" style="margin-top:0">
-        Up to four heroes. Anyone can start; latecomers drop in mid-run.<br><br>
-        If your whole party falls, the highest scorer rises as a <b style="color:var(--curse)">revenant</b> that ambushes the next party on that stage.
-        Slay one to win its flasks and a cursed shard: faster strikes, and a whisper at the very end.
-      </p>
+      <p class="error" id="joinError" role="status"></p>
+      <form method="dialog"><button>Back</button></form>
+    </dialog>
+  </div>
+  <div id="lobby" class="veil">
+    <div class="room">
+      <div>Share this room code</div>
+      <div id="codeBig">----</div>
+      <ul id="roster"></ul>
+      <div class="row">
+        <button id="start" class="primary">Start the run</button>
+        <button id="copy">Copy invite link</button>
+        <button id="leave">Leave</button>
+      </div>
+      <div class="note" id="lobbyNote" role="status"></div>
+      <p class="hint">Up to four heroes. Anyone can start. Latecomers drop in mid-run.</p>
+      <p class="hint">If your party falls, the highest scorer rises as a revenant to ambush the next party. Slay one for flasks and a cursed shard that speeds up your strikes.</p>
     </div>
   </div>
 
