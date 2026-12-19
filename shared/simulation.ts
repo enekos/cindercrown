@@ -568,6 +568,16 @@ function spendWeapon(p: Player): void {
   if (p.uses === 0) p.wpn = 0;
 }
 
+function tapDirection(pressed: number): number {
+  return pressed & C.IN_RIGHT ? 1 : pressed & C.IN_LEFT ? -1 : pressed & C.IN_DOWN ? 2 : pressed & C.IN_UP ? -2 : 0;
+}
+
+function wantsRoll(a: Actor, pressed: number): boolean {
+  if (a.st !== C.ST_FREE || a.mount || a.frz || a.hitstop) return false;
+  const tap = tapDirection(pressed);
+  return !!(pressed & C.IN_EVADE) || (Math.abs(tap) === 2 && a.tapDir === tap && a.tapT > 1);
+}
+
 function updateHero(s: State, a: Actor, p: Player): void {
   const st = C.HERO[a.sub];
   const inp = p.inp;
@@ -579,17 +589,14 @@ function updateHero(s: State, a: Actor, p: Player): void {
   if (a.mount && !mount) a.mount = 0;
   a.t++;
   if (a.st !== C.ST_KNEEL) p.kneel = 0;
+  const roll = wantsRoll(a, pressed);
   if (a.tapT > 0) a.tapT--;
 
   switch (a.st) {
     case C.ST_FREE: {
-      const tap = pressed & C.IN_RIGHT ? 1 : pressed & C.IN_LEFT ? -1 : pressed & C.IN_DOWN ? 2 : pressed & C.IN_UP ? -2 : 0;
-      let roll = 0;
+      const tap = tapDirection(pressed);
       if (tap) {
-        if (a.tapDir === tap && a.tapT > 0 && !mount) {
-          if (tap === 1 || tap === -1) a.run = 1;
-          else roll = tap > 0 ? 1 : -1;
-        }
+        if (Math.abs(tap) === 1 && a.tapDir === tap && a.tapT > 0 && !mount) a.run = 1;
         a.tapDir = tap;
         a.tapT = 14;
       }
@@ -600,10 +607,15 @@ function updateHero(s: State, a: Actor, p: Player): void {
       a.vy = dy * speed * 0.6;
       if (dx) a.face = dx;
       if (roll) {
+        // Commit to the chosen vector. With no direction, retreat while facing
+        // the attacker. Keep the last few frames vulnerable to punish spam.
+        const side = dx || (!dy ? -a.face : 0);
+        const scale = side && dy ? Math.SQRT1_2 : 1;
         a.st = C.ST_ROLL;
         a.t = 0;
-        a.vy = roll * 2.7;
-        a.inv = Math.max(a.inv, 14);
+        a.vx = side * 3.2 * scale;
+        a.vy = dy * 2.7 * scale;
+        a.tapT = 0;
         a.run = 0;
       } else if (s.phase === C.PH_DUEL && inp & C.IN_USE && !mount) {
         a.st = C.ST_KNEEL; a.t = 0; a.vx = a.vy = 0;
@@ -626,10 +638,10 @@ function updateHero(s: State, a: Actor, p: Player): void {
       break;
     }
     case C.ST_ROLL:
-      a.vx = dx * st.walk;
-      if (a.t >= 18) {
+      if (a.t >= C.ROLL_INVULNERABLE) { a.vx *= 0.6; a.vy *= 0.6; }
+      if (a.t >= C.ROLL_TICKS) {
         a.st = C.ST_FREE;
-        a.vy = 0;
+        a.vx = a.vy = 0;
       }
       break;
     case C.ST_ATTACK: {
@@ -1660,6 +1672,13 @@ export function step(s: State): void {
   for (const p of s.players) {
     if (p.conn && !p.actor && p.respawn > 0 && --p.respawn === 0 && p.lives > 0) spawnHero(s, p);
     if (p.chainT > 0 && --p.chainT === 0) p.chain = 0;
+    // Resolve hero protection before any enemies or traps can deal damage.
+    // Spawn order must not decide whether the first or last frame is safe.
+    const hero = byId(s, p.actor);
+    if (hero) {
+      if (hero.inv > 0) hero.inv--;
+      if (wantsRoll(hero, p.inp & ~p.prev)) hero.inv = Math.max(hero.inv, C.ROLL_INVULNERABLE);
+    }
   }
 
   const n = s.actors.length;
@@ -1668,7 +1687,7 @@ export function step(s: State): void {
     if (a.kind === 0) continue;
     if (a.flash > 0) a.flash--;
     if (a.kind === C.K_PROP) { updateProp(s, a); continue; }
-    if (a.inv > 0) a.inv--;
+    if (a.kind !== C.K_HERO && a.inv > 0) a.inv--;
     if (a.hitstop > 0) {
       a.hitstop--;
       continue;

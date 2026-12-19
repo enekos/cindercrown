@@ -200,11 +200,116 @@
     #bar button { padding: .2em .4em; font-size: 9px; }
   }
   @media (prefers-reduced-motion: reduce) { .cls { transition: none; } }
-  #touch { display: none; position: absolute; inset: 0; pointer-events: none; z-index: 4; }
-  @media (pointer: coarse) { #screen.playing #touch { display: block; } }
-  #touch button {
-    position: absolute; pointer-events: auto; width: 11%; aspect-ratio: 1; border-radius: 50%; text-align: center; padding: 0;
-    background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.35); font-size: max(16px,2.4cqw); text-shadow: 0 2px var(--ink);
+  #touch, #cabinet { display: none; }
+  @media (pointer: coarse) {
+    footer { display: none; }
+    body:has(.playing) {
+      background: radial-gradient(ellipse at 50% 70%, #381935, transparent 70%), #100b19;
+      touch-action: none;
+    }
+    #screen.playing { overflow: visible; width: min(80vw, 157dvh, (100dvh - 36px - env(safe-area-inset-bottom) - env(safe-area-inset-top)) * 16 / 9); }
+    .playing #bar { right: 50%; translate: 50% 100%; bottom: -5px; gap: 7px; }
+    .playing #bar button { padding: 7px 10px; font-size: 11px; border-radius: 4px; }
+    #screen.playing ~ #touch {
+      --unit: clamp(46px, min(8.3vw, 15dvh), 78px);
+      display: flex; position: fixed; z-index: 4; inset: auto 0 max(12px, env(safe-area-inset-bottom));
+      justify-content: space-between; align-items: flex-end; pointer-events: none;
+      padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right));
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+      font-size: var(--unit);
+    }
+    #stick, #touch button { pointer-events: auto; touch-action: none; border-radius: 50%; }
+    #stick {
+      position: relative; width: 2.26em; height: 2.26em; margin-bottom: .07em;
+      background: radial-gradient(circle, #180f21aa 0 42%, #512c4499 43% 46%, #1c1027bf 47% 65%, #875154cc 66% 67%, #160e1dd9 68%);
+      border: 2px solid #eeae67ba; box-shadow: 0 3px 0 #090611a8, inset 0 0 0 2px #351932;
+    }
+    #stick i {
+      position: absolute; width: 18%; height: 11%; left: 41%; top: 5%; transform-origin: 50% 409%;
+      background: #ffda95; clip-path: polygon(0 100%, 0 70%, 50% 0, 100% 70%, 100% 100%, 50% 65%);
+    }
+    #stick i:nth-child(2) { rotate: 90deg; }
+    #stick i:nth-child(3) { rotate: 180deg; }
+    #stick i:nth-child(4) { rotate: 270deg; }
+    #cap {
+      position: absolute; inset: 28%; border-radius: 50%; border: 2px solid #ffc367; pointer-events: none;
+      background: radial-gradient(circle at 42% 25%, #94565a, #532437 57%, #29152a 60%);
+      box-shadow: 0 0 0 3px #100a18, 0 5px 0 #08050f99, inset 0 3px #ffc67566;
+    }
+    #cap::after {
+      content: ''; position: absolute; inset: 33%; transform: rotate(45deg);
+      border: 2px solid #fcb264; background: #ffb34e; box-shadow: inset 0 0 0 3px #51233b;
+    }
+    #buttons { width: 3.32em; height: 2.53em; position: relative; }
+    #touch button {
+      --size: calc(var(--unit) * var(--scale, 1));
+      display: grid; justify-items: center; align-content: center; gap: .09em;
+      position: absolute; width: var(--size); height: var(--size); padding: 0;
+      font-size: calc(var(--size) * .265); line-height: .84; letter-spacing: .04em;
+      color: #fff6da; text-shadow: 0 2px #130a1b; border: 2px solid var(--rim);
+      background: linear-gradient(#ffffff29, transparent 48%, #0c041640 50%), var(--face);
+      box-shadow: 0 0 0 2px #140b1cf0, 0 5px 0 #0a0613c4, inset 0 0 0 2px #1a0b25aa, inset 0 5px #fff3, inset 0 -5px #0e07173b;
+    }
+    #touch canvas { width: 43%; aspect-ratio: 1; pointer-events: none; filter: drop-shadow(0 2px #210e28); }
+    #touch button.down { translate: 0 3px; filter: brightness(1.47); box-shadow: 0 0 .7em var(--rim), inset 0 3px #1204207a; }
+    #attack { --face: #ce3926dc; --rim: #ffbc54; --scale: 1.24; bottom: 1%; left: 31%; }
+    #jump   { --face: #2257a0dd; --rim: #9ae4ff; top: 25%; right: 0; }
+    #roll   { --face: #127064db; --rim: #7fffd7; bottom: 7%; left: -2%; }
+    #use    { --face: #80432add; --rim: #ffd584; top: 5%; left: 7%; }
+    #magic  { --face: #7336a1e0; --rim: #efafff; top: -4%; left: 41%; }
+  }
+  @media (pointer: coarse) and (orientation: landscape) {
+    #screen.playing { align-self: start; margin-top: max(2px, env(safe-area-inset-top)); }
+    #screen.playing #bar { bottom: -3px; }
+    #touch { opacity: .86; }
+    #buttons { width: 2.22em; height: 3.38em; }
+    #magic { left: auto; right: 0; top: 0; }
+    #use { left: 0; top: 0; }
+    #roll { left: 0; bottom: auto; top: 33%; }
+    #jump { top: 33%; }
+    #attack { left: 22%; bottom: 0; }
+    #touch:active { opacity: 1; }
+    #stick.covering, #buttons.covering { opacity: .46; }
+  }
+  @media (pointer: coarse) and (orientation: landscape) and (min-height: 580px) {
+    #screen.playing { width: min(94vw, 149dvh); }
+  }
+  @media (pointer: coarse) and (orientation: portrait) {
+    body {
+      --marquee: max(env(safe-area-inset-top), (100dvh - 56.25vw - min(74vw, 440px)) / 2);
+    }
+    #screen.playing ~ #cabinet {
+      display: block; position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(90deg, #f8b86433, transparent 2%, transparent 98%, #f8b86433);
+    }
+    #cabinet canvas {
+      width: 100%; height: calc(100dvh - 56.25vw - var(--marquee) - 6px);
+      position: absolute; inset: auto 0 0; opacity: .52;
+      mask-image: linear-gradient(transparent, black 44%, black 70%, transparent);
+    }
+    #cabinet .brand {
+      display: grid; align-content: center; text-align: center; height: var(--marquee);
+      padding-top: env(safe-area-inset-top); overflow: hidden;
+    }
+    #cabinet h1 { font-size: min(13vw, 7dvh, var(--marquee) * .46); }
+    #cabinet .sub { font-size: min(3.2vw, 1.8dvh, var(--marquee) * .13); margin-top: 1.2vw; }
+    #screen.playing {
+      width: 100vw; align-self: start;
+      margin-top: var(--marquee);
+      border-top: 2px solid #d28245; box-sizing: content-box;
+      box-shadow: 0 2px #d28245, 0 4px #542135, 0 10px 24px #08031099;
+    }
+    #screen.playing ~ #touch {
+      --unit: min(16vw, 88px); bottom: max(env(safe-area-inset-bottom), min(13dvh, 20vw));
+      padding: 0 4vw;
+    }
+    #screen.playing #bar { bottom: -16px; }
+    .playing #bar button { padding: 10px 14px; font-size: 12px; }
+  }
+  @media (pointer: coarse) and (orientation: portrait) and (min-aspect-ratio: 4/5) {
+    #screen.playing ~ #touch { --unit: clamp(44px, 11vw, 80px); bottom: max(8px, env(safe-area-inset-bottom)); }
+    #screen.playing #bar { bottom: -6px; }
+    .playing #bar button { padding: 6px 10px; }
   }
 </style>
 </head>
@@ -231,7 +336,7 @@
       <div class="note" id="note" role="status"></div>
       <p id="voice"><strong id="speaker"></strong><span id="line"></span></p>
     </div>
-    <footer><kbd>WASD</kbd> Move <kbd>J</kbd> Attack <kbd>K</kbd> Jump <kbd>L</kbd> Magic <kbd>E</kbd> Use</footer>
+    <footer><kbd>WASD</kbd> Move <kbd>J</kbd> Attack <kbd>K</kbd> Jump <kbd>L</kbd> Magic <kbd>U</kbd> Use <kbd>I</kbd> Evade</footer>
     <dialog id="records" aria-label="Records">
       <h2>Crowns &amp; Fellowships</h2>
       <ol id="leaders"><li class="empty">No bloodline has finished the road yet.</li></ol>
@@ -241,13 +346,15 @@
     </dialog>
     <dialog id="controls" aria-label="Controls">
       <h2>Controls</h2>
+      <p>On touchscreens, slide the left stick to move and tap the buttons with your right thumb. Tap Roll with the stick centered to dodge backward.</p>
       <p><kbd>WASD</kbd> or arrows to move. Double-tap left or right to run, up or down to roll.</p>
-      <p><kbd>J</kbd> Attack &nbsp; <kbd>K</kbd> Jump &nbsp; <kbd>L</kbd> Magic &nbsp; <kbd>E</kbd> Use</p>
+      <p><kbd>J</kbd> Attack &nbsp; <kbd>K</kbd> Jump &nbsp; <kbd>L</kbd> Magic &nbsp; <kbd>U</kbd> Use &nbsp; <kbd>I</kbd> Evade</p>
+      <p>On foot, press <kbd>I</kbd> with a direction to roll through an attack. Press it alone to dodge backward.</p>
       <p>Attack while running to tackle. Jump and attack together to spin. Hold back on the third hit to throw.</p>
       <p>Use to mount, equip, kneel, kick a keg, fire a cannon or ring a healing bell.</p>
       <p>Smash cages to free smiths, crystals to freeze foes and crates for loot. Jump or break fences and spike traps.</p>
       <p>Cast magic to open a ritual circle. Allies can step inside and cast to fuse their elements.</p>
-      <p>Gamepad &middot; A attack, B jump, X magic, Y use.</p>
+      <p>Gamepad &middot; A attack, B jump, X magic, Y use, RB evade.</p>
       <form method="dialog"><button>Back</button></form>
     </dialog>
     <dialog id="joinDialog" aria-labelledby="joinTitle">
@@ -277,21 +384,28 @@
     </div>
   </div>
 
-  <div id="touch">
-    <button data-bit="4" style="left:2%;bottom:20%">&larr;</button>
-    <button data-bit="8" style="left:24%;bottom:20%">&rarr;</button>
-    <button data-bit="1" style="left:13%;bottom:38%">&uarr;</button>
-    <button data-bit="2" style="left:13%;bottom:3%">&darr;</button>
-    <button data-bit="16" style="right:14%;bottom:6%">ATK</button>
-    <button data-bit="32" style="right:2%;bottom:24%">JMP</button>
-    <button data-bit="64" style="right:14%;bottom:42%">MAG</button>
-    <button data-bit="128" style="right:26%;bottom:24%">USE</button>
-  </div>
-
   <div id="bar">
     <button id="quit" hidden>Leave</button>
     <button id="crtBtn">CRT</button>
     <button id="muteBtn">Sound</button>
+  </div>
+</div>
+<div id="cabinet" aria-hidden="true">
+  <div class="brand">
+    <h1><span>CINDERCROWN</span></h1>
+    <div class="sub">Cursed Bloodlines</div>
+  </div>
+</div>
+<div id="touch" role="group" aria-label="Touch controls">
+  <div id="stick" role="group" aria-label="Slide to move in eight directions">
+    <i></i><i></i><i></i><i></i><span id="cap"></span>
+  </div>
+  <div id="buttons">
+    <button id="attack">Attack</button>
+    <button id="jump">Jump</button>
+    <button id="roll">Roll</button>
+    <button id="use">Use</button>
+    <button id="magic">Magic</button>
   </div>
 </div>
 <script type="module" src="/main.js"></script>

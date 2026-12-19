@@ -1,7 +1,6 @@
-import { makeCanvas, mulberry } from './backdrop.ts';
 import { drawIdle } from './figures.ts';
 import { CLASS_COLORS } from './heroes.ts';
-import { INK, outline, pixels, rect, type Ctx } from './pixels.ts';
+import { INK, makeCanvas, mulberry, outline, pixels, rect, type Ctx } from './pixels.ts';
 
 const icons = [
   '..###../.#+++#./#++.++#/#+...+#/#######/.#...#./..###..',
@@ -221,5 +220,5 @@ export function selectionScene() {
       g.drawImage(sprite, 0, 0);
     });
   }
-  return { cards: views.map(v => v.canvas), paint };
+  return { cards: views.map(v => v.canvas), paint, background };
 }

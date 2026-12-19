@@ -17,6 +17,9 @@ export const IN_ATTACK = 16;
 export const IN_JUMP = 32;
 export const IN_MAGIC = 64;
 export const IN_USE = 128;
+export const IN_EVADE = 256;
+export const ROLL_TICKS = 18;
+export const ROLL_INVULNERABLE = 14;
 
 export const K_HERO = 1;
 export const K_HUSK = 2;

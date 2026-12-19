@@ -1,7 +1,7 @@
 import * as C from '../shared/constants.ts';
 import { botInput } from '../shared/bot.ts';
 import { decodeState, encodeInput } from '../shared/protocol.ts';
-import { addPlayer, createState, step } from '../shared/simulation.ts';
+import { addPlayer, byId, createState, step } from '../shared/simulation.ts';
 import type { ClientMsg, RevenantInfo, RosterEntry, ServerMsg, State } from '../shared/types.ts';
 import { Audio } from './audio.ts';
 import { Input } from './input.ts';
@@ -22,6 +22,10 @@ const lobbyNote = $('lobbyNote');
 const quitBtn = $<HTMLButtonElement>('quit');
 
 const input = new Input();
+const touchLandscape = matchMedia('(pointer: coarse) and (orientation: landscape)');
+window.addEventListener('resize', () => {
+  if (touchLandscape.matches && mode === 'game') input.touch.measure();
+});
 const audio = new Audio();
 const renderer = new Renderer($<HTMLCanvasElement>('game'), $<HTMLCanvasElement>('hud'), audio);
 
@@ -53,11 +57,13 @@ function newAttract(): State {
 }
 
 function setMode(next: Mode): void {
+  input.touch.reset();
   mode = next;
   menu.classList.toggle('on', next === 'menu');
   lobby.classList.toggle('on', next === 'lobby');
   screen.classList.toggle('playing', next === 'game');
   quitBtn.hidden = next !== 'game';
+  if (next === 'game' && touchLandscape.matches) input.touch.measure();
   renderer.resize();
   lastPaint = -Infinity;
   if (next !== 'menu') {
@@ -97,6 +103,7 @@ const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 let lastPaint = -Infinity;
 crown.id = 'crest';
 document.querySelector('.masthead')?.prepend(crown);
+$('cabinet').append(scene.background);
 $('recordsBtn').prepend(trophy);
 $('controlsBtn').prepend(gamepad);
 for (const id of ['records', 'controls']) {
@@ -437,6 +444,10 @@ function frame(now: number): void {
   for (const [id, o] of offsets) {
     o.x *= 0.8; o.y *= 0.8; o.z *= 0.8;
     if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) < 0.3) offsets.delete(id);
+  }
+  if (mode === 'game' && touchLandscape.matches) {
+    const hero = byId(state, state.players.find(p => p.slot === you)?.actor ?? 0);
+    input.touch.reveal(hero ? hero.x - state.camX : C.VIEW_W / 2);
   }
   renderer.draw({ state, you, roster, revs, offsets, over, attract: mode !== 'game' });
   requestAnimationFrame(frame);

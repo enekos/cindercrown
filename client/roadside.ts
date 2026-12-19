@@ -1,3 +1,4 @@
+import { foundry, cottage, watchtower, sentinel } from './landmarks.ts';
 import { GROUND_TOP, VIEW_W } from '../shared/constants.ts';
 
 type Brush = CanvasRenderingContext2D;
@@ -165,37 +166,42 @@ function wreckage(g: Brush, stage: number, r: () => number): void {
 
 export function paintRoadside(g: Brush, stage: number, r: () => number): number[] {
   const ladles: number[] = [];
-  for (let x = stage === 0 ? 100 : 26; x < g.canvas.width; x += (stage === 0 ? 466 : 363) + Math.round(58 * r())) {
+  let index = 0;
+  for (let x = 0; x < g.canvas.width; x += stage === 4 ? 420 : 408 + Math.round(68 * r()), index++) {
     g.save();
     g.translate(x, GROUND_TOP);
     if (stage === 0) {
+      const kiln = index % 2 ? 195 : 211;
+      const crane = index % 2 ? 335 : 42;
+      g.translate(kiln, 0);
+      foundry(g, r, index % 2 === 0);
+      g.translate(crane - kiln, 0);
       winch(g);
-      ladles.push(x + 58);
-    }
-    if (stage === 1) {
-      fungus(g, 0, 25, 16);
-      fungus(g, 22, 46, 22);
-      fungus(g, 45, 16, 12);
-    }
-    if (stage === 2 || stage === 4) standard(g, stage === 4);
-    if (stage === 3 && Math.floor(x / 390) % 2 === 0) camp(g);
-    g.translate(82 + Math.floor(r() * 45), 0);
-    wreckage(g, stage, r);
-    g.translate(95 + Math.floor(r() * 30), 0);
-    if (stage < 4) {
-      const wood = stage === 1 ? '#426153' : '#6a3332';
-      box(g, ink, -2, -42, 5, 42);
-      box(g, wood, 0, -40, 2, 40);
-      for (let row = -6; row <= 6; row++) {
-        const w = 30 - Math.abs(row);
-        box(g, ink, -12, -28 + row, w, 1);
-        if (Math.abs(row) < 6) box(g, wood, -11, -28 + row, w - 3);
-        if (Math.abs(row) < 4) box(g, '#dda858', 8 - Math.abs(row), -28 + row, 3);
-      }
-      box(g, '#dda858', -6, -29, 15, 3);
-      box(g, '#bb7654', -10, -33, 23);
-      if (stage === 3) box(g, '#efffff', -12, -36, 24, 3);
+      ladles.push(x + crane + 58);
+      g.translate((index % 2 ? 22 : 356) - crane, 0);
+    } else if (stage === 1 || stage === 3) {
+      g.translate(index % 2 ? 158 : 270, 0);
+      cottage(g, r, stage === 3);
+      g.translate(index % 2 ? 148 : -179, 0);
+      if (stage === 1) {
+        fungus(g, 0, 25, 16);
+        fungus(g, 22, 46, 22);
+        fungus(g, 45, 16, 12);
+      } else if (index % 2 === 0) camp(g);
+      else wreckage(g, stage, r);
+    } else if (stage === 2) {
+      g.translate(200 + Math.floor(r() * 56), 0);
+      watchtower(g, r);
+      g.translate(index % 2 ? -92 : 87, 0);
+      standard(g, false);
+      g.translate(index % 2 ? 224 : -260, 0);
+      wreckage(g, stage, r);
     } else {
+      g.translate(164, 0);
+      sentinel(g);
+      g.translate(88, 0);
+      standard(g, true);
+      g.translate(73, 0);
       for (let j = 0; j < 65; j++) {
         const dx = Math.round(r() * 76);
         const h = Math.round(r() * (21 - Math.abs(dx - 38) / 2));
@@ -209,7 +215,7 @@ export function paintRoadside(g: Brush, stage: number, r: () => number): number[
       for (let i = 0; i < 16; i++) {
         const col = i % 6;
         const row = Math.floor(i / 6);
-        const dx = 130 + col * 15 + row * 7;
+        const dx = col * 15 + row * 7;
         const dy = -6 * (row + 1);
         box(g, ink, dx, dy, 16, 6);
         box(g, iron, dx + 2, dy + 1, 13, 4);

@@ -70,6 +70,16 @@ console.log(`snapshot rate ${hz.toFixed(1)} Hz, avg ${Math.round(a.bytes / a.sna
 assert.ok(hz > 12 && hz < 18, 'snapshots arrive at about 15 Hz');
 
 await until('hero landed', () => a.me() && a.state!.actors.find((x) => x.slot === a.lobby!.you)!.z === 0);
+// A held roll must reach both peers and return to idle without retriggering.
+a.hold(C.IN_EVADE);
+const slot = a.lobby!.you;
+const rolled = (peer: Client) => {
+  const state = peer.state!;
+  const player = state.players.find(q => q.slot === slot)!;
+  return player.inp === C.IN_EVADE && byId(state, player.actor)?.st === C.ST_ROLL;
+};
+await until('both clients see evade', () => rolled(a) && rolled(b));
+await until('roll recovery', () => byId(a.state!, a.state!.players.find(q => q.slot === slot)!.actor)?.st === C.ST_FREE);
 const x0 = a.me()!.x;
 for (let i = 0; i < 30; i++) { a.hold(C.IN_RIGHT); await sleep(66); }
 const p = a.state!.players.find((q) => q.slot === a.lobby!.you)!;

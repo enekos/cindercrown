@@ -1,4 +1,6 @@
 import * as C from '../shared/constants.ts';
+import { makeCanvas, mulberry } from './pixels.ts';
+import { paintTerrain } from './terrain.ts';
 import { paintRoadside } from './roadside.ts';
 
 /** Procedural scenery: every stage is painted once into parallax layers, then animated with weather and light. */
@@ -19,24 +21,6 @@ export const FORE = 1.35;
 const HORIZON = C.GROUND_TOP;
 
 type Ctx = CanvasRenderingContext2D;
-
-export function mulberry(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export function makeCanvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
-  const c = document.createElement('canvas');
-  c.width = Math.ceil(w);
-  c.height = Math.ceil(h);
-  return [c, c.getContext('2d')!];
-}
 
 function gradient(ctx: Ctx, h: number, stops: [number, string][]): void {
   const g = ctx.createLinearGradient(0, 0, 0, h);
@@ -140,38 +124,6 @@ function mangrove(ctx: Ctx, r: () => number, x: number, base: number, h: number,
   }
 }
 
-function pits(gr: Ctx, stage: number, glow: [string, string, string]): void {
-  const gh = gr.canvas.height;
-  for (const [x0, x1, y0, y1] of C.STAGES[stage].pits) {
-    const top = y0;
-    const bottom = y1 >= C.DEPTH ? gh : y1;
-    const g = gr.createLinearGradient(0, top, 0, bottom);
-    g.addColorStop(0, glow[0]);
-    g.addColorStop(0.55, glow[1]);
-    g.addColorStop(1, glow[2]);
-    gr.fillStyle = g;
-    gr.fillRect(x0, top, x1 - x0, bottom - top);
-    gr.fillStyle = 'rgba(0,0,0,0.6)';
-    gr.fillRect(x0, top, x1 - x0, 6);
-    gr.fillRect(x0, top, 3, bottom - top);
-    gr.fillStyle = 'rgba(255,255,255,0.2)';
-    gr.fillRect(x1 - 1, top, 1, bottom - top);
-    gr.fillRect(x0, bottom - 1, x1 - x0, 1);
-    // broken lip
-    gr.fillStyle = 'rgba(0,0,0,0.35)';
-    for (let x = x0; x < x1; x += 7) gr.fillRect(x, top + 6, 4, 2 + ((x * 7) % 4));
-  }
-}
-
-function speckle(gr: Ctx, r: () => number, n: number, colors: string[], maxW: number): void {
-  const w = gr.canvas.width;
-  const h = gr.canvas.height;
-  for (let i = 0; i < n; i++) {
-    gr.fillStyle = colors[Math.floor(r() * colors.length)];
-    gr.fillRect(r() * w, 4 + r() * (h - 6), 1 + r() * maxW, 1);
-  }
-}
-
 export function buildBackdrop(stage: number): Backdrop {
   const def = C.STAGES[stage];
   const r = mulberry(1000 + stage * 77);
@@ -181,8 +133,6 @@ export function buildBackdrop(stage: number): Backdrop {
   const [near, ne] = makeCanvas(def.len * NEAR + C.VIEW_W, HORIZON);
   const [ground, gr] = makeCanvas(def.len, C.VIEW_H - HORIZON);
   const [fore, fo] = makeCanvas(def.len * FORE + C.VIEW_W, C.VIEW_H);
-  const gh = ground.height;
-  const len = def.len;
 
   if (stage === 0) {
     // Kilnroad Outskirts: a burnt dusk over potters' chimneys.
@@ -251,31 +201,6 @@ export function buildBackdrop(stage: number): Backdrop {
       ne.beginPath(); ne.arc(x + 30, HORIZON - 6, 7, 0, 7); ne.fill();
     }
     for (let x = 0; x < near.width; x += 5 + r() * 9) { ne.fillStyle = '#2a1626'; ne.fillRect(x, HORIZON - 2 - r() * 5, 1, 7); }
-    gr.fillStyle = '#694039'; gr.fillRect(0, 0, len, gh);
-    const band = gr.createLinearGradient(0, 0, 0, gh); band.addColorStop(0, 'rgba(255,170,90,0.25)'); band.addColorStop(0.4, 'rgba(0,0,0,0)'); band.addColorStop(1, 'rgba(20,6,20,0.45)');
-    gr.fillStyle = band; gr.fillRect(0, 0, len, gh);
-    gr.fillStyle = '#9a6c4c'; gr.fillRect(0, 0, len, 2);
-    for (let y = 4; y < gh; y += 9) {
-      for (let x = Math.floor(r() * -32); x < len; ) {
-        const w = Math.round(16 + r() * 26);
-        gr.fillStyle = r() > 0.5 ? '#56263648' : '#ffc88515';
-        gr.fillRect(x, y, w, 7);
-        gr.fillStyle = '#ffa66535'; gr.fillRect(x + 2, y, w - 5, 1);
-        gr.fillStyle = '#280e2136'; gr.fillRect(x + 1, y + 7, w - 3, 1);
-        x += w + 1;
-      }
-    }
-    speckle(gr, r, len, ['#573238', '#864e42', '#532e34'], 10);
-    for (let y = 30; y < 70; y += 26) for (let x = 0; x < len; x += 3) { if (r() < 0.6) { gr.fillStyle = 'rgba(40,22,20,0.35)'; gr.fillRect(x, y + Math.sin(x / 40) * 3, 3, 2); } }
-    for (let i = 0; i < len / 26; i++) {
-      const x = r() * len, y = 6 + r() * (gh - 14);
-      gr.fillStyle = '#463028'; gr.fillRect(x, y, 5, 2);
-      gr.fillStyle = '#a8845c'; gr.fillRect(x, y - 1, 4, 1);
-    }
-    for (let i = 0; i < len / 60; i++) {
-      const x = r() * len, y = 4 + r() * (gh - 10);
-      gr.fillStyle = '#3a4a2a'; gr.fillRect(x, y - 3, 1, 4); gr.fillRect(x + 2, y - 4, 1, 5); gr.fillRect(x + 4, y - 2, 1, 3);
-    }
     for (let x = 100; x < fore.width; x += 330 + r() * 260) {
       fo.fillStyle = '#12080f';
       fo.fillRect(x, C.VIEW_H - 26, 46, 26); fo.fillRect(x + 6, C.VIEW_H - 34, 26, 10);
@@ -303,20 +228,6 @@ export function buildBackdrop(stage: number): Backdrop {
       ne.fillRect(x, HORIZON - h, 1, h);
       if (r() < 0.2) { ne.fillStyle = '#3a2a18'; ne.fillRect(x - 1, HORIZON - h - 5, 3, 6); }
     }
-    gr.fillStyle = '#2e3a2a'; gr.fillRect(0, 0, len, gh);
-    const band = gr.createLinearGradient(0, 0, 0, gh); band.addColorStop(0, 'rgba(120,255,190,0.14)'); band.addColorStop(0.5, 'rgba(0,0,0,0)'); band.addColorStop(1, 'rgba(0,10,10,0.5)');
-    gr.fillStyle = band; gr.fillRect(0, 0, len, gh);
-    gr.fillStyle = '#4a5a3a'; gr.fillRect(0, 0, len, 2);
-    for (let i = 0; i < len / 70; i++) {
-      // standing water with moon glints and lily pads
-      const x = r() * len, y = 8 + r() * (gh - 26), w = 30 + r() * 60, h = 6 + r() * 8;
-      gr.fillStyle = '#16343a'; gr.fillRect(x, y, w, h); gr.fillRect(x + 4, y - 2, w - 8, h + 4);
-      gr.fillStyle = '#2f6a66'; gr.fillRect(x + 6, y + 1, w * 0.4, 1); gr.fillRect(x + w * 0.5, y + h - 2, w * 0.3, 1);
-      gr.fillStyle = '#4a8a4a'; gr.fillRect(x + w * 0.6, y + 2, 5, 3);
-      gr.fillStyle = '#e8a0c0'; if (r() < 0.4) gr.fillRect(x + w * 0.6 + 2, y + 2, 1, 1);
-    }
-    speckle(gr, r, len, ['#243024', '#3a4a30', '#1c2820'], 10);
-    for (let i = 0; i < len / 30; i++) { const x = r() * len, y = 4 + r() * (gh - 8); gr.fillStyle = '#5a7a3a'; gr.fillRect(x, y - 4, 1, 5); gr.fillRect(x + 2, y - 3, 1, 4); }
     for (let x = 60; x < fore.width; x += 240 + r() * 240) {
       fo.fillStyle = '#020a08';
       for (let k = 0; k < 16; k++) { const h = 20 + r() * 50; fo.fillRect(x + k * 5 + r() * 3, C.VIEW_H - h, 2, h); if (r() < 0.3) fo.fillRect(x + k * 5 - 1, C.VIEW_H - h - 6, 4, 8); }
@@ -344,18 +255,6 @@ export function buildBackdrop(stage: number): Backdrop {
       if (r() < 0.8) { ne.fillRect(x + 6, HORIZON - 15, 38, 2); ne.fillRect(x + 6, HORIZON - 7, 38, 2); }
       else { ne.fillRect(x + 6, HORIZON - 15, 14, 2); ne.fillRect(x + 20, HORIZON - 12, 8, 2); }
     }
-    gr.fillStyle = '#55607a'; gr.fillRect(0, 0, len, gh);
-    for (let x = 0; x < len; x += 32) {
-      for (let y = 3; y < gh; y += 22) {
-        gr.fillStyle = ['#4c566e', '#5a6680', '#525c76', '#606c88'][Math.floor(r() * 4)];
-        gr.fillRect(x + ((y / 22) & 1 ? 16 : 0), y, 31, 21);
-        if (r() < 0.25) { gr.fillStyle = '#3a4258'; gr.fillRect(x + 4 + r() * 20, y + 4 + r() * 10, 6 + r() * 8, 1); }
-      }
-    }
-    const wet = gr.createLinearGradient(0, 0, 0, gh); wet.addColorStop(0, 'rgba(180,200,255,0.2)'); wet.addColorStop(0.3, 'rgba(0,0,0,0)'); wet.addColorStop(1, 'rgba(4,6,16,0.5)');
-    gr.fillStyle = wet; gr.fillRect(0, 0, len, gh);
-    gr.fillStyle = '#8a96b4'; gr.fillRect(0, 0, len, 2);
-    for (let i = 0; i < len / 50; i++) { const x = r() * len, y = 8 + r() * (gh - 18); gr.fillStyle = 'rgba(150,180,240,0.22)'; gr.fillRect(x, y, 16 + r() * 24, 3); gr.fillRect(x + 3, y - 1, 12, 5); }
     for (let x = 200; x < fore.width; x += 520 + r() * 200) {
       fo.fillStyle = '#04060c'; fo.fillRect(x, 0, 14, C.VIEW_H); fo.fillRect(x - 5, C.VIEW_H - 22, 24, 22);
       fo.fillStyle = '#0c1220'; fo.fillRect(x + 2, 0, 2, C.VIEW_H);
@@ -375,16 +274,6 @@ export function buildBackdrop(stage: number): Backdrop {
       ne.fillStyle = '#ffffff'; ne.fillRect(x, HORIZON - 38, 8, 2);
       ne.fillStyle = '#7fe8ff'; ne.fillRect(x + 4, HORIZON - 26, 2, 6); ne.fillRect(x + 3, HORIZON - 16, 4, 2);
     }
-    gr.fillStyle = '#d4dff4'; gr.fillRect(0, 0, len, gh);
-    const band = gr.createLinearGradient(0, 0, 0, gh); band.addColorStop(0, 'rgba(255,255,255,0.5)'); band.addColorStop(0.35, 'rgba(255,255,255,0)'); band.addColorStop(1, 'rgba(40,50,110,0.5)');
-    gr.fillStyle = band; gr.fillRect(0, 0, len, gh);
-    for (let i = 0; i < len / 60; i++) {
-      const x = r() * len, y = 8 + r() * (gh - 24), w = 30 + r() * 70;
-      gr.fillStyle = '#9fc4ea'; gr.fillRect(x, y, w, 7); gr.fillRect(x + 5, y - 2, w - 10, 11);
-      gr.fillStyle = '#e8f6ff'; gr.fillRect(x + 8, y + 1, w * 0.3, 1); gr.fillRect(x + w * 0.5, y + 4, w * 0.2, 1);
-    }
-    speckle(gr, r, len, ['#b8c8e8', '#ffffff', '#a8b8dc'], 8);
-    for (let i = 0; i < len / 40; i++) { const x = r() * len, y = 4 + r() * (gh - 8); gr.fillStyle = '#8a9ac0'; gr.fillRect(x, y, 3, 1); gr.fillRect(x + 5, y + 3, 3, 1); }
     for (let x = 120; x < fore.width; x += 300 + r() * 280) {
       fo.fillStyle = '#eef4ff'; fo.beginPath(); fo.ellipse(x, C.VIEW_H + 4, 60 + r() * 40, 16 + r() * 8, 0, 0, 7); fo.fill();
       fo.fillStyle = '#0a1226'; pine(fo, r, x + 30, C.VIEW_H + 14, 46 + r() * 16, '#081020', '#dfe8fa');
@@ -427,20 +316,6 @@ export function buildBackdrop(stage: number): Backdrop {
       ne.fillStyle = '#3a2440'; ne.fillRect(x - 5, HORIZON - 36, 22, 6);
       ne.fillStyle = '#f2c14e'; ne.fillRect(x - 5, HORIZON - 36, 22, 1);
     }
-    for (let x = 0; x < len; x += 24) {
-      for (let y = 0; y < gh; y += 16) {
-        gr.fillStyle = ((x / 24 + y / 16) & 1) ? '#3a2a3f' : '#2c2032';
-        gr.fillRect(x, y, 24, 16);
-        gr.fillStyle = 'rgba(255,255,255,0.04)'; gr.fillRect(x, y, 24, 1);
-      }
-    }
-    gr.fillStyle = '#6a1a26'; gr.fillRect(0, 30, len, 34);
-    gr.fillStyle = '#7a1f2b'; gr.fillRect(0, 34, len, 26);
-    gr.fillStyle = '#f2c14e'; gr.fillRect(0, 31, len, 2); gr.fillRect(0, 61, len, 2);
-    for (let x = 10; x < len; x += 40) { gr.fillStyle = '#9a3040'; gr.fillRect(x, 45, 8, 4); gr.fillRect(x + 2, 43, 4, 8); }
-    const sheen = gr.createLinearGradient(0, 0, 0, gh); sheen.addColorStop(0, 'rgba(255,150,70,0.2)'); sheen.addColorStop(0.4, 'rgba(0,0,0,0)'); sheen.addColorStop(1, 'rgba(6,2,8,0.55)');
-    gr.fillStyle = sheen; gr.fillRect(0, 0, len, gh);
-    gr.fillStyle = '#5a4060'; gr.fillRect(0, 0, len, 2);
     for (let x = 260; x < fore.width; x += 560) {
       fo.fillStyle = '#080408'; fo.fillRect(x, 0, 30, C.VIEW_H);
       fo.fillStyle = '#140a14'; fo.fillRect(x + 6, 0, 6, C.VIEW_H);
@@ -448,11 +323,7 @@ export function buildBackdrop(stage: number): Backdrop {
     }
   }
 
-  const pitGlow: [string, string, string][] = [
-    ['#05060c', '#0c0a12', '#1a1420'], ['#020a0a', '#0a2a26', '#1f5a48'], ['#03040a', '#0a0e1c', '#1a2440'],
-    ['#060a1c', '#14285a', '#5a8ad0'], ['#2a0a08', '#c2401a', '#ff9a3a'],
-  ];
-  pits(gr, stage, pitGlow[stage]);
+  paintTerrain(gr, stage);
   const ladles = paintRoadside(ne, stage, r);
   return { sky, far, mid, near, ground, fore, ladles };
 }

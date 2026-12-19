@@ -1,4 +1,4 @@
-import { NET_TICKS } from './constants.ts';
+import { IN_EVADE, NET_TICKS } from './constants.ts';
 import {
   ACTOR_SCHEMA, ITEM_SCHEMA, PLAYER_SCHEMA, REVENANT_SCHEMA, STATE_SCHEMA,
   type Actor, type FieldType, type Item, type Player, type Revenant, type Schema, type State,
@@ -55,14 +55,21 @@ function take(view: DataView, at: number, schema: Schema, rec: Rec): number {
   return at;
 }
 
-/** Input packet: type, count, pad, seq of the newest input, then NET_TICKS input bitmasks, oldest first. */
+/** One bit per tick in the former padding byte carries evade. The four low
+ * input bytes, newest sequence number and total packet size stay in place. */
 export function encodeInput(seq: number, inputs: number[]): ArrayBuffer {
   const buf = new ArrayBuffer(INPUT_BYTES);
   const view = new DataView(buf);
   view.setUint8(0, MSG_INPUT);
   view.setUint8(1, NET_TICKS);
   view.setUint32(4, seq >>> 0, true);
-  for (let i = 0; i < NET_TICKS; i++) view.setUint8(8 + i, inputs[i] ?? 0);
+  let evasions = 0;
+  for (let i = 0; i < NET_TICKS; i++) {
+    const input = inputs[i] ?? 0;
+    view.setUint8(8 + i, input & 255);
+    if (input & IN_EVADE) evasions |= 1 << i;
+  }
+  view.setUint8(2, evasions);
   return buf;
 }
 
@@ -71,7 +78,10 @@ export function decodeInput(buf: ArrayBuffer): { seq: number; inputs: number[] }
   const view = new DataView(buf);
   if (view.getUint8(0) !== MSG_INPUT || view.getUint8(1) !== NET_TICKS) return null;
   const inputs: number[] = [];
-  for (let i = 0; i < NET_TICKS; i++) inputs.push(view.getUint8(8 + i));
+  const evasions = view.getUint8(2);
+  for (let i = 0; i < NET_TICKS; i++) {
+    inputs.push(view.getUint8(8 + i) | ((evasions >> i) & 1 ? IN_EVADE : 0));
+  }
   return { seq: view.getUint32(4, true), inputs };
 }
 
