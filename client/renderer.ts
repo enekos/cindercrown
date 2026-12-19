@@ -3,13 +3,15 @@ import { boonLevel, boonOption, byId, isFoe, isMount } from '../shared/simulatio
 import type { Actor, Item, Player, RevenantInfo, RosterEntry, State } from '../shared/types.ts';
 import { drawFigure, lookOf } from './figures.ts';
 import { CLASS_COLORS, ELEMENT_COLORS, HERO_HEADS } from './heroes.ts';
-import { INK, outline, pixels, rect } from './pixels.ts';
+import { INK, makeCanvas, outline, pixels, rect } from './pixels.ts';
+import { drawRubble } from './sites.ts';
+import { animateRifts } from './rifts.ts';
 import { slag } from './roadside.ts';
-import { paintProp, interactionHint, plume } from './scenery.ts';
+import { dangerZone, paintProp, interactionHint, plume } from './scenery.ts';
 import { BOON_ICONS, RAM, HOUND, TOAD, HOARD, WISPS } from './details.ts';
 import { drawWeapon } from './weapons.ts';
 import type { Audio, Sfx } from './audio.ts';
-import { Ambience, FAR, MID, NEAR, buildBackdrop, makeCanvas, type Backdrop } from './backdrop.ts';
+import { Ambience, FAR, MID, NEAR, buildBackdrop, type Backdrop } from './backdrop.ts';
 
 export interface View {
   state: State;
@@ -359,6 +361,8 @@ export class Renderer {
     g.drawImage(b.mid, -Math.round(cam * MID), 0);
     g.drawImage(b.near, -Math.round(cam * NEAR), 0);
     g.drawImage(b.ground, -cam, C.GROUND_TOP);
+    animateRifts(g, s.stage, cam, this.frame);
+    drawRubble(g, s, cam);
     slag(g, Math.round(cam * NEAR), this.frame, b.ladles);
     this.amb.lights(g, s.stage, this.frame, cam);
     const pit = C.STAGES[s.stage].pits[0];
@@ -529,11 +533,11 @@ export class Renderer {
     if (a.kind === C.K_PROP) {
       this.drawShadow(x, wy, 0, a.sub >= C.PROP_BARRIER ? 18 : 10);
       this.begin();
-      paintProp(this.sp, a, s.tick);
+      paintProp(this.sp, a, s.tick, s.stage);
       if (a.flash > 3 || (!a.hp && (a.sub === C.PROP_KEG || a.sub === C.PROP_CRYSTAL) && (a.t & 4))) this.tone('#ffffffb0');
       if (!a.hp && (a.sub === C.PROP_BELL || a.sub === C.PROP_CANNON) && !a.t) this.tone('#30233977');
       const obscures = a.sub !== C.PROP_SPIKES && !(a.sub === C.PROP_CAGE && !a.hp) && s.actors.some(v => v.kind === C.K_HERO &&
-        Math.abs(v.x - a.x) < 13 && v.y < a.y && a.y - v.y + v.z < 24);
+        Math.abs(v.x - a.x) < (a.sub >= C.PROP_BARRIER ? 25 : 16) && v.y < a.y && a.y - v.y + v.z < 42);
       this.stamp(x + (a.flash > 0 ? (a.flash & 1 ? 1 : -1) : 0), Math.round(C.GROUND_TOP + wy), OUTLINE, false, obscures ? 0.47 : 1);
       if (a.sub === C.PROP_CRYSTAL || (a.hp && a.sub === C.PROP_BELL)) {
         this.amb.glow(g, x, C.GROUND_TOP + wy - 18, 23, a.sub === C.PROP_CRYSTAL ? '#46deff' : '#76ff91', 0.35);
@@ -565,6 +569,18 @@ export class Renderer {
       this.particles.push({ x: wx + (Math.random() - 0.5) * 12, y: wy, z: wz + Math.random() * 26, vx: 0, vy: 0, vz: 0.4, life: 0, max: 20, color: '#ff7be8', size: 1, grav: 0 });
     }
 
+    if (a.kind === C.K_HERO && a.st === C.ST_ROLL && a.t < C.ROLL_INVULNERABLE) {
+      // The trail vanishes as the vulnerable recovery starts.
+      const color = CLASS_COLORS[a.sub];
+      for (let j = 1; j <= 4; j++) {
+        const dx = Math.round(x - a.vx * j * 2);
+        const dy = Math.round(footY - a.vy * j * 2 - 12);
+        g.globalAlpha = (5 - j) * 0.14;
+        rect(g, color, dx - 7, dy - 7 + (j % 2) * 11, 14, 2);
+        rect(g, '#fff', dx - 4, dy - 2, 8);
+      }
+      g.globalAlpha = 1;
+    }
     this.begin();
     let seat = 0;
     if (mount) {
@@ -829,21 +845,9 @@ export class Renderer {
       }
     } else if (it.kind === C.IT_HAZARD) {
       const gy = C.GROUND_TOP + it.y;
-      const colors = ['#ff8a2a', '#9dff7a', '#eaf2ff', '#bfeaff', '#ff6a2a', '#d08aff'];
-      const color = colors[it.a] ?? '#ffffff';
-      const k = Math.max(0, 1 - it.t / 60);
-      g.globalAlpha = 0.25 + k * 0.4;
-      g.fillStyle = color; g.beginPath(); g.ellipse(x, gy, 26 * k, 13 * k, 0, 0, 7); g.fill();
-      g.globalAlpha = 1;
-      g.strokeStyle = (this.frame >> 2) & 1 ? '#ffffff' : color;
-      g.lineWidth = 1;
-      g.beginPath(); g.ellipse(x, gy, 26, 13, 0, 0, 7); g.stroke();
-      if (it.a === 0 || it.a === 3) {
-        const fall = it.t * 5;
-        g.fillStyle = OUTLINE; g.fillRect(x - 5, gy - fall - 15, 10, 15);
-        g.fillStyle = it.a === 0 ? '#5a3020' : '#bfeaff'; g.fillRect(x - 4, gy - fall - 14, 8, 10); g.fillRect(x - 2, gy - fall - 5, 4, 4);
-        g.fillStyle = it.a === 0 ? '#ff8a2a' : '#ffffff'; g.fillRect(x - 3, gy - fall - 13, 2, 6);
-        if (it.a === 0) this.particles.push({ x: it.x, y: it.y, z: fall + 14, vx: 0, vy: 0, vz: 0.5, life: 0, max: 12, color: '#ff8a2a', size: 2, grav: 0 });
+      const color = dangerZone(g, x, gy, it.a, it.t);
+      if (it.a === 0) {
+        this.particles.push({ x: it.x, y: it.y, z: it.t * 5 + 14, vx: 0, vy: 0, vz: 0.5, life: 0, max: 12, color, size: 2, grav: 0 });
       } else if (it.a === 5) {
         for (let i = 0; i < 6; i++) { const ang = this.frame * 0.1 + i; g.fillStyle = color; g.fillRect(Math.round(x + Math.cos(ang) * 18), Math.round(gy + Math.sin(ang) * 9), 2, 2); }
       } else if (this.frame % 3 === 0) {
@@ -1115,13 +1119,13 @@ export class Renderer {
       this.text('GO >>', C.VIEW_W - 12, 120, 14, '#ffd24a', 'right');
     }
     if (s.stage === 0 && s.wave === 0 && s.phase === C.PH_PLAY && s.tick < 750 && !this.touch.matches) {
-      this.text('WASD  move     J  attack     K  jump     L  magic     E  use', C.VIEW_W / 2, 259, 6, '#ffe5ae', 'center');
+      this.text('Arrows / WASD move   J attack   K jump   L magic   U use   I evade', C.VIEW_W / 2, 259, 6, '#ffe5ae', 'center');
     }
     const mine = me ? byId(s, me.actor) : undefined;
     const hint = mine && s.phase <= C.PH_CLEAR && interactionHint(s, mine);
     if (hint && mine) {
       const pad = navigator.getGamepads?.().some(Boolean);
-      const key = pad ? (hint.use ? 'Y' : 'A') : this.touch.matches ? (hint.use ? 'Use' : 'Atk') : (hint.use ? 'E' : 'J');
+      const key = pad ? (hint.use ? 'Y' : 'A') : this.touch.matches ? (hint.use ? 'Use' : 'Atk') : (hint.use ? 'U' : 'J');
       const label = key + '  ' + hint.action;
       const w = 6 + Math.ceil(label.length * 2.6);
       const x = Math.round(Math.max(w + 2, Math.min(C.VIEW_W - w - 2, hint.x - cam)));
@@ -1170,7 +1174,7 @@ export class Renderer {
       this.drawBoons(view, me);
     } else if (s.phase === C.PH_DUEL) {
       const secs = Math.max(0, Math.ceil((C.DUEL_TICKS - s.phaseT) / C.TICK_HZ));
-      overlay('THE CROWN WHISPERS', '#ff7be8', [`Shard-bearers: strike for the throne, or hold USE (E) together to break the curse.  ${secs}s`]);
+      overlay('THE CROWN WHISPERS', '#ff7be8', [`Shard-bearers: strike for the throne, or hold ${this.touch.matches ? 'USE' : 'USE (U)'} together to break the curse.  ${secs}s`]);
       s.players.filter((p) => p.conn && p.shards > 0).forEach((p, i) => {
         h.fillStyle = '#120a14'; h.fillRect(150 + i * 50, 140, 40, 4);
         h.fillStyle = CLASS_COLORS[p.cls]; h.fillRect(150 + i * 50, 140, 40 * Math.min(1, p.kneel / C.KNEEL_TICKS), 4);

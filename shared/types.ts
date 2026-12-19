@@ -81,7 +81,7 @@ export interface Player {
 
 export const PLAYER_SCHEMA: Schema = [
   ['slot', 'u8'], ['cls', 'u8'], ['conn', 'u8'], ['actor', 'u16'], ['lives', 'u8'],
-  ['flasks', 'u8'], ['shards', 'u8'], ['score', 'u32'], ['inp', 'u8'], ['prev', 'u8'],
+  ['flasks', 'u8'], ['shards', 'u8'], ['score', 'u32'], ['inp', 'u16'], ['prev', 'u16'],
   ['ack', 'u32'], ['respawn', 'u16'], ['jumps', 'u16'], ['attacks', 'u16'],
   ['mountKills', 'u16'], ['kneel', 'u16'], ['duelDmg', 'u16'], ['wpn', 'u8'], ['uses', 'u8'],
   ['rune', 'u8'], ['boons', 'u32'], ['opt', 'u16'], ['pick', 'u8'], ['picked', 'u8'], ['chain', 'u16'], ['chainT', 'u8'],

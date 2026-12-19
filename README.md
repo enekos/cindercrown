@@ -8,8 +8,10 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
 ## What is in it
 
 - Four heroes (hammer / twin sabres / spear / crescent glaive), each with its own element: stone, flame, storm, frost.
-  Combos, run tackles, leaping cleaves, a spin attack, throws, a dodge roll (double-tap up/down), hit chains, pits,
+  Combos, run tackles, leaping cleaves, a spin attack, throws, a dodge roll (**I** or double-tap up/down), hit chains, pits,
   three rideable beasts, and a hoard crab that drops flasks.
+- Evade on foot with **I** (Roll on touch, RB on a controller). Hold a direction for an eight-way roll or release
+  movement to retreat. The colored trail marks the protected part of the roll. Pits still cause falls.
 - Five stages, each with its own enemies, hazard and boss: Kilnroad Outskirts, Mirefen Hollow, The Sundered Span,
   Frostspine Pass, Hall of the Cinder Crown. Foes include archers, shield-bearers (block from the front), hexers,
   wisps and bombers.
@@ -17,7 +19,7 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
   found by smashing barrels, crates, urns and chests. Runes add a second element to your next spell.
 - Break cage locks to free a smith for 300 points and a weapon. Smash frost crystals to freeze nearby enemies.
   Fences stop arrows and slow pursuers. Vault or break them. Jump the spikes when they flash, or strike to disarm.
-- Press **E** (Use on touch, Y on a controller) to kick a powder keg, fire a cannon down its lane or ring a bell
+- Press **U** (Use on touch, Y on a controller) to kick a powder keg, fire a cannon down its lane or ring a bell
   to heal the party by 25 HP. Each cannon and bell works once per party. You can also hit kegs to light the fuse.
   Explosions from kegs can ignite more kegs and hurt foes without hurting allies.
 - Boons: after each stage every player picks one of three upgrades (ten boons, three levels each).
@@ -27,6 +29,22 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
   (one call per wipe, with a deterministic fallback). The next party on that stage is ambushed by it.
 - **The crown's whisper.** Slain revenants drop cursed shards (faster attacks). If two or more shard-bearers
   reach the end, they get 20 seconds to duel for the crown, or kneel together to break the curse.
+
+## Controls
+
+| Action | Keyboard | Gamepad | Touch |
+| --- | --- | --- | --- |
+| Move | Arrows or WASD | Left stick or D-pad | Slide the left stick |
+| Attack | J or Z | A | Attack |
+| Jump | K, X or Space | B | Jump |
+| Magic | L or C | X | Magic |
+| Use | U, V or Shift | Y | Use |
+| Evade | I | Right bumper | Roll |
+
+Use moved from E to U. Right Shift also works beside the arrow keys.
+Hold a direction while pressing Evade to roll that way. Leave movement neutral to retreat.
+On a phone, keep your left thumb on the stick while tapping actions with your right thumb.
+Rotate between the portrait cabinet and the wider landscape view during a run.
 
 ## Layout
 
@@ -44,8 +62,10 @@ Each character in a row is one pixel and a dot is transparent. Edit the artwork 
 `weapons.ts` and `details.ts`. Hero heads double as lobby and HUD portraits.
 
 `figures.ts` poses the pieces relative to the feet and collar. The selection cards in `selection.ts` use the
-same poses as the fight. `backdrop.ts` and `roadside.ts` build the parallax layers. `scenery.ts` draws interactive
-objects, from fuses and spike warnings to the smith's escape. Edit their positions in `shared/constants.ts`.
+same poses as the fight. `backdrop.ts`, `roadside.ts` and `landmarks.ts` build the parallax layers.
+`terrain.ts` paints the road once per stage. `rifts.ts` and `sites.ts` use the pit and prop positions in
+`shared/constants.ts` to anchor broken edges, platforms and debris. `scenery.ts` draws the interactive
+objects, from fuses and spike warnings to the smith's escape.
 Display lettering uses a local copy of
 Jersey 10 under the [SIL Open Font License](client/fonts/OFL.txt).
 
@@ -56,6 +76,8 @@ Jersey 10 under the [SIL Open Font License](client/fonts/OFL.txt).
   them 80 pixels behind the screen. Snapshot size scales with nearby actors and items.
 - Clients send a 12-byte packet with their last 4 inputs, and send nothing while input is unchanged
   (the room repeats the last input); a heartbeat goes out every 1.5 s.
+- Each input packet carries four evade flags in a former padding byte. The snapshot stores current and previous
+  inputs as 16-bit masks. Deploy the browser bundle and Worker together when this layout changes.
 - Clients predict with the same simulation: on each snapshot they take the server's world and replay their
   unacknowledged inputs, then smooth the correction.
 

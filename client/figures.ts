@@ -132,7 +132,7 @@ export function drawFigure(g: Ctx, a: Figure, look: Look, footY: number, tick: n
     arm = 0; flip = Math.floor(a.t / 3) % 2 ? -1 : 1;
     sweep = [0, Math.PI * 2];
   } else if (st === C.ST_ROLL) {
-    spin = (a.t / 18) * Math.PI * 2; crouch = 7; arm = -1.35;
+    spin = (a.t / C.ROLL_TICKS) * Math.PI * 2 * (a.vx * a.face < 0 ? -1 : 1); crouch = 7; arm = -1.35;
   } else if (st === C.ST_MOUNTATK) {
     arm = -0.3; lean = 0.2;
   } else if (st === C.ST_CAST) {
