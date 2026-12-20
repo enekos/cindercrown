@@ -1,5 +1,5 @@
-import * as C from '../shared/constants.ts';
-import type { Actor } from '../shared/types.ts';
+import * as C from '../../../shared/constants.ts';
+import type { Actor } from '../../../shared/types.ts';
 
 export const WEAPON_SPRITE = ['', 'emberbrand', 'skylance', 'maul', 'bow', 'chakram', 'bombhand'] as const;
 export type Weapon = 'hammer' | 'sabres' | 'spear' | 'glaive' | 'blade' | 'claws' | 'club' | 'staff' |

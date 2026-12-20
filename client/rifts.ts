@@ -1,5 +1,5 @@
 import { DEPTH, GROUND_TOP, STAGES, VIEW_W } from '../shared/constants.ts';
-import { line, oval, rect, type Ctx } from './pixels.ts';
+import { line, oval, rect, type Ctx } from '@cindercrown/sprites/pixels';
 
 // The rear ledge exposes the structure below the road. Only the broken lips
 // vary by a few pixels. The opening still follows the simulation's pit.

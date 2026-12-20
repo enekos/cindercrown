@@ -1,5 +1,5 @@
-import * as C from '../shared/constants.ts';
-import type { Player } from '../shared/types.ts';
+import * as C from '../../../shared/constants.ts';
+import type { Player } from '../../../shared/types.ts';
 import { BACK_HEADS, GUARD_HEADS, LEAD_HEADS, HERO_TORSOS, LEAD_COATS, FEATHER, MANE, MANTLE, OAK, OWL, PAULDRON, ROBIN, SPROUT, WRAITH } from './heroes.ts';
 import { BOSS_HEADS, FOE_HEADS, BOSS_COATS, FOE_COATS } from './foes.ts';
 import { INK, makeCanvas, rect, type Ctx } from './pixels.ts';

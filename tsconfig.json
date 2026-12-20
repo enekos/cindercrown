@@ -11,5 +11,5 @@
     "erasableSyntaxOnly": true,
     "types": []
   },
-  "include": ["shared", "client"]
+  "include": ["shared", "client", "packages/sprites"]
 }

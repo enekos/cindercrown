@@ -1,6 +1,6 @@
 import * as C from '../shared/constants.ts';
 import type { State } from '../shared/types.ts';
-import { INK, line, mulberry, oval, rect, type Ctx } from './pixels.ts';
+import { INK, line, mulberry, oval, rect, type Ctx } from '@cindercrown/sprites/pixels';
 
 function bag(g: Ctx, x: number, y: number): void {
   oval(g, '#271729', x, y, 9, 4);

@@ -1,5 +1,5 @@
 import * as C from '../shared/constants.ts';
-import { pixels } from './pixels.ts';
+import { pixels } from '@cindercrown/sprites/pixels';
 
 const actions: [string, number, string][] = [
   ['attack', C.IN_ATTACK, `

@@ -1,4 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+export const assets = fileURLToPath(new URL('./assets', import.meta.url));
 
 const motions = new Set(['attack', 'guard', 'walk', 'run', 'roll', 'jump', 'air-slash', 'spin', 'kneel',
   'cast', 'tackle', 'recoil', 'knockdown', 'get-up', 'mounted-strike', 'scuttle', 'escape', 'hover']);
@@ -7,7 +10,7 @@ const index = n => Number.isInteger(n) && n >= 0;
 
 // The workshop writes a pair of files per move. Catch mismatched grids and
 // missing cels here, before they can hide a character during a match.
-export function spriteSheets(dir = 'client/sprites/clips') {
+export function spriteSheets(dir = assets + '/clips') {
   const clips = {};
   if (!existsSync(dir)) return clips;
   for (const file of readdirSync(dir).filter(name => name.endsWith('.json'))) {

@@ -1,5 +1,7 @@
 import * as C from './constants.ts';
 import type { Actor, Item, Player, State } from './types.ts';
+import { boonLevel, isMount, swingOf } from './combat.ts';
+export { boonLevel, isMount, swingOf, type Swing } from './combat.ts';
 
 export function rnd(s: State): number {
   let x = s.rng || 0x9e3779b9;
@@ -63,14 +65,6 @@ export function byId(s: State, id: number): Actor | undefined {
 export function isFoe(kind: number): boolean {
   return (kind >= C.K_HUSK && kind <= C.K_REVENANT) || (kind >= C.K_ARCHER && kind <= C.K_BOMBER);
 }
-export function isMount(kind: number): boolean {
-  return kind === C.K_RAM || kind === C.K_TOAD || kind === C.K_HOUND;
-}
-
-export function boonLevel(p: Player, boon: number): number {
-  return (p.boons >>> (boon * 2)) & 3;
-}
-
 function playerOf(s: State, slot: number): Player | undefined {
   if (slot < 0) return undefined;
   for (const p of s.players) if (p.slot === slot) return p;
@@ -443,20 +437,6 @@ function physics(s: State, a: Actor): void {
       a.vz = 0;
     }
   }
-}
-
-export interface Swing { dmg: [number, number, number]; reach: number; depth: number; ticks: number; burn: number; heavy: boolean; kind: string }
-
-export function swingOf(p: Player): Swing {
-  const h = C.HERO[p.cls];
-  const w = C.WEAPONS[p.wpn] ?? C.WEAPONS[0];
-  const reach = (w.reach || h.reach) + 6 * boonLevel(p, C.BOON_REACH);
-  const ticks = (w.ticks || h.atkTicks) * (p.shards > 0 ? 0.75 : 1) * (1 - 0.1 * boonLevel(p, C.BOON_FRENZY));
-  return {
-    dmg: [h.dmg[0] + w.dmg, h.dmg[1] + w.dmg, h.dmg[2] + w.dmg],
-    reach, depth: w.depth || h.depth, ticks: Math.max(6, Math.round(ticks)),
-    burn: w.burn, heavy: w.heavy, kind: p.wpn ? w.kind : 'melee',
-  };
 }
 
 function startAttackHero(a: Actor, p: Player): void {

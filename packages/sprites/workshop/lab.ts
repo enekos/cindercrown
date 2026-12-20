@@ -1,12 +1,12 @@
-import * as C from '../shared/constants.ts';
-import { isMount } from '../shared/simulation.ts';
-import { lookOf } from './costumes.ts';
-import { drawCrab, drawMount, drawWisp } from './creatures.ts';
-import { drawFigure } from './figures.ts';
-import { ELEMENT_COLORS, HEROES } from './heroes.ts';
-import type { Figure } from './motion.ts';
-import { INK, makeCanvas, outline, oval, rect } from './pixels.ts';
-import { preloadSheets } from './sheets.ts';
+import * as C from '../../../shared/constants.ts';
+import { isMount } from '../../../shared/combat.ts';
+import { lookOf } from '../src/costumes.ts';
+import { drawCrab, drawMount, drawWisp } from '../src/creatures.ts';
+import { drawFigure } from '../src/figures.ts';
+import { ELEMENT_COLORS, HEROES } from '../src/heroes.ts';
+import type { Figure } from '../src/motion.ts';
+import { INK, makeCanvas, outline, oval, rect } from '../src/pixels.ts';
+import { preloadSheets } from '../src/sheets.ts';
 import { connectStrip, paintStrip, resetStrip, strip } from './strip.ts';
 
 declare const EMBEDDED_SHEETS: Record<string, string>;

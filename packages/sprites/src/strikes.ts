@@ -1,4 +1,4 @@
-import * as C from '../shared/constants.ts';
+import * as C from '../../../shared/constants.ts';
 import type { Weapon } from './costumes.ts';
 import type { Figure } from './motion.ts';
 

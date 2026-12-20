@@ -1,18 +1,14 @@
 import * as C from '../shared/constants.ts';
 import { boonLevel, boonOption, byId, isFoe, isMount } from '../shared/simulation.ts';
 import type { Actor, Item, Player, RevenantInfo, RosterEntry, State } from '../shared/types.ts';
-import { drawFigure } from './figures.ts';
-import { lookOf, WEAPON_SPRITE } from './costumes.ts';
-import { preloadSheets, blit, spark } from './sheets.ts';
-import { CLASS_COLORS, ELEMENT_COLORS, HERO_HEADS } from './heroes.ts';
-import { INK, makeCanvas, outline, pixels, rect } from './pixels.ts';
+import { CLASS_COLORS, ELEMENT_COLORS, HERO_HEADS, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount,
+  drawWeapon, drawWisp, lookOf, preloadSheets, spark } from '@cindercrown/sprites';
+import { INK, makeCanvas, outline, pixels, rect } from '@cindercrown/sprites/pixels';
 import { drawRubble } from './sites.ts';
 import { animateRifts } from './rifts.ts';
 import { slag } from './roadside.ts';
 import { dangerZone, paintProp, interactionHint, plume } from './scenery.ts';
 import { BOON_ICONS } from './details.ts';
-import { drawCrab, drawMount, drawWisp } from './creatures.ts';
-import { drawWeapon } from './weapons.ts';
 import type { Audio, Sfx } from './audio.ts';
 import { Ambience, FAR, MID, NEAR, buildBackdrop, type Backdrop } from './backdrop.ts';
 

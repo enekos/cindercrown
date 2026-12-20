@@ -1,5 +1,5 @@
 import { paintSites } from './sites.ts';
-import { line, mulberry, oval, rect, type Ctx } from './pixels.ts';
+import { line, mulberry, oval, rect, type Ctx } from '@cindercrown/sprites/pixels';
 import { paintRifts } from './rifts.ts';
 
 type Rand = () => number;

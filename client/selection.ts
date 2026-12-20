@@ -1,6 +1,5 @@
-import { drawIdle } from './figures.ts';
-import { CLASS_COLORS } from './heroes.ts';
-import { INK, makeCanvas, mulberry, outline, pixels, rect, type Ctx } from './pixels.ts';
+import { drawIdle, CLASS_COLORS } from '@cindercrown/sprites';
+import { INK, makeCanvas, mulberry, outline, pixels, rect, type Ctx } from '@cindercrown/sprites/pixels';
 
 const icons = [
   '..###../.#+++#./#++.++#/#+...+#/#######/.#...#./..###..',

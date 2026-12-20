@@ -1,5 +1,5 @@
 import * as C from '../shared/constants.ts';
-import { makeCanvas, mulberry } from './pixels.ts';
+import { makeCanvas, mulberry } from '@cindercrown/sprites/pixels';
 import { paintTerrain } from './terrain.ts';
 import { paintRoadside } from './roadside.ts';
 

@@ -1,5 +1,5 @@
-import * as C from '../shared/constants.ts';
-import type { Actor } from '../shared/types.ts';
+import * as C from '../../../shared/constants.ts';
+import type { Actor } from '../../../shared/types.ts';
 import { pixels, INK, line, rect, type Ctx } from './pixels.ts';
 
 const alloy = {

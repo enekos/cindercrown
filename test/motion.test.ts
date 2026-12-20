@@ -6,10 +6,10 @@ import { test } from 'node:test';
 import * as C from '../shared/constants.ts';
 import { addPlayer, byId, createState, step, swingOf } from '../shared/simulation.ts';
 import { encodeState, decodeState } from '../shared/protocol.ts';
-import { lookOf, WEAPON_SPRITE } from '../client/costumes.ts';
-import { poseOf } from '../client/motion.ts';
-import { attackTick, cellAt, spark, spin, studyFrame, type Clip } from '../client/sheets.ts';
-import { spriteSheets } from '../scripts/sprite-sheets.mjs';
+import { lookOf, WEAPON_SPRITE } from '@cindercrown/sprites/costumes';
+import { poseOf } from '@cindercrown/sprites/motion';
+import { attackTick, cellAt, spark, spin, studyFrame, type Clip } from '@cindercrown/sprites/sheets';
+import { spriteSheets } from '@cindercrown/sprites/build';
 
 function actor(cls: number) {
   const s = createState(42);
@@ -138,7 +138,7 @@ test('sheets honor variable holds, loop only when requested, and stay inside the
     }
   }
   for (const { sheet, frames } of clips) {
-    const png = readFileSync(new URL('../client/sprites/' + sheet.file + '.png', import.meta.url));
+    const png = readFileSync(new URL('../packages/sprites/assets/' + sheet.file + '.png', import.meta.url));
     const cols = png.readUInt32BE(16) / sheet.width;
     const rows = png.readUInt32BE(20) / sheet.height;
     assert.ok(Number.isInteger(cols) && Number.isInteger(rows));
@@ -162,7 +162,7 @@ test('retiming keeps a painted hit pinned and never shows it during anticipation
 test('workshop clips use their own grids, loop only cycles and reject invalid replacements', t => {
   const dir = mkdtempSync(join(tmpdir(), 'cindercrown-clips-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const art = new URL('../client/sprites/duelist/Attack1.png', import.meta.url);
+  const art = new URL('../packages/sprites/assets/duelist/Attack1.png', import.meta.url);
   const sword = {
     kind: C.K_RAIDER, sub: 0, action: 'attack', combo: 1, hit: 4,
     sheet: { width: 162, height: 162, pivotX: 81, pivotY: 101 },

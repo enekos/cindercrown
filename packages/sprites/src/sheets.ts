@@ -1,6 +1,6 @@
-import * as C from '../shared/constants.ts';
-import type { Player } from '../shared/types.ts';
-import { swingOf } from '../shared/simulation.ts';
+import * as C from '../../../shared/constants.ts';
+import type { Player } from '../../../shared/types.ts';
+import { swingOf } from '../../../shared/combat.ts';
 import type { Figure } from './motion.ts';
 import { swingIndex } from './strikes.ts';
 import type { Ctx } from './pixels.ts';

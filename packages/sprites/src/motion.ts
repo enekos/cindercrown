@@ -1,6 +1,6 @@
-import * as C from '../shared/constants.ts';
-import { swingOf } from '../shared/simulation.ts';
-import type { Actor, Player } from '../shared/types.ts';
+import * as C from '../../../shared/constants.ts';
+import { swingOf } from '../../../shared/combat.ts';
+import type { Actor, Player } from '../../../shared/types.ts';
 import { strokeOf, type Key } from './strikes.ts';
 import type { Look, Weapon } from './costumes.ts';
 

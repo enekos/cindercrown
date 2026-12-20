@@ -1,4 +1,4 @@
-import * as C from '../shared/constants.ts';
+import * as C from '../../../shared/constants.ts';
 import { INK, pixels } from './pixels.ts';
 
 const common = {

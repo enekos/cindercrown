@@ -1,4 +1,4 @@
-import { line, oval, rect, type Ctx } from './pixels.ts';
+import { line, oval, rect, type Ctx } from '@cindercrown/sprites/pixels';
 
 type Random = () => number;
 const iron = '#201327';

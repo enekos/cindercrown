@@ -1,8 +1,8 @@
-import * as C from '../shared/constants.ts';
+import * as C from '../../../shared/constants.ts';
 import { HOUND, RAM, TOAD, HOARD, WISPS } from './details.ts';
 import { INK, line, oval, rect, type Ctx } from './pixels.ts';
 import { creatureFrame } from './sheets.ts';
-import type { Actor } from '../shared/types.ts';
+import type { Actor } from '../../../shared/types.ts';
 
 type Beast = Pick<Actor, 'kind' | 'st' | 'face' | 't' | 'id'>;
 type Rider = Pick<Actor, 'kind' | 'st' | 'face' | 't' | 'vx' | 'vy' | 'z'>;

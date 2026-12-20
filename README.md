@@ -52,7 +52,8 @@ Rotate between the portrait cabinet and the wider landscape view during a run.
 | --- | --- |
 | `shared/` | Deterministic simulation, binary protocol, constants. Runs in the browser and in the Durable Object. |
 | `worker/` | Router, `MatchRoomDO` (SQLite-backed, hibernating WebSockets), Workers AI revenant generator. |
-| `client/` | Canvas renderer, pixel art, WebAudio synth, input, prediction and reconciliation. |
+| `packages/sprites/` | Fighter art, animation, sheet loader and offline workshop. |
+| `client/` | Canvas renderer, WebAudio synth, input, prediction and reconciliation. |
 | `test/`, `scripts/e2e.ts` | Headless simulation tests; end-to-end multiplayer check. |
 
 ## Art and animation
@@ -64,7 +65,7 @@ Choose a fighter and a move, scrub the timeline, or use **Contact** to jump to t
 The original cast is the default. To compare two complete sets of CC0 character art, select
 **Raider · CC0** or **Shield-bearer · CC0** in the workshop. Use `/?autoplay=1350&immortal&sprites=cc0`
 in the game to swap in both on foot. The default game uses CC0 spin and impact effects.
-See [sheet credits and other packs](client/sprites/CREDITS.md).
+See [sheet credits and other packs](packages/sprites/assets/CREDITS.md).
 
 ### Replace a move
 
@@ -74,7 +75,7 @@ See [sheet credits and other packs](client/sprites/CREDITS.md).
 2. Click **Save PNG** and **Save frame data** before switching moves. Imported strips keep their source
    pixels. For original art, the workshop exports an eight-column grid with a 256×160 cell per game tick
    and the feet at (128, 132). Edit the PNG in a pixel editor. The game adds the exterior outline.
-3. Create `client/sprites/clips/` and put both files there with the same base name, such as
+3. Create `packages/sprites/assets/clips/` and put both files there with the same base name, such as
    `sirel-attack-1.png` and `sirel-attack-1.json`. Run `npm run sprites` to check the result, then
    `npm run build` for the game. Restart the watcher after changing sheet files.
 
@@ -88,7 +89,7 @@ and heroes holding pickup weapons use the articulated poses so the equipment sta
 
 ### Renderer
 
-The game uses a 480×270 playfield. `client/pixels.ts` turns palette-keyed rows into cached canvases at startup.
+The game uses a 480×270 playfield. `packages/sprites/src/pixels.ts` turns palette-keyed rows into cached canvases at startup.
 Each character in a row is one pixel and a dot is transparent. Edit the art in `heroes.ts`, `foes.ts`,
 `weapons.ts` and `details.ts`. Lobby and HUD portraits are separate from guard, profile and back views.
 

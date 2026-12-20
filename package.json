@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "workspaces": ["packages/*"],
+  "dependencies": { "@cindercrown/sprites": "0.1.0" },
   "scripts": {
     "build": "node scripts/build.mjs",
     "dev": "node scripts/build.mjs && wrangler d1 migrations apply cindercrown_db --local && wrangler dev",

@@ -6,7 +6,7 @@ import type { ClientMsg, RevenantInfo, RosterEntry, ServerMsg, State } from '../
 import { Audio } from './audio.ts';
 import { Input } from './input.ts';
 import { crown, elementIcon, gamepad, selectionScene, trophy } from './selection.ts';
-import { CLASS_COLORS, HEROES, HERO_HEADS } from './heroes.ts';
+import { CLASS_COLORS, HEROES, HERO_HEADS } from '@cindercrown/sprites';
 import { Renderer, type View } from './renderer.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;

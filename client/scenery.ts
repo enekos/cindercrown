@@ -2,7 +2,7 @@ import * as C from '../shared/constants.ts';
 import { useTarget } from '../shared/simulation.ts';
 import type { Actor, State } from '../shared/types.ts';
 import { PROPS } from './details.ts';
-import { INK, line, oval, pixels, rect, type Ctx } from './pixels.ts';
+import { INK, line, oval, pixels, rect, type Ctx } from '@cindercrown/sprites/pixels';
 
 const palette = {
   k: INK, d: '#352039', m: '#554766', s: '#86829b', S: '#d3d5d9', w: '#fffbd5',

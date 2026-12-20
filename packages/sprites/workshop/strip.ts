@@ -1,5 +1,5 @@
-import type { Ctx } from './pixels.ts';
-import { attackTick, cellAt, type Clip } from './sheets.ts';
+import type { Ctx } from '../src/pixels.ts';
+import { attackTick, cellAt, type Clip } from '../src/sheets.ts';
 
 const field = (name: string) => document.querySelector<HTMLInputElement>('#' + name)!;
 const source = field('source'), cells = field('cells'), px = field('px'), py = field('py'), contact = field('contact');

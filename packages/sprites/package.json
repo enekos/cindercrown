@@ -1,0 +1,14 @@
+{
+  "name": "@cindercrown/sprites",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./pixels": "./src/pixels.ts",
+    "./sheets": "./src/sheets.ts",
+    "./motion": "./src/motion.ts",
+    "./costumes": "./src/costumes.ts",
+    "./build": "./build.mjs"
+  }
+}
