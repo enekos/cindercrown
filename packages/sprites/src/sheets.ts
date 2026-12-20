@@ -35,9 +35,14 @@ declare const SPRITE_SHEETS: Record<string, CustomClip>;
 const clips = typeof SPRITE_SHEETS === 'undefined' ? {} : SPRITE_SHEETS;
 const hasClips = Object.keys(clips).length > 0;
 
-export function creatureFrame(g: Ctx, kind: number, action: string, tick: number): boolean {
+export function cycleTicks(kind: number, sub: number, action: string): number | undefined {
+  const clip = clips[kind + '/' + sub + '/' + action + '/0'];
+  return clip?.loop ? clip.frames.reduce((total, [, hold]) => total + hold, 0) : undefined;
+}
+
+export function creatureFrame(g: Ctx, kind: number, action: string, tick: number, sub = 0): boolean {
   if (!hasClips) return false;
-  const clip = clips[kind + '/0/' + action + '/0'];
+  const clip = clips[kind + '/' + sub + '/' + action + '/0'];
   return !!clip && blit(g, clip, tick);
 }
 
@@ -58,6 +63,9 @@ const actions: Record<number, string> = {
 
 export function fighterFrame(a: Figure, p?: Player): [Clip, number] | undefined {
   if (!hasClips || p?.wpn) return;
+  // Keep the live block pose for shield impacts, even in mid-windup.
+  if (a.buf && (a.kind === C.K_SHIELD || a.kind === C.K_BOSS && a.sub === 2)
+    && (a.st === C.ST_FREE || a.st === C.ST_WINDUP)) return;
   const hero = a.kind === C.K_HERO;
   const sub = hero || a.kind === C.K_BOSS || a.kind === C.K_REVENANT ? a.sub : 0;
   const action = a.st === C.ST_FREE ? (Math.abs(a.vx) + Math.abs(a.vy) > 0.15 ? a.run ? 'run' : 'walk' : 'guard')
@@ -161,7 +169,11 @@ const studies: Record<number, FighterSheets> = {
 
 export function preloadSheets(study: boolean, embedded?: Record<string, string>): void {
   load(arcs, embedded);
-  for (const clip of Object.values(clips)) load(clip.sheet, embedded);
+  // The workshop embeds all art. In a match fetch the other sheets on
+  // first appearance, with the live costume available during decoding.
+  for (const [key, clip] of Object.entries(clips)) {
+    if (embedded || key.startsWith(C.K_HERO + '/')) load(clip.sheet, embedded);
+  }
   if (!study) return;
   for (const set of Object.values(studies)) {
     const { attacks: combos, ...clips } = set;

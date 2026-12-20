@@ -55,13 +55,17 @@ function mix(from: Key, to: Key, t: number): Key {
   return [at(0), at(1), at(2), at(3), at(4), at(5)];
 }
 
+export function strideTicks(a: Pick<Figure, 'kind'|'sub'>, running: boolean): number {
+  const speed = a.kind === C.K_HERO ? C.HERO[a.sub] : undefined;
+  const pace = running ? speed?.run ?? 2.8 : speed?.walk ?? C.FOE[a.kind].speed;
+  return Math.round((running ? 42 : 36) / pace);
+}
+
 function locomotion(pose: Pose, a: Figure, look: Look, guard: Key, clock: number): void {
   const running = a.run || a.st === C.ST_TACKLE;
   const stride = running ? run : walk;
   const half = stride.length / 2;
-  const speed = a.kind === C.K_HERO ? C.HERO[a.sub] : undefined;
-  const pace = running ? speed?.run ?? 2.8 : speed?.walk ?? C.FOE[a.kind].speed;
-  const cycle = Math.round((running ? 42 : 36) / pace);
+  const cycle = strideTicks(a, !!running);
   const phase = Math.floor((clock % cycle) * stride.length / cycle);
   const scale = Math.min(1, look.leg / 20);
   const foot = (i: number): Foot => {

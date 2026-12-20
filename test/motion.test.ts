@@ -7,9 +7,9 @@ import * as C from '../shared/constants.ts';
 import { addPlayer, byId, createState, step, swingOf } from '../shared/simulation.ts';
 import { encodeState, decodeState } from '../shared/protocol.ts';
 import { lookOf, WEAPON_SPRITE } from '@cindercrown/sprites/costumes';
-import { poseOf } from '@cindercrown/sprites/motion';
+import { poseOf, strideTicks } from '@cindercrown/sprites/motion';
 import { attackTick, cellAt, spark, spin, studyFrame, type Clip } from '@cindercrown/sprites/sheets';
-import { spriteSheets } from '@cindercrown/sprites/build';
+import { assets, spriteSheets } from '@cindercrown/sprites/build';
 
 function actor(cls: number) {
   const s = createState(42);
@@ -143,6 +143,52 @@ test('sheets honor variable holds, loop only when requested, and stay inside the
     const rows = png.readUInt32BE(20) / sheet.height;
     assert.ok(Number.isInteger(cols) && Number.isInteger(rows));
     for (const [cell, ticks] of frames) assert.ok(cell >= 0 && cell < cols * rows && ticks > 0, sheet.file);
+  }
+});
+
+test('every painted fighter loops in step and exposes the fifth strike drawing on contact', () => {
+  const clips = spriteSheets(assets + '/painted', 'painted');
+  const ticks = (clip: Clip) => clip.frames.reduce((t, [, hold]) => t + hold, 0);
+  for (const kind of [C.K_HERO, C.K_REVENANT, C.K_BOSS, C.K_ARCHER, C.K_BOMBER, C.K_BRUTE,
+    C.K_HEXER, C.K_HUSK, C.K_RAIDER, C.K_SHIELD]) {
+    const hero = kind === C.K_HERO;
+    const combos = hero || kind === C.K_REVENANT;
+    const count = combos ? C.CLASS_COUNT : kind === C.K_BOSS ? C.STAGES.length : 1;
+    for (let sub = 0; sub < count; sub++) {
+      const key = kind + '/' + sub + '/';
+      assert.ok(clips[key + 'guard/0'].loop);
+      for (const gait of hero ? ['walk', 'run'] : ['walk']) {
+        const clip = clips[key + gait + '/0'];
+        assert.ok(clip.loop);
+        assert.equal(ticks(clip), strideTicks({ kind, sub }, gait === 'run'));
+      }
+      const wind = hero ? 0 : C.FOE[kind].windup;
+      const duration = hero ? C.HERO[sub].atkTicks : kind === C.K_BOMBER ? C.FOE_HIT_TICK + 1 : 22;
+      const hit = hero ? C.heroHitTick(duration) : wind + C.FOE_HIT_TICK;
+      for (let combo = 0; combo < (combos ? 3 : 1); combo++) {
+        const clip = clips[key + 'attack/' + combo];
+        assert.ok(!clip.loop);
+        assert.equal(ticks(clip), wind + duration);
+        assert.equal(clip.hit, hit);
+        assert.equal(cellAt(clip, hit - 1), clip.frames[3][0]);
+        assert.equal(cellAt(clip, hit), clip.frames[4][0]);
+      }
+    }
+  }
+});
+
+test('the beasts have movement loops, mount impacts and each stage palette', () => {
+  const clips = spriteSheets(assets + '/painted', 'painted');
+  for (const [kind, hit] of [[C.K_RAM, 1], [C.K_HOUND, 6], [C.K_TOAD, 9]]) {
+    assert.ok(clips[kind + '/0/guard/0'].loop && clips[kind + '/0/walk/0'].loop);
+    const clip = clips[kind + '/0/mounted-strike/0'];
+    assert.equal(clip.hit, hit);
+    assert.ok(!clip.loop);
+  }
+  for (const action of ['scuttle', 'escape']) assert.ok(clips[C.K_CRAB + '/0/' + action + '/0'].loop);
+  for (let sub = 0; sub < 3; sub++) {
+    assert.ok(clips[C.K_WISP + '/' + sub + '/hover/0'].loop);
+    assert.ok(!clips[C.K_WISP + '/' + sub + '/recoil/0'].loop);
   }
 });
 

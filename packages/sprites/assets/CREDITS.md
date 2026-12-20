@@ -1,14 +1,17 @@
 # Cindercrown sheet credits
 
-The three packs used here carry the [CC0 1.0 dedication](CC0.txt).
-PNG files are unmodified. The folder and file names below are local.
+`painted/` contains Cindercrown's original roster. Its pixel drawings, poses and
+costume layers live in `../art/` and `../src/`.
+
+The following three packs carry the [CC0 1.0 dedication](CC0.txt).
+Their PNG files are unmodified. The folder and file names below are local.
 
 - `arcs.png` is the no-halo sheet from [Sword Slash v1](https://skulitom.itch.io/sword-slash-pixel-fx) by Skulitom Rivskiy, made with Pixelbolt.
 - `duelist/` uses [Fantasy Warrior](https://luizmelo.itch.io/fantasy-warrior) by LuizMelo. Hurt was named Take hit.
 - `sentinel/` uses the Skeleton from [Monsters Creatures Fantasy](https://luizmelo.itch.io/monsters-creatures-fantasy) by LuizMelo. Hurt was named Take Hit.
 
 The two character sheets are opt-in studies for the Raider and shield-bearer.
-Only the effects sheet loads in the default game.
+Of these three packs, only the effects sheet loads in the default game.
 
 ## Additional CC0 strips for the workshop
 

@@ -6,7 +6,7 @@ import { drawFigure } from '../src/figures.ts';
 import { ELEMENT_COLORS, HEROES } from '../src/heroes.ts';
 import type { Figure } from '../src/motion.ts';
 import { INK, makeCanvas, outline, oval, rect } from '../src/pixels.ts';
-import { preloadSheets } from '../src/sheets.ts';
+import { cycleTicks, preloadSheets } from '../src/sheets.ts';
 import { connectStrip, paintStrip, resetStrip, strip } from './strip.ts';
 
 declare const EMBEDDED_SHEETS: Record<string, string>;
@@ -31,9 +31,12 @@ const roster: Entry[] = [
 ];
 for (const [kind, name] of [
   [C.K_HUSK, 'Husk'], [C.K_RAIDER, 'Raider'], [C.K_BRUTE, 'Brute'], [C.K_ARCHER, 'Archer'],
-  [C.K_SHIELD, 'Shield-bearer'], [C.K_HEXER, 'Hexer'], [C.K_BOMBER, 'Bomber'], [C.K_WISP, 'Wisp'],
+  [C.K_SHIELD, 'Shield-bearer'], [C.K_HEXER, 'Hexer'], [C.K_BOMBER, 'Bomber'],
   [C.K_RAM, 'Ram'], [C.K_HOUND, 'Hound'], [C.K_TOAD, 'Toad'], [C.K_CRAB, 'Hoard crab'],
 ] as const) roster.push({ kind, name, sub: 0 });
+for (const [sub, name] of ['Cinder wisp', 'Willow wisp', 'Frost wisp'].entries()) {
+  roster.push({ kind: C.K_WISP, name, sub });
+}
 roster.push({ name: 'Raider · CC0', kind: C.K_RAIDER, sub: 0, study: true },
   { name: 'Shield-bearer · CC0', kind: C.K_SHIELD, sub: 0, study: true });
 for (const entry of roster) who.add(new Option(entry.name));
@@ -87,7 +90,7 @@ function paint(i: number, flip = mirror): void {
   const spin = st === C.ST_SPIN && i >= 6 && (i < 12 || i >= 18);
   const air = st === C.ST_DOWN && t < 20 || st === C.ST_AIR;
   const a: Figure = {
-    kind, sub, id: 1, face: spin ? -1 : 1, st, t, combo: take.combo ?? 0,
+    kind, sub, id: 0, face: spin ? -1 : 1, st, t, combo: take.combo ?? 0,
     vx: take.speed ?? 0, vy: 0, run: take.speed === 2 ? 1 : 0, flash: 0,
     vz: air ? (st === C.ST_DOWN ? 10 : 18) * 0.4 - t * 0.4 : 0, z: air ? 1 : 0,
     buf: st === C.ST_DOWN ? Math.max(0, t - 20) : 0,
@@ -108,7 +111,7 @@ function paint(i: number, flip = mirror): void {
 function paintActor(a: Figure): void {
   const { kind, sub, study } = entry;
   if (isMount(kind)) drawMount(g, a, { ...a, kind: C.K_HERO });
-  else if (kind === C.K_WISP) drawWisp(g, { ...a, aiT: 0 }, 0, '#ffb85a');
+  else if (kind === C.K_WISP) drawWisp(g, { ...a, aiT: 0 }, [0, 1, 3][sub], ['#ffb85a', '#9dff7a', '#afffff'][sub]);
   else if (kind === C.K_CRAB) drawCrab(g, a);
   else {
     const look = lookOf(a);
@@ -151,6 +154,7 @@ function show(): void {
 function select(): void {
   resetStrip();
   take = takes(entry)[move.selectedIndex];
+  if (!entry.study) take.length = cycleTicks(entry.kind, entry.sub, take.name.toLowerCase()) ?? take.length;
   frame = playing ? 0 : take.hit ?? 0;
   scrub.max = String(take.length - 1);
   button('hit').hidden = take.hit === undefined;

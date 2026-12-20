@@ -68,6 +68,24 @@ The original cast is the default. To compare two complete sets of CC0 character 
 in the game to swap in both on foot. The default game uses CC0 spin and impact effects.
 See [sheet credits and other packs](packages/sprites/assets/CREDITS.md).
 
+### Draw and pack the original roster
+
+The `@cindercrown/sprites` workspace owns the drawings, player and workshop. Its
+`art/` directory is the editable source for the default sheets.
+
+- Draw boots and weight shifts in `stances.ts`, gait poses in `stride.ts`, and leaning
+  coats, hair and cloth in `silks.ts`. The layers reuse heads and weapons from `src/`.
+- Set the collar, both grips and cloth pose for each attack in `combos.ts` or `rivals.ts`.
+  The fifth drawing lands on the hit tick. Edit `effects.ts` for the arc or ground burst.
+- Edit the mounts, crab and three wisp palettes in `beasts.ts`. `atlas.ts` defines
+  the order and holds of the drawings and packs them around a common ground mark.
+
+After editing the drawings, run `npm run paint` with Google Chrome installed. Commit the
+generated PNG and JSON files in `packages/sprites/assets/painted/` along with the source.
+The packer checks for empty frames, clipping, blended edges and palette overflow.
+Normal builds read the checked-in sheets. Run `npm run sprites` to preview changes.
+The game preloads the four heroes and loads other characters on first appearance.
+
 ### Replace a move
 
 1. Select the character and move. For external art, click **Try PNG strip** and choose one horizontal
@@ -79,6 +97,7 @@ See [sheet credits and other packs](packages/sprites/assets/CREDITS.md).
 3. Create `packages/sprites/assets/clips/` and put both files there with the same base name, such as
    `sirel-attack-1.png` and `sirel-attack-1.json`. Run `npm run sprites` to check the result, then
    `npm run build` for the game. Restart the watcher after changing sheet files.
+   A file in `clips/` overrides just the selected move. Remove the pair and rebuild to restore it.
 
 The JSON selects the actor by `kind` and `sub`, then the `action` and zero-based `combo`. Each
 `frames` entry is a pair of zero-based cell index (row order) and hold time in 60 Hz ticks.
@@ -97,7 +116,8 @@ Each character in a row is one pixel and a dot is transparent. Edit the art in `
 `costumes.ts` defines proportions, colors and weapons. `motion.ts` samples the actor's simulation tick so
 hitstop and replays preserve the pose. `strikes.ts` holds the weapon and combo keyframes. `figures.ts`
 combines these with `limbs.ts`, cloth, hair and `trails.ts` on a native pixel grid. `creatures.ts` handles
-mounts, wisps and the crab. `sheets.ts` plays external clips, with the original art available during loading.
+mounts, wisps and the crab. `sheets.ts` plays the painted clips and replacements. Articulated
+poses cover jumps, spins, equipment changes and any clip still loading.
 
 `backdrop.ts`, `roadside.ts` and `landmarks.ts` build the parallax layers.
 `terrain.ts` paints the road once per stage. `rifts.ts` and `sites.ts` use the pit and prop positions in
@@ -129,10 +149,12 @@ Jersey 10 under the [SIL Open Font License](client/fonts/OFL.txt).
 ```sh
 npm install
 npm run dev        # build client, apply local D1 migration, wrangler dev
+npm run paint      # repack edited drawings with local Chrome
 npm run sprites    # build the offline sprite workshop
 npm test           # simulation, protocol and animation tests
 npm run typecheck
 node --experimental-strip-types scripts/e2e.ts http://localhost:8787   # needs `npm run dev` running
+node scripts/touch.mjs http://localhost:8787   # check rotation and multitouch in Chrome
 npm run deploy     # build, apply remote migration, wrangler deploy
 ```
 

@@ -16,7 +16,8 @@
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.worker.json",
     "test": "node --experimental-strip-types --test test/*.test.ts",
-    "deploy": "node scripts/build.mjs && wrangler d1 migrations apply cindercrown_db --remote && wrangler deploy"
+    "deploy": "node scripts/build.mjs && wrangler d1 migrations apply cindercrown_db --remote && wrangler deploy",
+    "paint": "node packages/sprites/art/paint.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",

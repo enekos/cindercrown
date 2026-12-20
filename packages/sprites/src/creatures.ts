@@ -35,7 +35,8 @@ export function drawMount(g: Ctx, m: Beast, rider?: Rider): number {
   const attack = rider && (rider.st === C.ST_MOUNTATK || rider.kind !== C.K_HERO &&
     (rider.st === C.ST_TACKLE || rider.st === C.ST_ATTACK));
   const phase = Math.floor(t / (ram && attack ? 1 : 2)) % 8;
-  const idle = Math.floor((t + m.id * 3) / 8) % 8;
+  const clock = moving || attack ? t : t + m.id * 3;
+  const idle = Math.floor(clock / 8) % 8;
   const bob = moving ? (ram || hound ? [0, 1, 0, -1, 0, 1, 0, -1] : [1, 2, 0, -3, -5, -4, -2, 0])[phase]
     : [0, 0, 1, 1, 0, 0, -1, -1][idle];
   const nod = moving ? Math.sign(step[phase]) : Math.sign(step[idle]);
@@ -43,7 +44,7 @@ export function drawMount(g: Ctx, m: Beast, rider?: Rider): number {
   g.save();
   g.scale(rider?.face ?? m.face, 1);
   if (!air && (!attack || rider.kind === C.K_HERO) &&
-    creatureFrame(g, m.kind, attack ? 'mounted-strike' : moving ? 'walk' : 'guard', t)) {
+    creatureFrame(g, m.kind, attack ? 'mounted-strike' : moving ? 'walk' : 'guard', clock)) {
     g.restore();
     return seat;
   }
@@ -113,7 +114,7 @@ export function drawMount(g: Ctx, m: Beast, rider?: Rider): number {
 }
 
 export function drawCrab(g: Ctx, a: Pick<Actor, 't' | 'flash' | 'combo'>): void {
-  if (creatureFrame(g, C.K_CRAB, a.combo >= 4 ? 'escape' : 'scuttle', a.t)) return;
+  if (!a.flash && creatureFrame(g, C.K_CRAB, a.combo >= 4 ? 'escape' : 'scuttle', a.t)) return;
   const phase = Math.floor(a.t / (a.combo >= 4 ? 1 : 2)) % 8;
   const hop = a.flash ? -Math.ceil(a.flash / 2) : [0, 1, 0, -1][phase % 4];
   for (const dir of [-1, 1]) {
@@ -138,7 +139,8 @@ export function drawWisp(g: Ctx, a: Pick<Actor, 't' | 'aiT' | 'id' | 'st'>, stag
   const k = (Math.floor(a.t / 3) + a.id) % 8;
   const burst = a.aiT > C.FOE[C.K_WISP].cooldown - 8;
   const recoil = a.st === C.ST_HURT || a.st === C.ST_DOWN;
-  if (creatureFrame(g, C.K_WISP, recoil ? 'recoil' : 'hover', a.t)) return;
+  const tint = stage === 1 ? 1 : stage === 3 ? 2 : 0;
+  if (!burst && creatureFrame(g, C.K_WISP, recoil ? 'recoil' : 'hover', a.t, tint)) return;
   const f = lift[k] - 2;
   for (const side of [-1, 1]) {
     for (let i = 0; i < (burst ? 9 : 5); i++) {
@@ -146,6 +148,6 @@ export function drawWisp(g: Ctx, a: Pick<Actor, 't' | 'aiT' | 'id' | 'st'>, stag
       rect(g, color, side * (4 + i), y, 1, 1 + Math.max(0, 3 - i));
     }
   }
-  g.drawImage(WISPS[stage === 1 ? 1 : stage === 3 ? 2 : 0], -5, -12 + f, 11, recoil ? 9 : 13);
+  g.drawImage(WISPS[tint], -5, -12 + f, 11, recoil ? 9 : 13);
   if (burst) rect(g, '#fff', -4, -6 + f, 9);
 }

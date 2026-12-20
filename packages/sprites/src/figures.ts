@@ -29,7 +29,7 @@ export function drawFigure(g: Ctx, a: Figure, look: Look, footY: number, weapon:
   const mounted = footY < 0;
   g.save();
   g.translate(0, footY);
-  const clip = mounted ? undefined : (study ? studyFrame(a) : undefined) ?? fighterFrame(a, player);
+  const clip = mounted || salute < 1 ? undefined : (study ? studyFrame(a) : undefined) ?? fighterFrame(a, player);
   // Exported spins already contain the simulation's turns. Mirror the whole
   // sheet relative to the starting direction instead of flipping twice.
   const turned = a.st === C.ST_SPIN && a.t >= 6 && (a.t < 12 || a.t >= 18);
@@ -282,7 +282,7 @@ function mantle(g: Ctx, sub: number, moving: boolean, sway: number): void {
   }
 }
 
-function regalia(g: Ctx, sub: number, tick: number, sway: number): void {
+export function regalia(g: Ctx, sub: number, tick: number, sway: number): void {
   if (sub === 0 || sub === 4) {
     // A row of smoking chimneys on Vesh, ragged burning banners on the king.
     for (let i = 0; i < 3; i++) {
@@ -336,7 +336,7 @@ function regalia(g: Ctx, sub: number, tick: number, sway: number): void {
   }
 }
 
-function shield(g: Ctx, glint: boolean): void {
+export function shield(g: Ctx, glint: boolean): void {
   for (let y = 0; y < 19; y++) {
     const w = Math.min(6, y + 3, 19 - y);
     rect(g, INK, 6 - w, y, w * 2 + 2);
