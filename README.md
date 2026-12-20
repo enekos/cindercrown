@@ -44,7 +44,8 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
 Use moved from E to U. Right Shift also works beside the arrow keys.
 Hold a direction while pressing Evade to roll that way. Leave movement neutral to retreat.
 On a phone, keep your left thumb on the stick while tapping actions with your right thumb.
-Rotate between the portrait cabinet and the wider landscape view during a run.
+Play in landscape on a touchscreen. The stick and buttons sit over the game and fade when your
+hero passes behind them. Turning upright pauses solo play. Online rooms keep running.
 
 ## Layout
 

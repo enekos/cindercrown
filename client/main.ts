@@ -23,6 +23,7 @@ const quitBtn = $<HTMLButtonElement>('quit');
 
 const input = new Input();
 const touchLandscape = matchMedia('(pointer: coarse) and (orientation: landscape)');
+const touchPortrait = matchMedia('(pointer: coarse) and (orientation: portrait)');
 window.addEventListener('resize', () => {
   if (touchLandscape.matches && mode === 'game') input.touch.measure();
 });
@@ -57,8 +58,8 @@ function newAttract(): State {
 }
 
 function setMode(next: Mode): void {
-  input.touch.reset();
   mode = next;
+  updateOrientation();
   menu.classList.toggle('on', next === 'menu');
   lobby.classList.toggle('on', next === 'lobby');
   screen.classList.toggle('playing', next === 'game');
@@ -103,7 +104,18 @@ const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 let lastPaint = -Infinity;
 crown.id = 'crest';
 document.querySelector('.masthead')?.prepend(crown);
-$('cabinet').append(scene.background);
+$('rotate').append(scene.background);
+function updateOrientation(): void {
+  input.reset();
+  screen.inert = touchPortrait.matches;
+  if (!touchPortrait.matches) return;
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close();
+  $('rotate-note').textContent = mode !== 'game' ? 'Turn your device sideways to enter the fight.'
+    : online ? 'Your party is still fighting. Turn sideways to rejoin.' : 'Run paused. Turn sideways to resume.';
+  if (online) batch.fill(0);
+}
+touchPortrait.addEventListener('change', updateOrientation);
+updateOrientation();
 $('recordsBtn').prepend(trophy);
 $('controlsBtn').prepend(gamepad);
 for (const id of ['records', 'controls']) {
@@ -397,7 +409,7 @@ function tick(): void {
     }
     return;
   }
-  const inp = input.read();
+  const inp = touchPortrait.matches ? 0 : input.read();
   if (autoplay && params.has('boon') && state.phase === C.PH_BOON) return;
   if (autoplay) {
     for (const p of state.players) p.inp = botInput(state, p.slot);
@@ -419,6 +431,13 @@ function tick(): void {
 let last = performance.now();
 let acc = 0;
 function frame(now: number): void {
+  // Solo time stops here. A live room keeps ticking and receives neutral input.
+  if (touchPortrait.matches && !online) {
+    acc = 0;
+    last = now;
+    requestAnimationFrame(frame);
+    return;
+  }
   if (mode !== 'game') {
     // Character select runs at sprite cadence. Only ?demo runs a fight behind it.
     if (lastPaint === -Infinity || (!still.matches && now - lastPaint >= 1000 / 15)) {

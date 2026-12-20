@@ -38,10 +38,12 @@ export class Input {
       const bit = KEYS[e.code];
       if (bit) this.keys &= ~bit;
     });
-    window.addEventListener('blur', () => {
-      this.keys = 0;
-      this.touch.reset();
-    });
+    window.addEventListener('blur', () => this.reset());
+  }
+
+  reset(): void {
+    this.keys = 0;
+    this.touch.reset();
   }
 
   read(): number {
