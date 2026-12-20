@@ -647,7 +647,7 @@ function updateHero(s: State, a: Actor, p: Player): void {
     case C.ST_ATTACK: {
       const sw = swingOf(p);
       const dur = sw.ticks;
-      const hitT = Math.max(2, Math.floor(dur * 0.4));
+      const hitT = C.heroHitTick(dur);
       a.vx = a.t < hitT && sw.kind === 'melee' ? a.face * 0.5 : 0;
       a.vy = 0;
       if (pressed & C.IN_JUMP && a.combo === 0 && a.t <= 4) {
@@ -1119,7 +1119,7 @@ function updateFoe(s: State, a: Actor): void {
       break;
     case C.ST_ATTACK:
       a.vx = a.vy = 0;
-      if (a.t === 4) {
+      if (a.t === C.FOE_HIT_TICK) {
         const h = byId(s, a.target);
         if (a.kind === C.K_BOSS) {
           strike(s, a, dmg, 58, 2, -1, { back: 58, depth: 22, frz: a.sub === 3 ? 40 : 0 });

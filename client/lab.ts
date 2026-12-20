@@ -1,0 +1,237 @@
+import * as C from '../shared/constants.ts';
+import { isMount } from '../shared/simulation.ts';
+import { lookOf } from './costumes.ts';
+import { drawCrab, drawMount, drawWisp } from './creatures.ts';
+import { drawFigure } from './figures.ts';
+import { ELEMENT_COLORS, HEROES } from './heroes.ts';
+import type { Figure } from './motion.ts';
+import { INK, makeCanvas, outline, oval, rect } from './pixels.ts';
+import { preloadSheets } from './sheets.ts';
+import { connectStrip, paintStrip, resetStrip, strip } from './strip.ts';
+
+declare const EMBEDDED_SHEETS: Record<string, string>;
+preloadSheets(true, EMBEDDED_SHEETS);
+const who = document.querySelector<HTMLSelectElement>('#who')!;
+const move = document.querySelector<HTMLSelectElement>('#move')!;
+const speed = document.querySelector<HTMLSelectElement>('#speed')!;
+const scrub = document.querySelector<HTMLInputElement>('#scrub')!;
+const stage = document.querySelector<HTMLCanvasElement>('#stage')!;
+const screen = stage.getContext('2d')!;
+const button = (id: string) => document.querySelector<HTMLButtonElement>('#' + id)!;
+const [cel, g] = makeCanvas(256, 160);
+const [mask, stencil] = makeCanvas(256, 160);
+const pivotX = 128, pivotY = 132;
+g.imageSmoothingEnabled = false;
+
+interface Entry { name: string; kind: number; sub: number; study?: boolean }
+const roster: Entry[] = [
+  ...HEROES.map(({ name }, sub) => ({ name, kind: C.K_HERO, sub })),
+  ...C.STAGES.map(({ boss }, sub) => ({ name: boss, kind: C.K_BOSS, sub })),
+  ...HEROES.map(({ name }, sub) => ({ name: name + ' · revenant', kind: C.K_REVENANT, sub })),
+];
+for (const [kind, name] of [
+  [C.K_HUSK, 'Husk'], [C.K_RAIDER, 'Raider'], [C.K_BRUTE, 'Brute'], [C.K_ARCHER, 'Archer'],
+  [C.K_SHIELD, 'Shield-bearer'], [C.K_HEXER, 'Hexer'], [C.K_BOMBER, 'Bomber'], [C.K_WISP, 'Wisp'],
+  [C.K_RAM, 'Ram'], [C.K_HOUND, 'Hound'], [C.K_TOAD, 'Toad'], [C.K_CRAB, 'Hoard crab'],
+] as const) roster.push({ kind, name, sub: 0 });
+roster.push({ name: 'Raider · CC0', kind: C.K_RAIDER, sub: 0, study: true },
+  { name: 'Shield-bearer · CC0', kind: C.K_SHIELD, sub: 0, study: true });
+for (const entry of roster) who.add(new Option(entry.name));
+
+interface Take { name: string; length: number; state: number; hit?: number; wind?: number; combo?: number; speed?: number }
+function takes({ kind, sub, study }: Entry): Take[] {
+  const idle = { name: 'Guard', state: C.ST_FREE, length: 96 };
+  const walk = { name: 'Walk', state: C.ST_FREE, length: 60, speed: 1 };
+  const hurt = { name: 'Recoil', state: C.ST_HURT, length: 18 };
+  if (kind === C.K_CRAB) return [{ ...walk, name: 'Scuttle' }, { ...walk, name: 'Escape', combo: 4 }];
+  if (kind === C.K_WISP) return [{ ...idle, name: 'Hover' }, hurt];
+  if (isMount(kind)) return [
+    { name: 'Mounted strike', state: C.ST_MOUNTATK, length: kind === C.K_TOAD ? 24 : 30, speed: kind === C.K_RAM ? 4 : 0,
+      hit: kind === C.K_TOAD ? 9 : kind === C.K_HOUND ? 6 : 1 },
+    idle, walk,
+  ];
+  const hero = kind === C.K_HERO;
+  const wind = hero ? 0 : C.FOE[kind].windup;
+  const length = hero ? C.HERO[sub].atkTicks : 22;
+  const hit = wind + (hero ? C.heroHitTick(length) : C.FOE_HIT_TICK);
+  const count = hero || kind === C.K_REVENANT || study && kind === C.K_RAIDER ? 3 : 1;
+  const attacks = Array.from({ length: count }, (_, combo) => ({
+    name: count === 1 ? 'Attack' : 'Attack ' + (combo + 1), combo, state: C.ST_ATTACK, hit, wind,
+    length: wind + (kind === C.K_BOMBER ? C.FOE_HIT_TICK + 1 : length),
+  }));
+  const actions: Take[] = [...attacks, idle, walk];
+  if (hero) actions.push(
+    { name: 'Run', state: C.ST_FREE, length: 48, speed: 2 },
+    { name: 'Roll', state: C.ST_ROLL, length: C.ROLL_TICKS, speed: 2 },
+    { name: 'Jump', state: C.ST_AIR, length: 36 },
+    { name: 'Air slash', state: C.ST_AIRATK, length: 18 },
+    { name: 'Spin', state: C.ST_SPIN, length: 28, hit: 6 },
+    { name: 'Kneel', state: C.ST_KNEEL, length: 30 });
+  if (hero || kind === C.K_BOSS || kind === C.K_REVENANT) actions.push({ name: 'Cast', state: C.ST_CAST, length: hero ? 20 : 30 });
+  if (hero || kind === C.K_BOSS || kind === C.K_RAIDER || kind === C.K_REVENANT) {
+    actions.push({ name: 'Tackle', state: C.ST_TACKLE, length: hero ? 22 : kind === C.K_BOSS ? 46 : 28, speed: 2 });
+  }
+  actions.push(hurt, { name: 'Knockdown', state: C.ST_DOWN, length: 36 }, { name: 'Get up', state: C.ST_GETUP, length: 18 });
+  return actions;
+}
+
+let entry = roster[0], take = takes(entry)[0];
+let frame = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let mirror = false, ghosts = false;
+
+function paint(i: number, flip = mirror): void {
+  const { kind, sub } = entry;
+  const wind = take.wind ?? 0;
+  const st = i < wind ? C.ST_WINDUP : take.state;
+  const t = i < wind ? i : i - wind;
+  const spin = st === C.ST_SPIN && i >= 6 && (i < 12 || i >= 18);
+  const air = st === C.ST_DOWN && t < 20 || st === C.ST_AIR;
+  const a: Figure = {
+    kind, sub, id: 1, face: spin ? -1 : 1, st, t, combo: take.combo ?? 0,
+    vx: take.speed ?? 0, vy: 0, run: take.speed === 2 ? 1 : 0, flash: 0,
+    vz: air ? (st === C.ST_DOWN ? 10 : 18) * 0.4 - t * 0.4 : 0, z: air ? 1 : 0,
+    buf: st === C.ST_DOWN ? Math.max(0, t - 20) : 0,
+    atkN: (take.combo ?? 0) + (st === C.ST_ATTACK ? 1 : 0),
+  };
+  g.clearRect(0, 0, cel.width, cel.height);
+  g.save();
+  g.translate(pivotX, pivotY);
+  if (flip) g.scale(-1, 1);
+  if (!paintStrip(g, i)) paintActor(a);
+  g.restore();
+  stencil.globalCompositeOperation = 'copy';
+  stencil.drawImage(cel, 0, 0);
+  stencil.globalCompositeOperation = 'source-in';
+  rect(stencil, kind === C.K_REVENANT ? '#ec37cc' : INK, 0, 0, cel.width, cel.height);
+}
+
+function paintActor(a: Figure): void {
+  const { kind, sub, study } = entry;
+  if (isMount(kind)) drawMount(g, a, { ...a, kind: C.K_HERO });
+  else if (kind === C.K_WISP) drawWisp(g, { ...a, aiT: 0 }, 0, '#ffb85a');
+  else if (kind === C.K_CRAB) drawCrab(g, a);
+  else {
+    const look = lookOf(a);
+    const color = kind === C.K_HERO ? ELEMENT_COLORS[sub] : kind === C.K_REVENANT ? '#ff4be0' : look.trim;
+    drawFigure(g, a, look, 0, look.weapon, color, undefined, study);
+  }
+}
+
+function show(): void {
+  const i = Math.floor(frame);
+  screen.setTransform(1, 0, 0, 1, (stage.width - 320) / 2, Math.floor(stage.height * 0.83) - pivotY);
+  rect(screen, '#241e34', 0, 0, 320, 160);
+  for (let x = 0; x < 320; x += 16) rect(screen, '#302841', x, 0, 1, 160);
+  for (let y = pivotY; y >= 0; y -= 16) rect(screen, '#302841', 0, y, 320);
+  rect(screen, '#392c42', 0, pivotY, 320, 28);
+  rect(screen, '#86606c', 0, pivotY, 320);
+  oval(screen, '#140f20', 160, pivotY + 1, 20, 3);
+  if (ghosts) {
+    screen.globalAlpha = 0.25;
+    for (const n of [i - 2, i + 2]) {
+      if (n < 0 || n >= take.length) continue;
+      paint(n);
+      screen.drawImage(cel, 32, 0);
+    }
+    screen.globalAlpha = 1;
+  }
+  paint(i);
+  outline(screen, mask, 32, 0);
+  screen.drawImage(cel, 32, 0);
+  if (entry.kind === C.K_REVENANT) {
+    screen.globalAlpha = 0.28;
+    screen.drawImage(mask, 32, 0);
+    screen.globalAlpha = 1;
+  }
+  document.querySelector('#action')!.textContent = i === take.hit ? 'Contact' : take.name;
+  document.querySelector('#count')!.textContent = 'Tick ' + i + ' / ' + (take.length - 1);
+  scrub.value = String(i);
+}
+
+function select(): void {
+  resetStrip();
+  take = takes(entry)[move.selectedIndex];
+  frame = playing ? 0 : take.hit ?? 0;
+  scrub.max = String(take.length - 1);
+  button('hit').hidden = take.hit === undefined;
+  show();
+}
+function choose(): void {
+  entry = roster[who.selectedIndex];
+  stage.height = entry.kind === C.K_BOSS ? 160 : entry.kind === C.K_REVENANT ? 134 : 110;
+  stage.width = 2 * stage.height;
+  move.replaceChildren(...takes(entry).map(a => new Option(a.name)));
+  select();
+}
+
+function play(on: boolean): void {
+  playing = on;
+  button('play').textContent = playing ? 'Pause' : 'Play';
+}
+function seek(i: number): void {
+  play(false);
+  frame = (i + take.length) % take.length;
+  show();
+}
+
+function exportTake(png: boolean): void {
+  const columns = 8;
+  const file = (entry.name + '-' + take.name).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const { width, height } = cel;
+  const link = document.createElement('a');
+  link.download = file + (png ? '.png' : '.json');
+  const custom = strip(take);
+  if (png && custom) {
+    link.href = custom.url;
+  } else if (png) {
+    const [atlas, dest] = makeCanvas(columns * width, Math.ceil(take.length / columns) * height);
+    for (let i = 0; i < take.length; i++) {
+      paint(i, false);
+      dest.drawImage(cel, i % columns * width, Math.floor(i / columns) * height);
+    }
+    link.href = atlas.toDataURL();
+  } else {
+    const action = take.state === C.ST_ATTACK ? 'attack' : take.name.toLowerCase().replaceAll(' ', '-');
+    const data = { sheet: { width, height, pivotX, pivotY, ...custom?.sheet, file },
+      kind: entry.kind, sub: entry.sub, action, combo: action === 'attack' ? take.combo : 0, hit: take.hit,
+      frames: custom?.frames ?? Array.from({ length: take.length }, (_, i) => [i, 1]) };
+    link.href = 'data:application/json,' + encodeURIComponent(JSON.stringify(data));
+  }
+  link.click();
+}
+
+who.onchange = choose;
+move.onchange = select;
+button('play').onclick = () => play(!playing);
+button('prev').onclick = () => seek(Math.floor(frame) - 1);
+button('next').onclick = () => seek(Math.floor(frame) + 1);
+button('hit').onclick = () => seek(take.hit ?? 0);
+button('flip').onclick = () => { mirror = !mirror; button('flip').setAttribute('aria-pressed', String(mirror)); show(); };
+button('ghost').onclick = () => { ghosts = !ghosts; button('ghost').setAttribute('aria-pressed', String(ghosts)); show(); };
+button('png').onclick = () => exportTake(true);
+button('json').onclick = () => exportTake(false);
+scrub.oninput = () => seek(Number(scrub.value));
+window.onkeydown = e => {
+  if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
+  if (e.key === ' ' && e.target instanceof HTMLButtonElement) return;
+  if (e.key === ' ') play(!playing);
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') seek(Math.floor(frame) + (e.key === 'ArrowLeft' ? -1 : 1));
+  else return;
+  e.preventDefault();
+};
+let previous = performance.now();
+function animate(now: number): void {
+  if (playing) {
+    const next = (frame + (now - previous) / C.TICK_MS * Number(speed.value)) % take.length;
+    const changed = Math.floor(next) !== Math.floor(frame);
+    frame = next;
+    if (changed) show();
+  }
+  previous = now;
+  requestAnimationFrame(animate);
+}
+connectStrip(() => take, show);
+play(playing);
+choose();
+window.addEventListener('load', show);
+requestAnimationFrame(animate);

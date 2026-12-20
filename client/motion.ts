@@ -1,0 +1,274 @@
+import * as C from '../shared/constants.ts';
+import { swingOf } from '../shared/simulation.ts';
+import type { Actor, Player } from '../shared/types.ts';
+import { strokeOf, type Key } from './strikes.ts';
+import type { Look, Weapon } from './costumes.ts';
+
+export type Figure = Pick<Actor, 'kind' | 'sub' | 'id' | 'face' | 'st' | 't' | 'vx' | 'vy' | 'vz' | 'z' |
+  'run' | 'combo' | 'flash' | 'buf' | 'atkN'>;
+
+export type Foot = readonly [x: number, lift: number];
+export interface Pose {
+  key: Key;
+  front: Foot;
+  rear: Foot;
+  off: readonly [x: number, y: number, angle: number];
+  hair: number;
+  nod: number;
+  hover: number;
+  turn: number;
+  tuck: boolean;
+  back: boolean;
+  profile: boolean;
+  moving: boolean;
+  drawn: boolean;
+  unarmed: boolean;
+  trail: 'cut' | 'pierce' | 'hex' | 'spin' | null;
+  arc: number;
+  power: number;
+  contact: boolean;
+  charge: number;
+}
+
+const guards: Record<Weapon, Key> = {
+  hammer: [14, 8, -66, -1, 1, 3], sabres: [13, 6, -41, -2, 4, 9],
+  spear: [14, 9, -72, 0, 1, 3], glaive: [13, 9, -61, 0, 0, 0],
+  blade: [12, 8, -32, 0, 2, 8], club: [13, 9, -60, -1, 3, 10],
+  claws: [10, 12, 36, 0, 3, 21], staff: [12, 7, -68, 0, 1, -3],
+  bomb: [9, 8, -67, 0, 1, 12], greataxe: [14, 8, -58, -1, 1, 2],
+  maul: [14, 9, -64, 0, 2, 7], bow: [11, 9, 16, -1, 2, 7],
+  emberbrand: [13, 7, -43, 0, 2, 6], skylance: [14, 9, -66, 0, 2, 4],
+  chakram: [12, 6, -23, 0, 2, 8], bombhand: [13, 7, -67, 0, 2, 6],
+};
+
+// One sole travels back under load while the other passes the knee. The second
+// half of each cycle exchanges them, including the two flight cels of a run.
+const walk: Foot[] = [[9, 0], [5, 0], [0, 0], [-5, 0], [-9, 1], [-7, 5], [0, 7], [7, 4]];
+const run: Foot[] = [[13, 2], [9, 0], [2, 0], [-6, 0], [-13, 2], [-16, 8], [-12, 13], [-5, 15], [6, 12], [12, 7]];
+const walkDrop = [1, 3, 1, 0];
+const runDrop = [0, 3, 5, 3, 1];
+const breathe = [0, 1, 2, 2, 1, 0, -1, -1, -1, 0];
+const stream = [0, 1, 2, 3, 2, 1, 0, -1, -2, -2, -1, 0];
+
+function mix(from: Key, to: Key, t: number): Key {
+  const at = (i: number) => Math.round(from[i] + (to[i] - from[i]) * t);
+  return [at(0), at(1), at(2), at(3), at(4), at(5)];
+}
+
+function locomotion(pose: Pose, a: Figure, look: Look, guard: Key, clock: number): void {
+  const running = a.run || a.st === C.ST_TACKLE;
+  const stride = running ? run : walk;
+  const half = stride.length / 2;
+  const speed = a.kind === C.K_HERO ? C.HERO[a.sub] : undefined;
+  const pace = running ? speed?.run ?? 2.8 : speed?.walk ?? C.FOE[a.kind].speed;
+  const cycle = Math.round((running ? 42 : 36) / pace);
+  const phase = Math.floor((clock % cycle) * stride.length / cycle);
+  const scale = Math.min(1, look.leg / 20);
+  const foot = (i: number): Foot => {
+    const [x, y] = stride[i];
+    return [Math.round(x * scale), Math.round(y * scale)];
+  };
+  pose.front = foot(phase);
+  pose.rear = foot((phase + half) % stride.length);
+  const drop = (running ? runDrop : walkDrop)[phase % half];
+  const swing = Math.round(pose.front[0] / 3);
+  const [x, y, angle, , , tilt] = guard;
+  const carry = look.weapon === 'spear' || look.weapon === 'glaive' ? -23 : angle + 10;
+  pose.key = [x - Math.round(swing / 2), y + swing, (running ? carry : angle) + 2 * swing, 0, drop + 1, tilt + (running ? 18 : 6)];
+  pose.nod = Math.sign(drop - 1);
+  pose.off = [-10 + swing, 10 - swing, 192 - swing * 6];
+  pose.profile = !!running;
+  if (a.st === C.ST_TACKLE) {
+    pose.key = [12, 8, -14, 2, 5 + drop, 36];
+    pose.off = [-13, 4, 193];
+  }
+}
+
+function attack(pose: Pose, a: Figure, weapon: Weapon, guard: Key, spread: number, player?: Player): void {
+  const stroke = strokeOf(a, weapon);
+  const hero = a.kind === C.K_HERO;
+  const duration = hero ? (player ? swingOf(player).ticks : C.HERO[a.sub].atkTicks) : 22;
+  const impact = hero ? C.heroHitTick(duration) : C.FOE_HIT_TICK;
+  const wind = a.st === C.ST_WINDUP;
+  const t = a.t - impact;
+  const recovery = t / (duration - impact);
+  const ready = wind ? a.t / C.FOE[a.kind].windup : 1;
+  const finish = hero && a.combo === 2;
+  // A held anticipation, a single fast breakdown, then a firm stop on the hit.
+  // Never skip the contact key, even with a six-tick boosted swing.
+  if (wind) {
+    const weight = [0.18, 0.45, 0.78, 0.92, 1][Math.min(4, Math.floor(ready * 7))];
+    pose.key = mix(guard, stroke.load, weight);
+    pose.charge = ready;
+  } else if (t < 0) {
+    const start = a.t / impact;
+    pose.key = t === -1 ? stroke.drive : !hero || start >= 0.45 ? stroke.load
+      : mix(guard, stroke.load, start < 0.2 ? 0.42 : 0.82);
+  } else if (recovery < 0.16) {
+    pose.key = stroke.hit;
+    pose.contact = true;
+  } else if (recovery < 0.47) {
+    pose.key = stroke.follow;
+  } else {
+    const settle = recovery < 0.62 ? 0.19 : recovery < 0.78 ? 0.51 : recovery < 0.9 ? 0.82 : 1;
+    pose.key = mix(stroke.follow, guard, settle);
+  }
+  const extended = !wind && t >= 0 && recovery < 0.62;
+  const drawn = wind || t < 0;
+  pose.drawn = weapon === 'bow' && drawn;
+  pose.unarmed = (weapon === 'chakram' || weapon === 'bombhand') && !drawn && recovery < 0.8;
+  pose.profile = extended || (!wind && t === -1);
+  pose.nod = extended ? 2 : drawn ? -1 : 0;
+  pose.front = [spread + (extended ? finish ? 8 : 5 : 0), drawn && ready > 0.65 && stroke.load[4] < 4 ? 3 : 0];
+  pose.rear = [-spread - (extended ? 2 : 0), 0];
+  pose.off = extended ? [-14, 6, 195] : [-9, 10, 149];
+  if (weapon === 'sabres') {
+    pose.off = extended && finish ? [14, 9, -19] : extended ? [-14, 2, 200] : [-9, 12, 136];
+  } else if (weapon === 'bow') {
+    pose.off = pose.drawn ? [2, 3, 0] : extended ? [-9, 2, 0] : [-7, 9, 0];
+  } else if (weapon === 'spear' || weapon === 'skylance') {
+    if (extended) pose.off = [3, pose.key[1] - Math.round(13 * Math.sin(pose.key[2] * Math.PI / 180)), 0];
+  }
+  if (!wind && t >= -1 && recovery < 0.47 && stroke.effect !== 'release' && stroke.effect !== 'blast') {
+    pose.trail = stroke.effect;
+    pose.arc = t < 0 ? stroke.load[2] : pose.contact ? stroke.drive[2] : stroke.hit[2];
+    pose.power = t < 0 ? 0.48 : pose.contact ? 1 : 0.6;
+  }
+}
+
+// The actor's own clock stops during hitstop and freeze, and survives a
+// snapshot replay. A pose never depends on which frames the browser displayed.
+export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, player?: Player, salute = 1): Pose {
+  const { t, st, kind, sub } = a;
+  const hero = kind === C.K_HERO || kind === C.K_REVENANT;
+  const floating = hero && sub === C.CLS_RIME || kind === C.K_HEXER || kind === C.K_BOSS && sub === 4;
+  const spread = hero ? [10, 12, 10, 6][sub] : Math.ceil(look.w * 0.54);
+  const guard = guards[weapon];
+  const clock = t + a.id * 17;
+  const tempo = hero ? [8, 4, 6, 7][sub] : kind === C.K_BOSS ? 9 : kind === C.K_BOMBER ? 3 : 6;
+  const breath = breathe[Math.floor(clock / tempo) % breathe.length];
+  const moving = (st === C.ST_FREE && Math.abs(a.vx) + Math.abs(a.vy) > 0.15) || st === C.ST_TACKLE;
+  const pose: Pose = {
+    key: guard, front: [spread, 0], rear: [-spread, 0], off: [-10, 11, 152],
+    hair: stream[Math.floor(clock / (moving ? 2 : 4)) % stream.length], nod: 0,
+    turn: 0, hover: 0, moving, tuck: false, back: false, profile: false, drawn: false,
+    unarmed: false, trail: null, arc: 0, power: 0, contact: false, charge: 0,
+  };
+  switch (st) {
+    case C.ST_FREE:
+    case C.ST_TACKLE: {
+      if (moving) {
+        locomotion(pose, a, look, guard, clock);
+      } else {
+        const [x, y, angle, hip, drop, tilt] = guard;
+        const flourish = Math.round(Math.sin(Math.PI * salute) * 5);
+        const saluteAngle = sub === C.CLS_DANCER && salute < 1 ? Math.round(salute * 360) : -flourish * 3;
+        const shift = Math.sign(breath);
+        pose.key = [x + shift, y - shift - flourish, angle + breath * (sub === C.CLS_DANCER ? 5 : 2) + saluteAngle,
+          hip + shift, drop + breath - Math.floor(flourish / 3), tilt - shift * 3];
+        pose.off = [-11 - shift, 11 - breath, 153 + pose.hair * 3];
+        pose.nod = breath === 2 ? 1 : 0;
+      }
+      break;
+    }
+    case C.ST_WINDUP:
+    case C.ST_ATTACK:
+      attack(pose, a, weapon, guard, spread, player);
+      break;
+    case C.ST_AIR: {
+      const rising = a.vz > 1, falling = a.vz < -1;
+      pose.key = rising ? [12, -1, -58, 0, 2, 13] : falling ? [14, 8, 15, 0, 2, 18] : [11, -5, -32, 0, 4, 5];
+      pose.front = [9, rising ? 13 : falling ? 1 : 9];
+      pose.rear = [-10, rising ? 3 : 9];
+      pose.off = [-14, rising ? 11 : -1, rising ? 150 : 195];
+      pose.profile = true;
+      break;
+    }
+    case C.ST_AIRATK:
+      pose.key = t < 4 ? [16, 3, 9, 1, 2, 22] : t < 14 ? [12, 10, a.run ? 53 : 29, 1, 4, 32] : [11, 11, 16, 1, 3, 17];
+      pose.front = [10, t < 6 ? 9 : 1];
+      pose.rear = [-14, 10];
+      pose.profile = true;
+      if (t < 10) { pose.trail = 'cut'; pose.arc = t < 4 ? -104 : -21; pose.power = 1 - t / 11; }
+      break;
+    case C.ST_SPIN: {
+      // The simulation already turns the fighter every six ticks.
+      const k = t % 6;
+      pose.back = t >= 6 && t < 21 && (k === 4 || k === 5 || k === 0);
+      pose.key = t < 6 ? mix(guard, [-7, 8, -170, -3, 6, -8], t / 5)
+        : t < 21 ? [k < 4 ? 15 : 6, 5, k * 5 - 14, 1, k < 3 ? 1 : 4, 9]
+        : mix([10, 13, 30, 2, 7, 20], guard, (t - 21) / 6);
+      if (t >= 6 && t <= 18) { pose.trail = 'spin'; pose.power = 1; }
+      pose.off = [-15, 3, 182];
+      pose.rear = [-7, pose.back ? 6 : 1];
+      break;
+    }
+    case C.ST_ROLL: {
+      const dir = a.vx * a.face < 0 ? -1 : 1;
+      const frame = Math.min(8, Math.floor(t * 9 / C.ROLL_TICKS));
+      pose.turn = [0, 31, 81, 132, 180, 230, 279, 330, 360][frame] * dir;
+      pose.tuck = frame > 0 && frame < 8;
+      pose.key = [6, 11, 0, 0, pose.tuck ? look.leg - 9 : 7, pose.tuck ? 29 : 18];
+      pose.front = [8, pose.tuck ? 8 : 0];
+      pose.rear = [pose.tuck ? -1 : -8, pose.tuck ? 6 : 0];
+      pose.off = [-4, 12, 0];
+      pose.nod = 3;
+      pose.unarmed = true;
+      break;
+    }
+    case C.ST_MOUNTATK:
+      pose.key = t < 4 ? [11, 6, -56, -2, 1, -9] : t < 22 ? [14, 7, -19, 1, 4, 26] : guard;
+      pose.profile = true;
+      break;
+    case C.ST_CAST: {
+      const phase = t / (kind === C.K_HERO ? 20 : 30);
+      const power = phase < 0.25 ? phase * 4 : phase < 0.72 ? 1 : (1 - phase) / 0.28;
+      pose.key = mix([11, 10, -48, 0, 6, 14], [10, -8, -84, 0, -2, -9], power);
+      pose.off = [-13, 10 - Math.round(16 * power), -115];
+      pose.charge = power;
+      break;
+    }
+    case C.ST_HURT:
+      pose.key = t < 4 ? [8, 12, 66, -4, 2, -32] : t < 9 ? [11, 14, 39, -5, 6, -17]
+        : mix([8, 10, 7, -2, 5, 15], guard, (t - 9) / 8);
+      pose.front = [spread + 2, t < 6 ? 4 : 0];
+      pose.nod = -2;
+      pose.off = [-12, 2, 206];
+      break;
+    case C.ST_DOWN:
+    case C.ST_DEAD:
+    case C.ST_GETUP: {
+      const flight = a.z > 0;
+      const rise = st === C.ST_GETUP ? Math.min(1, Math.floor(t / 3) / 5) : 0;
+      pose.turn = flight ? (a.vz > 1 ? -37 : a.vz < -1 ? -98 : -69) : -90 * Math.max(0, 1 - rise * 1.6);
+      pose.key = mix([8, 12, 78, 0, 4, -4], guard, rise);
+      if (rise >= 0.6 && rise < 1) pose.key = [9, 12, 13, 2, rise === 0.6 ? 10 : 6, 29];
+      pose.front = [flight ? 10 : spread, flight ? 9 : 0];
+      pose.rear = [flight ? -7 : -spread, flight ? 4 : 0];
+      pose.unarmed = rise < 0.6;
+      pose.nod = 2;
+      break;
+    }
+    case C.ST_KNEEL:
+      pose.key = mix(guard, [12, 11, 18, 0, 11, 18], Math.min(1, t / 7));
+      pose.nod = 4;
+      break;
+    case C.ST_FALL:
+      pose.key = [11, -7, -107, 0, 1, -8];
+      pose.off = [-12, -6, -105];
+      pose.front = [9, 2 + pose.hair];
+      pose.rear = [-9, 6 - pose.hair];
+      break;
+  }
+  if (mounted) {
+    pose.front = [6, -6];
+    pose.rear = [-2, 0];
+    const [x, y, angle, , , tilt] = moving && st === C.ST_FREE ? guard : pose.key;
+    pose.key = [x, y, angle, 0, look.leg - 4, tilt];
+  } else if (floating && (st === C.ST_FREE || st === C.ST_CAST || st === C.ST_ATTACK || st === C.ST_WINDUP)) {
+    pose.hover = 4 + breath;
+    pose.front = moving ? [-4, 1] : [4, 0];
+    pose.rear = moving ? [-13, 6] : [-6, 5];
+  }
+  return pose;
+}

@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "dev": "node scripts/build.mjs && wrangler d1 migrations apply cindercrown_db --local && wrangler dev",
+    "sprites": "node scripts/sprites.mjs",
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.worker.json",
     "test": "node --experimental-strip-types --test test/*.test.ts",

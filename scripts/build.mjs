@@ -1,3 +1,4 @@
+import { spriteSheets } from './sprite-sheets.mjs';
 import { build, context } from 'esbuild';
 import { cpSync, mkdirSync } from 'node:fs';
 
@@ -5,10 +6,12 @@ const watch = process.argv.includes('--watch');
 mkdirSync('dist/client', { recursive: true });
 cpSync('client/index.html', 'dist/client/index.html');
 cpSync('client/fonts', 'dist/client/fonts', { recursive: true });
+cpSync('client/sprites', 'dist/client/sprites', { recursive: true });
 
 const options = {
   entryPoints: ['client/main.ts'],
   bundle: true,
+  define: { SPRITE_SHEETS: JSON.stringify(spriteSheets()) },
   format: 'esm',
   target: 'es2022',
   minify: !watch,

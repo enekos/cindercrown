@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cindercrown · Sprite workshop</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#100e18;color:#fdf0cd;font:15px system-ui,sans-serif}
+main{width:min(980px,94%);margin:4vh auto}
+h1{font-size:clamp(20px,4vw,36px);letter-spacing:-.04em;margin:4px 0 20px}
+small,label,output{font:bold 12px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em}
+small, a, #action{color:#ffbf65}
+section{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+label, #scrub{flex:1;min-width:0}
+select,button,input[type=number]{display:block;color:inherit;background:#251f35;padding:9px 11px;font:600 14px system-ui;border:1px solid #554963;border-radius:4px}
+select,input[type=number]{margin-top:6px;width:100%;min-width:0}
+button,select,input{cursor:pointer}
+button:hover,select:hover{border-color:#ffbf65}
+button[aria-pressed=true], #play{background:#ffbf65;color:#170e1b}
+[hidden]{display:none}
+#strip-options{margin:18px 0}
+input[type=number]{cursor:text}
+#notice{color:#ffbd80}
+canvas{display:block;width:100%;image-rendering:pixelated;background:#211e33}
+figure{margin:18px 0;position:relative;border:1px solid #554963}
+output{position:absolute;top:14px;left:14px;line-height:1.6}
+#count{left:auto;right:14px}
+input{accent-color:#ffbf65;min-width:100px}
+#track{align-items:center}
+#play{width:88px}
+footer{margin-top:22px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-top:1px solid #423653;padding-top:16px}
+p{margin:0;color:#b5adc9;font-size:13px;flex:1;min-width:220px}
+@media(max-width:620px){label{flex:1 0 42%}#scrub{order:6;flex-basis:100%}output{font-size:9px;top:4px;left:6px}}
+</style>
+<main>
+<small>Cindercrown &nbsp; / &nbsp; Cursed Bloodlines</small>
+<h1>Sprite workshop</h1>
+<section>
+<label>Character<select aria-label="Character" id="who"></select></label>
+<label>Animation<select aria-label="Animation" id="move"></select></label>
+<label>Speed<select aria-label="Speed" id="speed"><option value=".125">⅛ speed</option><option selected value=".25">¼ speed</option><option value=".5">½ speed</option><option value="1">Real time</option></select></label>
+<button id="flip" aria-pressed="false">Mirror</button>
+<button id="ghost" aria-pressed="false">Onion skin</button>
+</section>
+<figure>
+<canvas id="stage" width="320" height="160" aria-label="Animated character"></canvas>
+<output id="action"></output><output id="count"></output>
+</figure>
+<section id="track">
+<button id="play">Pause</button>
+<button id="prev" aria-label="Previous tick">◀</button>
+<input id="scrub" aria-label="Animation timeline" type="range" min="0" value="0">
+<button id="next" aria-label="Next tick">▶</button>
+<button id="hit">Contact</button>
+</section>
+<section id="strip-options" hidden>
+<label>Frames<input type="number" id="cells" min="1"></label>
+<label>Pivot X<input type="number" id="px" min="0"></label>
+<label>Pivot Y<input type="number" id="py" min="0"></label>
+<label id="contact-option">Hit frame<input type="number" id="contact" min="1"></label>
+<button id="restore">Reset strip</button>
+</section>
+<footer>
+<p id="guide">Space toggles playback. Arrow keys step by one tick. Try a horizontal PNG strip on the current move.</p>
+<input type="file" id="source" accept="image/png" hidden>
+<button id="open">Try PNG strip</button>
+<button id="png">Save PNG</button><button id="json">Save frame data</button>
+</footer>
+<p id="notice" role="status"></p>
+<footer>
+<p>CC0 studies and effects by <a href="https://luizmelo.itch.io/fantasy-warrior">LuizMelo</a> and <a href="https://skulitom.itch.io/sword-slash-pixel-fx">Skulitom Rivskiy</a>.</p>
+</footer>
+</main>
+<!-- lab -->
+</html>

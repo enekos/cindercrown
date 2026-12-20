@@ -57,12 +57,47 @@ Rotate between the portrait cabinet and the wider landscape view during a run.
 
 ## Art and animation
 
-The game uses a 480×270 playfield. `client/pixels.ts` turns palette-keyed rows into cached canvases at startup.
-Each character in a row is one pixel and a dot is transparent. Edit the artwork in `heroes.ts`, `foes.ts`,
-`weapons.ts` and `details.ts`. Hero heads double as lobby and HUD portraits.
+Run `npm run sprites` and open **dist/sprites.html** in a browser. The workshop works offline.
+Choose a fighter and a move, scrub the timeline, or use **Contact** to jump to the hit.
+**Onion skin** shows the poses two ticks either side. **Mirror** flips the preview only.
 
-`figures.ts` poses the pieces relative to the feet and collar. The selection cards in `selection.ts` use the
-same poses as the fight. `backdrop.ts`, `roadside.ts` and `landmarks.ts` build the parallax layers.
+The original cast is the default. To compare two complete sets of CC0 character art, select
+**Raider · CC0** or **Shield-bearer · CC0** in the workshop. Use `/?autoplay=1350&immortal&sprites=cc0`
+in the game to swap in both on foot. The default game uses CC0 spin and impact effects.
+See [sheet credits and other packs](client/sprites/CREDITS.md).
+
+### Replace a move
+
+1. Select the character and move. For external art, click **Try PNG strip** and choose one horizontal
+   row of equal-sized, right-facing frames with transparency. Check the estimated frame count and foot
+   pivot. For a strike, set **Hit frame** to the first drawing that should land, counting from 1.
+2. Click **Save PNG** and **Save frame data** before switching moves. Imported strips keep their source
+   pixels. For original art, the workshop exports an eight-column grid with a 256×160 cell per game tick
+   and the feet at (128, 132). Edit the PNG in a pixel editor. The game adds the exterior outline.
+3. Create `client/sprites/clips/` and put both files there with the same base name, such as
+   `sirel-attack-1.png` and `sirel-attack-1.json`. Run `npm run sprites` to check the result, then
+   `npm run build` for the game. Restart the watcher after changing sheet files.
+
+The JSON selects the actor by `kind` and `sub`, then the `action` and zero-based `combo`. Each
+`frames` entry is a pair of zero-based cell index (row order) and hold time in 60 Hz ticks.
+`sheet.width` and `sheet.height` measure one cell. `pivotX` and `pivotY` are relative to its top left.
+For ground attacks, `hit` is the zero-based **tick** of impact, including enemy windup. The renderer
+retimes startup and recovery separately to preserve contact when attack speed changes. Movement
+and idle loops repeat. Other clips hold the last frame until the actor changes state. Mounted riders
+and heroes holding pickup weapons use the articulated poses so the equipment stays visible.
+
+### Renderer
+
+The game uses a 480×270 playfield. `client/pixels.ts` turns palette-keyed rows into cached canvases at startup.
+Each character in a row is one pixel and a dot is transparent. Edit the art in `heroes.ts`, `foes.ts`,
+`weapons.ts` and `details.ts`. Lobby and HUD portraits are separate from guard, profile and back views.
+
+`costumes.ts` defines proportions, colors and weapons. `motion.ts` samples the actor's simulation tick so
+hitstop and replays preserve the pose. `strikes.ts` holds the weapon and combo keyframes. `figures.ts`
+combines these with `limbs.ts`, cloth, hair and `trails.ts` on a native pixel grid. `creatures.ts` handles
+mounts, wisps and the crab. `sheets.ts` plays external clips, with the original art available during loading.
+
+`backdrop.ts`, `roadside.ts` and `landmarks.ts` build the parallax layers.
 `terrain.ts` paints the road once per stage. `rifts.ts` and `sites.ts` use the pit and prop positions in
 `shared/constants.ts` to anchor broken edges, platforms and debris. `scenery.ts` draws the interactive
 objects, from fuses and spike warnings to the smith's escape.
@@ -92,7 +127,8 @@ Jersey 10 under the [SIL Open Font License](client/fonts/OFL.txt).
 ```sh
 npm install
 npm run dev        # build client, apply local D1 migration, wrangler dev
-npm test           # simulation and protocol tests
+npm run sprites    # build the offline sprite workshop
+npm test           # simulation, protocol and animation tests
 npm run typecheck
 node --experimental-strip-types scripts/e2e.ts http://localhost:8787   # needs `npm run dev` running
 npm run deploy     # build, apply remote migration, wrangler deploy

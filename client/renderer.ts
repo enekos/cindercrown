@@ -1,14 +1,17 @@
 import * as C from '../shared/constants.ts';
 import { boonLevel, boonOption, byId, isFoe, isMount } from '../shared/simulation.ts';
 import type { Actor, Item, Player, RevenantInfo, RosterEntry, State } from '../shared/types.ts';
-import { drawFigure, lookOf } from './figures.ts';
+import { drawFigure } from './figures.ts';
+import { lookOf, WEAPON_SPRITE } from './costumes.ts';
+import { preloadSheets, blit, spark } from './sheets.ts';
 import { CLASS_COLORS, ELEMENT_COLORS, HERO_HEADS } from './heroes.ts';
 import { INK, makeCanvas, outline, pixels, rect } from './pixels.ts';
 import { drawRubble } from './sites.ts';
 import { animateRifts } from './rifts.ts';
 import { slag } from './roadside.ts';
 import { dangerZone, paintProp, interactionHint, plume } from './scenery.ts';
-import { BOON_ICONS, RAM, HOUND, TOAD, HOARD, WISPS } from './details.ts';
+import { BOON_ICONS } from './details.ts';
+import { drawCrab, drawMount, drawWisp } from './creatures.ts';
 import { drawWeapon } from './weapons.ts';
 import type { Audio, Sfx } from './audio.ts';
 import { Ambience, FAR, MID, NEAR, buildBackdrop, type Backdrop } from './backdrop.ts';
@@ -51,7 +54,6 @@ const SPR_H = 206;
 const OX = 140;
 const OY = 136;
 
-const WEAPON_SPRITE = ['', 'emberbrand', 'skylance', 'maul', 'bow', 'chakram', 'bombhand'];
 const WEAPON_COLOR = ['', '#ff8a3a', '#9fe8ff', '#c8c8d8', '#c9a15a', '#bfeaff', '#ff5a4a'];
 
 export class Renderer {
@@ -80,9 +82,11 @@ export class Renderer {
   private banner: { title: string; sub: string; until: number; color: string } | null = null;
   private marker: { x: number; y: number; color: string } | null = null;
   private hudScale = 1;
+  private study = new URLSearchParams(location.search).get('sprites') === 'cc0';
   private touch = window.matchMedia('(pointer: coarse)');
 
   constructor(game: HTMLCanvasElement, hud: HTMLCanvasElement, audio: Audio) {
+    preloadSheets(this.study);
     this.game = game;
     this.hud = hud;
     this.audio = audio;
@@ -519,14 +523,15 @@ export class Renderer {
     if (isMount(a.kind)) {
       this.drawShadow(x, wy, 0, 15);
       this.begin();
-      this.drawMount(a, 0, 0, null, s.tick);
+      drawMount(this.sp, a);
       this.stamp(x, Math.round(C.GROUND_TOP + wy - Math.max(0, wz)), OUTLINE);
       return;
     }
     if (a.kind === C.K_CRAB) {
       this.drawShadow(x, wy, 0, 9);
       this.begin();
-      this.drawCrab(a, 0, 0, s.tick);
+      drawCrab(this.sp, a);
+      if (a.flash > 2) this.tone('#ffffffaf');
       this.stamp(x, Math.round(C.GROUND_TOP + wy), OUTLINE);
       return;
     }
@@ -570,25 +575,25 @@ export class Renderer {
     }
 
     if (a.kind === C.K_HERO && a.st === C.ST_ROLL && a.t < C.ROLL_INVULNERABLE) {
-      // The trail vanishes as the vulnerable recovery starts.
+      // Reconstruct earlier poses from the committed roll vector. No frame
+      // history to go stale after a correction. Stop at vulnerable recovery.
       const color = CLASS_COLORS[a.sub];
-      for (let j = 1; j <= 4; j++) {
-        const dx = Math.round(x - a.vx * j * 2);
-        const dy = Math.round(footY - a.vy * j * 2 - 12);
-        g.globalAlpha = (5 - j) * 0.14;
-        rect(g, color, dx - 7, dy - 7 + (j % 2) * 11, 14, 2);
-        rect(g, '#fff', dx - 4, dy - 2, 8);
+      for (const lag of [6, Math.min(3, a.t + 1)]) {
+        if (lag > a.t + 1) continue;
+        this.begin();
+        drawFigure(this.sp, { ...a, t: Math.max(0, a.t - lag) }, look, 0, look.weapon, color, p);
+        this.tint(color);
+        g.globalAlpha = lag === 6 ? 0.18 : 0.4;
+        g.drawImage(this.sil, Math.round(x - a.vx * lag) - OX, Math.round(footY - a.vy * lag) - OY);
       }
       g.globalAlpha = 1;
     }
     this.begin();
-    let seat = 0;
-    if (mount) {
-      this.drawMount(mount, 0, 0, a, s.tick);
-      seat = mount.kind === C.K_RAM ? 13 : mount.kind === C.K_HOUND ? 12 : 11;
-    }
-    const weapon = p && p.wpn ? WEAPON_SPRITE[p.wpn] : look.weapon;
-    const pose = drawFigure(this.sp, a, look, -seat, s.tick, weapon, p);
+    const seat = mount ? drawMount(this.sp, mount, a) : 0;
+    const weapon = p && WEAPON_SPRITE[p.wpn] || look.weapon;
+    const color = a.kind === C.K_HERO ? (p && p.wpn ? WEAPON_COLOR[p.wpn] : ELEMENT_COLORS[a.sub])
+      : a.kind === C.K_REVENANT ? '#ff4be0' : look.trim;
+    drawFigure(this.sp, a, look, -seat, weapon, color, p, this.study);
     const clip = a.st === C.ST_FALL;
     if (clip) {
       g.save();
@@ -597,46 +602,15 @@ export class Renderer {
       g.clip();
     }
     const edge = a.kind === C.K_REVENANT ? '#ec37cc' : a.kind === C.K_BOSS && a.sub === 4 ? '#5a1408' : OUTLINE;
-    if (pose.flash || a.kind === C.K_REVENANT) {
-      this.tone(pose.flash ? '#fffaffb0' : '#69149b80');
+    const flash = a.flash > 2 || (a.kind === C.K_BOMBER && a.st === C.ST_WINDUP && (a.t & 7) < 3);
+    if (flash || a.kind === C.K_REVENANT) {
+      this.tone(flash ? '#fffaffb0' : '#69149b80');
     }
     this.stamp(x, footY, edge, a.frz > 0, blink ? 0.78 : 1);
     if (clip) g.restore();
 
-    // Weapon trail.
-    if (pose.sweep && !clip) {
-      const [from, to] = pose.sweep;
-      const color = a.kind === C.K_HERO ? (p && p.wpn ? WEAPON_COLOR[p.wpn] : ELEMENT_COLORS[a.sub]) : a.kind === C.K_REVENANT ? '#ff4be0' : '#ffd0b0';
-      g.save();
-      g.translate(x + a.face * pose.shoulderX, footY - seat + pose.shoulderY);
-      g.scale(a.face, 1);
-      g.globalCompositeOperation = 'lighter';
-      // The leading edge follows the weapon tip. Fade and taper toward the tail.
-      if (a.st === C.ST_SPIN) g.scale(1, 0.44);
-      const span = to - from;
-      const steps = Math.ceil(Math.abs(span) * 7);
-      for (let i = 0; i < steps; i++) {
-        const t = i / steps;
-        const width = 0.5 + t * (a.combo === 2 ? 8 : 5);
-        const angle = from + span * t;
-        const next = angle + span / steps;
-        g.globalAlpha = 0.15 + t * 0.62;
-        g.strokeStyle = color;
-        g.lineWidth = width;
-        g.beginPath();
-        g.arc(0, 0, pose.reach - width / 2, angle, next, span < 0);
-        g.stroke();
-      }
-      for (let i = 0; i < 2; i++) {
-        g.globalAlpha = i ? 0.24 : 0.88;
-        g.strokeStyle = i === 0 ? '#ffffff' : color;
-        g.lineWidth = i ? 1 : 1.5;
-        g.beginPath();
-        g.arc(0, 0, pose.reach + i * 3, from + span * 0.28, to, span < 0);
-        g.stroke();
-      }
-      g.restore();
-      g.globalAlpha = 1;
+    if (!clip && a.flash > 0) {
+      blit(g, spark, (7 - a.flash) * 2, x + a.face * 4, footY - seat - Math.round((look.leg + 5) * look.scale));
     }
     if (a.st === C.ST_WINDUP && a.kind !== C.K_BOMBER) {
       const ty = Math.round(footY - seat - (look.leg + look.torso + look.head) * look.scale - 14);
@@ -658,103 +632,12 @@ export class Renderer {
     if (a.kind === C.K_BOMBER && a.st === C.ST_WINDUP) this.amb.glow(g, x, footY - 20, 20 + a.t * 0.6, 'rgba(255,90,40,0.7)', (a.t & 3) < 2 ? 0.9 : 0.4);
   }
 
-  private drawMount(m: Actor, x: number, y: number, rider: Actor | null, tick: number): void {
-    const g = this.g;
-    const col = (c: string): string => (rider && rider.flash > 2 ? '#ffffff' : c);
-    const moving = rider ? Math.abs(rider.vx) + Math.abs(rider.vy) > 0.15 && rider.z <= 0 : m.st === C.ST_LEAVE;
-    const step = moving ? Math.round(Math.sin(tick * 0.4) * 2) : 0;
-    const attacking = !!rider && (rider.st === C.ST_MOUNTATK || (isFoe(rider.kind) && (rider.st === C.ST_TACKLE || rider.st === C.ST_ATTACK)));
-    g.save();
-    g.translate(x, y);
-    g.scale(rider ? rider.face : m.face || 1, 1);
-    if (m.kind === C.K_RAM) {
-      const dip = attacking ? 4 : 0;
-      g.fillStyle = col('#3a2a22');
-      g.fillRect(-11 + step, -6, 3, 6); g.fillRect(-5 - step, -6, 3, 6); g.fillRect(5 + step, -6, 3, 6); g.fillRect(10 - step, -6, 3, 6);
-      g.fillStyle = col('#8a6a4a'); g.fillRect(-14, -17, 28, 12);
-      g.fillStyle = col('#a8845c'); g.fillRect(-14, -17, 28, 3);
-      g.fillStyle = col('#6a4e36'); g.fillRect(-14, -8, 28, 3); g.fillRect(-16, -14, 3, 5);
-      g.fillStyle = col('#7a1f2b'); g.fillRect(-5, -18, 10, 6);
-      for (let i = 0; i < 5; i++) {
-        rect(g, '#e1b572', -14 + i * 5, -15, 3, 3);
-        rect(g, '#714134', -12 + i * 5, -8, 3, 4);
-      }
-      rect(g, '#e0903c', -5, -13, 10);
-      rect(g, '#562538', -1, -13, 3, 8);
-      g.drawImage(RAM, 7, -27 + dip);
-    } else if (m.kind === C.K_HOUND) {
-      g.fillStyle = col('#2a1014');
-      g.fillRect(-11 + step, -7, 3, 7); g.fillRect(-6 - step, -7, 3, 7); g.fillRect(6 + step, -7, 3, 7); g.fillRect(10 - step, -7, 3, 7);
-      g.fillStyle = col('#5a1a1e'); g.fillRect(-14, -16, 27, 10);
-      g.fillStyle = col('#7a2a2a'); g.fillRect(-14, -16, 27, 3);
-      g.fillStyle = col('#3a1014'); g.fillRect(-14, -9, 27, 3);
-      rect(g, '#5a1a1e', -18, -17 - step, 5, 3);
-      rect(g, '#8e2830', -14, -14, 8, 6);
-      rect(g, '#ed4531', -14, -14, 7, 2);
-      rect(g, '#9e2729', 5, -12, 8, 5);
-      rect(g, '#f48127', 4, -15, 2, 8);
-      rect(g, '#e34b20', -12 + step, -3, 4, 2);
-      rect(g, '#e34b20', 10 - step, -3, 4, 2);
-      const mane = ['#ff5a1a', '#ff8a2a', '#ffd24a'];
-      for (let i = 0; i < 6; i++) { g.fillStyle = col(mane[(i + (tick >> 2)) % 3]); g.fillRect(-8 + i * 4, -19 - ((i + (tick >> 2)) % 3), 3, 4); }
-      rect(g, '#e84e2a', -18, -19 - step, 6, 3);
-      rect(g, '#ffbe3d', -21, -20 - step, 6, 2);
-      g.drawImage(HOUND, 7, -26);
-      if (attacking && rider) {
-        const t = rider.t;
-        for (let i = 0; i < 9; i++) {
-          const d = 24 + i * 5 + (t % 4);
-          g.fillStyle = mane[(i + t) % 3];
-          g.fillRect(d, -19 - Math.sin(i + t * 0.5) * (2 + i * 0.5) - i * 0.3, 5 + i * 0.6, 4 + i * 0.8);
-        }
-      }
-    } else {
-      g.fillStyle = col('#3f6a4a');
-      g.fillRect(-12, -5 - step, 6, 5 + step); g.fillRect(6, -4, 6, 4);
-      g.fillStyle = col('#5a9a62'); g.fillRect(-13, -15, 26, 11);
-      g.fillStyle = col('#7ac27c'); g.fillRect(-11, -16, 22, 3);
-      g.fillStyle = col('#c8e0a0'); g.fillRect(-6, -7, 18, 3);
-      g.fillStyle = col('#2a4a34'); g.fillRect(-8, -13, 3, 2); g.fillRect(-1, -11, 2, 2); g.fillRect(-10, -9, 2, 2);
-      g.drawImage(TOAD, 1, -20);
-      rect(g, '#85ca53', -14, -10 - step, 6, 4);
-      rect(g, '#225047', -15, -6 - step, 8, 3);
-      rect(g, '#d8e579', -14, -10 - step, 4);
-      rect(g, '#43774c', 8, -8, 5, 7);
-      rect(g, '#d8e579', 9, -1, 7);
-      rect(g, '#85ca53', 10, -7, 3, 5);
-      if (attacking && rider) {
-        const t = rider.t;
-        const len = t < 9 ? (t / 9) * 88 : Math.max(0, 88 - (t - 9) * 9);
-        g.fillStyle = col('#ff7a9a'); g.fillRect(12, -10, len, 2);
-        g.fillStyle = col('#ffb0c0'); g.fillRect(12 + len - 3, -11, 4, 4);
-      }
-    }
-    g.restore();
-  }
-
-  private drawCrab(a: Actor, x: number, y: number, tick: number): void {
-    const g = this.g;
-    const col = (c: string): string => (a.flash > 2 ? '#ffffff' : c);
-    const s = Math.floor(tick / 4) % 2;
-    g.fillStyle = col('#a8521a');
-    for (let i = 0; i < 3; i++) { g.fillRect(x - 9 + i * 3, y - 3 + ((i + s) % 2), 2, 3); g.fillRect(x + 2 + i * 3, y - 3 + ((i + s + 1) % 2), 2, 3); }
-    g.drawImage(HOARD, x - 7, y - 18 + s);
-    for (const dir of [-1, 1]) {
-      const cy = y - 9 + s * dir;
-      rect(g, '#e05123', x + dir * 9 - 2, cy, 5, 5);
-      rect(g, '#ff9a2c', x + dir * 9 - 2, cy - 3, 2, 5);
-      rect(g, '#ffac48', x + dir * 9 + 1, cy - 2, 2, 4);
-    }
-    if (a.flash > 2) this.tone('#ffffffaf');
-  }
-
   private drawWisp(a: Actor, x: number, y: number, s: State): void {
     const g = this.main;
     const color = s.stage === 1 ? '#9dff7a' : s.stage === 3 ? '#bfeaff' : '#ffb85a';
-    const f = Math.round(Math.sin(this.frame * 0.3 + a.id));
     this.amb.glow(g, x, y - 5, 20, color, a.frz > 0 ? 0.3 : 0.8);
     this.begin();
-    this.sp.drawImage(WISPS[s.stage === 1 ? 1 : s.stage === 3 ? 2 : 0], -5, -12 + f);
+    drawWisp(this.sp, a, s.stage, color);
     if (a.flash > 2) this.tone('#ffffff');
     this.stamp(x, y, INK, a.frz > 0);
     if (this.frame % 4 === 0) this.particles.push({ x: a.x, y: a.y, z: a.z + 2, vx: 0, vy: 0, vz: -0.2, life: 0, max: 14, color, size: 1, grav: 0 });

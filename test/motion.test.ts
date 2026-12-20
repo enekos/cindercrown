@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import * as C from '../shared/constants.ts';
+import { addPlayer, byId, createState, step, swingOf } from '../shared/simulation.ts';
+import { encodeState, decodeState } from '../shared/protocol.ts';
+import { lookOf, WEAPON_SPRITE } from '../client/costumes.ts';
+import { poseOf } from '../client/motion.ts';
+import { attackTick, cellAt, spark, spin, studyFrame, type Clip } from '../client/sheets.ts';
+import { spriteSheets } from '../scripts/sprite-sheets.mjs';
+
+function actor(cls: number) {
+  const s = createState(42);
+  addPlayer(s, 0, cls);
+  const p = s.players[0];
+  const a = byId(s, p.actor)!;
+  a.st = C.ST_FREE;
+  a.z = a.inv = 0;
+  return { s, a, p };
+}
+
+test('a live strike or projectile begins on the first contact cel, including boosted swings', () => {
+  for (let cls = 0; cls < C.CLASS_COUNT; cls++) {
+    for (let wpn = 0; wpn < C.WEAPONS.length; wpn++) {
+      for (const boosted of [false, true]) {
+        const { s, a, p } = actor(cls);
+        p.wpn = wpn;
+        p.uses = 3;
+        p.shards = Number(boosted);
+        if (boosted) p.boons = 3 << (C.BOON_FRENZY * 2);
+        const dummy = { ...a, id: s.nextId++, slot: -1, kind: C.K_HUSK, x: a.x + 19, aiT: 60 };
+        s.actors.push(dummy);
+        const look = lookOf(a);
+        const weapon = WEAPON_SPRITE[wpn] || look.weapon;
+        const sw = swingOf(p);
+        p.inp = C.IN_ATTACK;
+        step(s);
+        const hp = dummy.hp;
+        const sample = () => poseOf(a, look, weapon, false, p);
+        let hit = false;
+        for (let i = 0; i < sw.ticks; i++) {
+          const landed = dummy.hp < hp || s.items.some(item => item.kind === C.IT_PROJ);
+          assert.equal(sample().contact, landed, JSON.stringify({ cls, wpn, boosted, i }));
+          if (landed) {
+            hit = true;
+            if (weapon === 'bow') assert.equal(sample().drawn, false);
+            if (weapon === 'bombhand' || weapon === 'chakram') assert.equal(sample().unarmed, true);
+            const impact = sample();
+            const copy = decodeState(encodeState(s))!;
+            assert.deepEqual(poseOf(byId(copy, p.actor)!, look, weapon, false, copy.players[0]), impact);
+            while (a.hitstop) {
+              step(s);
+              assert.deepEqual(sample(), impact);
+            }
+            break;
+          }
+          if (weapon === 'bow') assert.equal(sample().drawn, true);
+          step(s);
+        }
+        assert.ok(hit);
+      }
+    }
+  }
+});
+
+test('each weapon has distinct combo contacts and a planted idle stance or hover', () => {
+  for (let cls = 0; cls < C.CLASS_COUNT; cls++) {
+    const { a, p } = actor(cls);
+    const look = lookOf(a);
+    const sample = () => poseOf(a, look, look.weapon, false, p);
+    const idle = sample();
+    const stance = new Set();
+    for (a.t = 0; a.t < 96; a.t++) {
+      const pose = sample();
+      assert.deepEqual(pose.front, idle.front);
+      assert.deepEqual(pose.rear, idle.rear);
+      stance.add(pose.key.join());
+    }
+    assert.ok(stance.size >= 4);
+    a.st = C.ST_ATTACK;
+    a.t = C.heroHitTick(swingOf(p).ticks);
+    const contact = new Set();
+    for (a.combo = 0; a.combo < 3; a.combo++) contact.add(sample().key.join());
+    assert.equal(contact.size, 3);
+    a.st = C.ST_ROLL;
+    a.t = 4;
+    a.vx = 3;
+    const roll = sample();
+    a.vx = -3;
+    assert.equal(sample().turn, -roll.turn);
+    assert.ok(roll.tuck && roll.unarmed);
+  }
+});
+
+test('windups and strikes agree at the attack serial wrap, including the sheet alternatives', () => {
+  for (const kind of [C.K_RAIDER, C.K_SHIELD, C.K_REVENANT, C.K_ARCHER, C.K_HEXER, C.K_BRUTE, C.K_HUSK, C.K_BOMBER, C.K_BOSS]) {
+    const count = kind === C.K_BOSS ? 5 : kind === C.K_REVENANT ? C.CLASS_COUNT : 1;
+    for (let sub = 0; sub < count; sub++) {
+      const { a } = actor(0);
+      Object.assign(a, { kind, sub, st: C.ST_WINDUP, t: C.FOE[kind].windup - 1, atkN: 255 });
+      const look = lookOf(a);
+      const sample = () => poseOf(a, look, look.weapon, false);
+      const ready = sample();
+      const windup = studyFrame(a);
+      a.st = C.ST_ATTACK;
+      a.t = a.atkN = 0;
+      assert.deepEqual(sample().key, ready.key);
+      if (windup) assert.equal(studyFrame(a)![0].sheet.file, windup[0].sheet.file);
+      for (a.t = 0; a.t < 4; a.t++) assert.equal(sample().contact, false);
+      assert.ok(sample().contact);
+      assert.notDeepEqual(sample().key, ready.key);
+      if (windup) {
+        const [clip, time] = studyFrame(a)!;
+        assert.equal(time, 0);
+        assert.equal(cellAt(clip, time), kind === C.K_SHIELD ? 6 : 4);
+      }
+    }
+  }
+});
+
+test('sheets honor variable holds, loop only when requested, and stay inside their actual PNGs', () => {
+  assert.deepEqual([0, 1, 2, 4, 9, 100].map(t => cellAt(spark, t)), [26, 26, 27, 28, 30, 31]);
+  assert.equal(cellAt({ ...spark, loop: true }, 13), 26);
+  const clips = new Set<Clip>([spark, spin]);
+  for (const kind of [C.K_SHIELD, C.K_RAIDER]) {
+    const { a } = actor(0);
+    a.kind = kind;
+    for (const st of [C.ST_FREE, C.ST_HURT, C.ST_FALL, C.ST_DOWN, C.ST_GETUP, C.ST_ATTACK, C.ST_WINDUP]) {
+      for (const n of [0, 1, 2, 3, 4]) {
+        for (const t of [0, 4, 15]) {
+          Object.assign(a, { st, atkN: n, t, vx: n, buf: n === 4 ? 10 : 0 });
+          const frame = studyFrame(a);
+          if (frame) clips.add(frame[0]);
+        }
+      }
+    }
+  }
+  for (const { sheet, frames } of clips) {
+    const png = readFileSync(new URL('../client/sprites/' + sheet.file + '.png', import.meta.url));
+    const cols = png.readUInt32BE(16) / sheet.width;
+    const rows = png.readUInt32BE(20) / sheet.height;
+    assert.ok(Number.isInteger(cols) && Number.isInteger(rows));
+    for (const [cell, ticks] of frames) assert.ok(cell >= 0 && cell < cols * rows && ticks > 0, sheet.file);
+  }
+});
+
+test('retiming keeps a painted hit pinned and never shows it during anticipation', () => {
+  const clip = { ...spark, hit: 5 };
+  for (let duration = 6; duration <= 24; duration++) {
+    const hit = C.heroHitTick(duration);
+    assert.equal(attackTick(clip, hit, hit, duration), clip.hit);
+    for (let t = 0; t < duration; t++) {
+      const n = attackTick(clip, t, hit, duration);
+      assert.equal(n < clip.hit, t < hit);
+      assert.ok(n >= 0 && n < 13);
+    }
+  }
+});
+
+test('workshop clips use their own grids, loop only cycles and reject invalid replacements', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'cindercrown-clips-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const art = new URL('../client/sprites/duelist/Attack1.png', import.meta.url);
+  const sword = {
+    kind: C.K_RAIDER, sub: 0, action: 'attack', combo: 1, hit: 4,
+    sheet: { width: 162, height: 162, pivotX: 81, pivotY: 101 },
+    frames: [[0, 4], [4, 3], [6, 6]],
+  };
+  const save = (data: object, name = 'sword') => {
+    copyFileSync(art, join(dir, name + '.png'));
+    writeFileSync(join(dir, name + '.json'), JSON.stringify(data));
+  };
+  save(sword);
+  save({ ...sword, action: 'guard', combo: 0, hit: undefined }, 'idle');
+  const clips = spriteSheets(dir);
+  const prefix = C.K_RAIDER + '/0/';
+  assert.equal(clips[prefix + 'attack/1'].sheet.file, 'clips/sword');
+  assert.equal(cellAt(clips[prefix + 'attack/1'], 13), 6);
+  assert.equal(cellAt(clips[prefix + 'guard/0'], 13), 0);
+  for (const bad of [{ frames: [] }, { frames: [[7, 9]] }, { frames: [[1, 0]] }, { hit: 13 },
+    { hit: undefined }, { combo: 3 }, { sheet: { ...sword.sheet, width: 161 } }]) {
+    save({ ...sword, ...bad });
+    assert.throws(() => spriteSheets(dir), /sword.json/);
+  }
+  save(sword);
+  save(sword, 'duplicate');
+  assert.throws(() => spriteSheets(dir), /duplicate/);
+});

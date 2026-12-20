@@ -1,0 +1,16 @@
+# Cindercrown sheet credits
+
+The three packs used here carry the [CC0 1.0 dedication](CC0.txt).
+PNG files are unmodified. The folder and file names below are local.
+
+- `arcs.png` is the no-halo sheet from [Sword Slash v1](https://skulitom.itch.io/sword-slash-pixel-fx) by Skulitom Rivskiy, made with Pixelbolt.
+- `duelist/` uses [Fantasy Warrior](https://luizmelo.itch.io/fantasy-warrior) by LuizMelo. Hurt was named Take hit.
+- `sentinel/` uses the Skeleton from [Monsters Creatures Fantasy](https://luizmelo.itch.io/monsters-creatures-fantasy) by LuizMelo. Hurt was named Take Hit.
+
+The two character sheets are opt-in studies for the Raider and shield-bearer.
+Only the effects sheet loads in the default game.
+
+## Additional CC0 strips for the workshop
+
+- [Martial Hero](https://luizmelo.itch.io/martial-hero) by LuizMelo. Try Attack1.png with six 200×200 frames, pivot (100, 122) and hit frame 5. The wide sword trail suits a long-reaching move.
+- [Warrior with Axe](https://karsiori.itch.io/pixel-art-warrior-with-axe) by karsiori. The free first part includes an eight-frame swing. Try the Attack 1 strip with 95×87 cells, pivot (47, 87) and hit frame 4. Recheck the pivot for walking and idle because the cell sizes change.

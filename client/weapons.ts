@@ -1,6 +1,6 @@
 import * as C from '../shared/constants.ts';
 import type { Actor } from '../shared/types.ts';
-import { pixels, INK, rect, type Ctx } from './pixels.ts';
+import { pixels, INK, line, rect, type Ctx } from './pixels.ts';
 
 const alloy = {
   k: INK, w: '#ffffed', G: '#ffe881', g: '#fba33b', b: '#9e4632', B: '#602436',
@@ -99,7 +99,7 @@ const scimitar = pixels(alloy, `
   .......b`);
 
 /** Draws along +x from the hand; returns the tip distance for the swing trail. */
-export function drawWeapon(g: Ctx, weapon: string, a: Pick<Actor, 'kind' | 'st' | 't'>, tick: number): number {
+export function drawWeapon(g: Ctx, weapon: string, a: Pick<Actor, 'kind' | 'st' | 't'>, tick: number, drawn = false): number {
   switch (weapon) {
     case 'hammer':
       g.drawImage(hammer, 1, -8);
@@ -152,12 +152,19 @@ export function drawWeapon(g: Ctx, weapon: string, a: Pick<Actor, 'kind' | 'st' 
       rect(g, '#e3b764', 14, -2, 2, 5);
       return 27;
     case 'bow': {
-      const drawn = a.st === C.ST_WINDUP || (a.st === C.ST_ATTACK && a.t < 5);
-      g.fillStyle = '#7a5230';
-      g.fillRect(8, -9, 2, 4); g.fillRect(10, -6, 2, 5); g.fillRect(11, -2, 2, 5); g.fillRect(10, 2, 2, 5); g.fillRect(8, 6, 2, 4);
-      g.fillStyle = '#e8dcc0';
-      if (drawn) { g.fillRect(4, -1, 1, 2); g.fillRect(5, -5, 1, 4); g.fillRect(6, -8, 1, 3); g.fillRect(5, 1, 1, 4); g.fillRect(6, 5, 1, 4); g.fillRect(4, 0, 12, 1); g.fillStyle = '#dfe6f0'; g.fillRect(15, -1, 3, 3); }
-      else g.fillRect(8, -8, 1, 17);
+      const string = drawn ? -6 : 6;
+      line(g, '#e8dcc0', 6, -11, string, 0);
+      line(g, '#e8dcc0', string, 0, 6, 11);
+      for (let y = -11; y <= 11; y++) {
+        const x = 9 - Math.round(3 * y * y / 121);
+        rect(g, '#8a4433', x, y, 3);
+        rect(g, Math.abs(y) > 8 ? '#fff1aa' : '#fcae42', x + 1, y);
+      }
+      if (drawn) {
+        rect(g, '#fff0b0', string, 0, 28);
+        rect(g, '#dfe6f0', 19, -1, 3, 3);
+        rect(g, '#fff', 22, 0);
+      }
       return 16;
     }
     case 'chakram':

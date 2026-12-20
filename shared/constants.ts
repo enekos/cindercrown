@@ -181,6 +181,12 @@ export const KNEEL_TICKS = 3 * TICK_HZ;
 export const START_LIVES = 3;
 export const MAX_FLASKS = 9;
 
+// Shared by the simulation and the contact cels in the client.
+export const FOE_HIT_TICK = 4;
+export function heroHitTick(duration: number): number {
+  return Math.max(2, Math.floor(duration * 0.4));
+}
+
 export interface HeroStats {
   hp: number;
   walk: number;
