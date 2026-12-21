@@ -1,5 +1,5 @@
 import * as C from '../../../shared/constants.ts';
-import { INK, pixels } from './pixels.ts';
+import { INK, makeCanvas, pixels } from './pixels.ts';
 
 const common = {
   k: INK, g: '#f6ac40', G: '#ffe883', b: '#9e5334', w: '#fff3ce',
@@ -495,4 +495,131 @@ export const BOSS_COATS = [
   ........kgggkkkkkkRkkkkkggg
   .........kbkk..kkkrkk...bb
   ................kkRk`),
+];
+
+// Preserve each crown, horn and hood, fitting a new nape below the band.
+function nape(head: HTMLCanvasElement, seam: number, rows: string) {
+  const panel = pixels({ ...common, v: '#255042', a: '#508243', A: '#b0dd5a',
+    p: '#401557', P: '#8a36ad', H: '#ec99ff', i: '#355995', I: '#79e9ff' }, rows);
+  const [canvas, g] = makeCanvas(head.width, seam + panel.height);
+  g.drawImage(head, 0, 0, head.width, seam, 0, 0, head.width, seam);
+  g.drawImage(panel, Math.floor((canvas.width-panel.width)/2), seam);
+  return canvas;
+}
+
+export const FOE_BACKS: Record<number, HTMLCanvasElement> = {
+  [C.K_HUSK]: nape(FOE_HEADS[C.K_HUSK], 5, `
+  ddmdmdhddmdmmm
+  dmmddrhhddsdmd
+  .dmdmrrdmmsmd
+  .dddrdddmmdmd
+  ..ddddmddmdd
+  ...kkdmdmdk
+  .....dkdk`),
+  [C.K_RAIDER]: nape(FOE_HEADS[C.K_RAIDER], 7, `
+  ddkdmmsmmsmmd
+  ddkdmmmdmmdmd
+  .dddmddmdmdd
+  ..kkRRRrrRkk
+  ..RrrhhRrrrR
+  .RrRRRrrRRR`),
+  [C.K_BRUTE]: nape(FOE_HEADS[C.K_BRUTE], 5, `
+  .vvaaaaaaAAaaav
+  AaavvvaaaaavvaaaA
+  .vvaavvvavvaaaav
+  ..vvaaaaavaaaav
+  ...vavavvvvaav
+  ....vvvaaaaav
+  ....vavvvvvav
+  .....vvvaavv`),
+  [C.K_ARCHER]: nape(FOE_HEADS[C.K_ARCHER], 6, `
+  vaavaaAAAaaaav
+  vvvaavaaaaaAaA
+  vvvvaavvaaavaA
+  .vvaaaavvaaav
+  .vvvaaavvaaav
+  ..vvvvaavvav
+  ...vvvaavv
+  .....vvv`),
+  [C.K_SHIELD]: nape(FOE_HEADS[C.K_SHIELD], 9, `
+  .ddmmmgmmsmmmd
+  .dmmmsGmmmsmmd
+  .dmdmmgmmmdmmd
+  .ddmmdgdmmsmd
+  ..ddmdgdmddd
+  ...dddddddd
+  ....dkkkd`),
+  [C.K_HEXER]: nape(FOE_HEADS[C.K_HEXER], 7, `
+  ...ppPPPpgPp
+  ..ppPPPHPpgPp
+  .pPpPPPPHppgPp
+  pPPppPPPPpppgp
+  pPppppPPppPPpp
+  .ppPpppppPPpp
+  ..ppPppppppp
+  ....ppPPpp`),
+  [C.K_BOMBER]: nape(FOE_HEADS[C.K_BOMBER], 2, `
+  ....vagggggggg
+  AaaavkbkkkkkkbaaA
+  .aavakgggggggkaa
+  ..vavvaaaAaavvv
+  ...ggvvaaaAaaAv
+  ...bgvvaavvvaav
+  .....vvvaaaaav
+  .......vvvvv`),
+};
+export const BOSS_BACKS = [
+  nape(BOSS_HEADS[0], 9, `
+  .rhrRbkggGggkbRrhr
+  .rRrbbRrrgrrRbbRrr
+  hhRrRrhrRghrhRrrRhr
+  hrRrRrrhrgrhrrrRrrh
+  rrhrRRRrrgrrRRRgrrr
+  rRRgRrRrrgrrRRRgRRr
+  RrhgRrRrrGrrRrrghrR
+  .RrRrRRrrrrRRRrRrR
+  ..RrR..rgggr..Rr`),
+  nape(BOSS_HEADS[1], 10, `
+  ..vaammsmsmsmsmmava
+  ..avvsdmsmdsmmdmsva
+  .vavvmsmmdsmmsdmvvaa
+  .avavmsdsmdmsdsmaava
+  .avaa.m.smdms.m.vvva
+  ..vaa.v.mmmmd.a.vva
+  ..va..v..dmd..a..va
+  ..v...v..dmd..a...a
+  ......v...m...v`),
+  nape(BOSS_HEADS[2], 9, `
+  ...dmmiIgIiimmd
+  ...dimsIgIsmsmd
+  ...mdmiIgImmdmm
+  ...msmdIgIdmsmd
+  ...dsmkIgIkmsd
+  ....dmkIgIkmd
+  .....dkIgIkd
+  ......digid
+  .......did`),
+  nape(BOSS_HEADS[3], 8, `
+  ..imssswIwIswssmi
+  ..iwsmswwIsmsswsi
+  .iIwsmdwIswmmdswIi
+  .IwsssmmIIImsmswwI
+  .isswwwwmmswwwssi
+  .iwwwsswwwsswwwwi
+  .IwwswwssIswwsswI
+  .iwiGwwwwwwwwwGiw
+  ..wibIwswwswIibiw
+  ..Ii.wwwwwwww.iI
+  ..i..wIwwwwIw..i`),
+  nape(BOSS_HEADS[4], 10, `
+  ..dmmmdkgggkdmmmd
+  ..kdmmdmkgkmdmmdk
+  ..ddkmmmkGkmmmddd
+  ..dkkdmdkgkdmdkkd
+  ..mdkkdmkGkmdkkdm
+  ...dmkkkgkgkkkmd
+  ...kdmkkgkgkkmdk
+  ....kdmkgkgkmdk
+  .....kdmkgkmdk
+  ......kddgddk`),
 ];

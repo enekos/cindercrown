@@ -684,3 +684,84 @@ export const BACK_HEADS = [
   .ddkrRdkkdrR
   ..d.dRd...d`),
 ];
+
+// Front elevation. Keep the two eyes level at the same brow height as
+// the three-quarter guards so there is no nod when the player turns.
+export const FRONT_HEADS = [
+  pixels(bark, `
+  G...............G
+  Gg.....Ggg.....gG
+  .Gg..glLjLlg..gG
+  .bGgglLjjLLlggGb
+  ..bggllgLglvggb
+  ..dRbgGGGgggbRd
+  .drrrdvbLjbvrdRd
+  .drhrddbgGbddhrd
+  .dRrkkksfsfkkkRd
+  .dRfkw+@kFk@+wkd
+  .dRrsssfFFFssrrd
+  .drrhhhhsfhhhrRd
+  .dRrRrrrhrRrrrRd
+  ..grrRrkkkRrrrg
+  ..bgrrrrhrRrrgb
+  ...drRRrrrRrrd
+  ....drRhrhrRd
+  .....dRhrRrd
+  ......dgggd
+  .......drd`),
+  pixels(ash, `
+  ....rrrhhrr
+  ..hrhhrrhhrhr
+  .hrrRrhhrRrrrh
+  .grRpPRrrRppRg
+  .GppPPpkkkpppG
+  .bPpkgGGGggkpB
+  kppbbggghggbbpk
+  kpksRkkfffkkRsk
+  kpfkw+@kFk@+wkf
+  kFgsfsffFFFfsgF
+  .kgkdsffFffskg
+  .kGkdsfkwGkskG
+  ..dRRsffkkfsRd
+  .dRrrhRsssrhrd
+  .RhrrRrrrRrhrd
+  ..dRrRhRrrRrd
+  ....dddRRdd`),
+  pixels(storm, `
+  ..h...hh.hh...h
+  h.hrhhhrhhrhhhr.h
+  hrhhhrhhhhhrhhrhh
+  .rhhrrhhrhhrrhhR
+  .RrrrhrRrrhrRrd
+  ..RrRddRrdlLLLg
+  .dRdlLLjdlggGgb
+  .GgggGgggGGgggg
+  .bgdsfkkffkkfsbg
+  .Rkgkw+@kFk@+wkR
+  .dfgks@@sFs@@skd
+  .dFgksLjFFFLjsgd
+  .dgksfLffFFfLskg
+  ..dksssfkkkfssk
+  ....ksfffffffk
+  .....vkssssk
+  .......kkk`),
+  pixels(rime, `
+  h..............h
+  rh.....hr.....hr
+  .rh...hjhR...hr
+  .dRhhrhhhhrrhRd
+  ..RrhhhrhhrrRr
+  .rhhrhhrhrhhrR
+  .rhrRrlrRllrrd
+  rhrdlLldjLlRrRd
+  rhRdrsdlhldfsRd
+  rrdFskkfffkksRd
+  Rrdgf+@kFk@+fgR
+  Rrdjs@@kFk@@sjR
+  .RdhFFsfFFFsRd
+  .rRrsFffppffrR
+  .rdrRsFFFFsrRd
+  .RdkrdssssdkrR
+  .ddkrRdkkdrR
+  ..d.dRd...d`),
+];

@@ -1,6 +1,6 @@
 import * as C from '../../../shared/constants.ts';
 import { drawCrab, drawMount } from '../src/creatures.ts';
-import { INK, pixels, rect, type Ctx } from '../src/pixels.ts';
+import { INK, line, oval, pixels, rect, type Ctx } from '../src/pixels.ts';
 import { fill, path } from './ink.ts';
 
 const fleece = pixels({
@@ -82,14 +82,29 @@ ghhrgggh
 .rrrgrr
 ..rrdd`].map(rows => pixels({w:'#ffee9a',g:'#ffa324',h:'#fa5522',r:'#b7272b',d:'#5a1729'},rows));
 
-export function crab(g: Ctx, n: number, escape: boolean): void {
+const carapace = pixels({k:INK,d:'#662246',v:'#942834',a:'#df4d27',r:'#ff872c',g:'#ffd05e',h:'#fff8ae'},`
+  ..kgvvvvvvvgk
+  .kagrrrgrrrgak
+  kgagrrghgrrrgagk
+  kaghggghgggghgak
+  kavgrragaarvgvak
+  .kvavvvgvvvavvk
+  ..kvrrvgvrrvvk
+  ....kddvdddk`);
+export function crab(g: Ctx, n: number, escape: boolean, dir = 0): void {
   drawCrab(g,{t: n*(escape ? 1 : 2),combo: escape ? 4 : 0, flash:0});
   const rise = [0,-1,-3,-4,-3,0,1,1];
+  const y = [0,1,0,-1][n%4];
+  if (dir<0) g.drawImage(carapace,-8,y-10);
   for (const sign of [-1,1]) {
     const k = (n+(sign>0 ? 4 : 0))%8;
     g.save();
     g.scale(sign,1);
-    g.drawImage(pincers[[0,0,1,2,2,1,1,0][k]],7,-14+rise[k]-(escape?2:0));
+    g.drawImage(pincers[[0,0,1,2,2,1,1,0][k]],7-dir,-14+rise[k]-(escape?2:0)+dir*2);
+    if (dir>0) {
+      rect(g,INK,2,y-2,4,3);
+      rect(g,'#ffb13e',2,y-2,3);
+    }
     g.restore();
   }
   if (escape) rect(g,'#ffe159',-10+n,-20+rise[n],2,2);
@@ -198,9 +213,23 @@ hhwkwwkkwwkwhh
 const wisps = ['#ff9142','#74e660','#67dcff'].map((c, i) => shapes.map(rows =>
   pixels({k:INK,c,h:['#ffdf71','#dcff8c','#adfcff'][i],w:'#ffffee'},rows)));
 
-export function wisp(g: Ctx, tint: number, n: number, hurt: boolean) {
+export function wisp(g: Ctx, tint: number, n: number, hurt: boolean, dir = 0) {
   const art = wisps[tint][hurt && n<3 ? 3 : [0,1,2,1,0,1,2,1][n]];
   const h = hurt ? [0,2,1,0,-1,0,0,0][n] : [0,-1,-2,-1,0,1,2,1][n];
   g.drawImage(art,-Math.floor(art.width/2),h-6-Math.floor(art.height/2));
+  if (dir) {
+    const glow = ['#ff9142','#74e660','#67dcff'][tint];
+    if (dir<0) {
+      oval(g,glow,0,h-6,6,4);
+      oval(g,'#ffffee',0,h-7,4,2);
+    }
+    const tilt = [0,2,3,2,0,-2,-3,-2][n];
+    for (const sign of [-1,1]) {
+      const tip = h-6-dir*(5+tilt);
+      line(g,glow,4*sign,h-6,10*sign,tip,2);
+      line(g,'#ffffee',4*sign,h-6,8*sign,tip);
+      rect(g,glow,12*sign,tip-dir*3);
+    }
+  }
   rect(g,'#fff9ce',-9+n,h-11-(n%3));
 }

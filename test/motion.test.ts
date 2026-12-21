@@ -7,7 +7,7 @@ import * as C from '../shared/constants.ts';
 import { addPlayer, byId, createState, step, swingOf } from '../shared/simulation.ts';
 import { encodeState, decodeState } from '../shared/protocol.ts';
 import { lookOf, WEAPON_SPRITE } from '@cindercrown/sprites/costumes';
-import { poseOf, strideTicks } from '@cindercrown/sprites/motion';
+import { depthView, depthViews, gaitAction, laneScale, poseOf, strideTicks, travelAngle, turnStep } from '@cindercrown/sprites/motion';
 import { attackTick, cellAt, spark, spin, studyFrame, type Clip } from '@cindercrown/sprites/sheets';
 import { assets, spriteSheets } from '@cindercrown/sprites/build';
 
@@ -146,6 +146,51 @@ test('sheets honor variable holds, loop only when requested, and stay inside the
   }
 });
 
+test('all eight movement directions select the same pose across a network snapshot', () => {
+  for (const [direction, view] of [[C.IN_UP,'up'], [C.IN_DOWN,'down']] as const) {
+    for (const across of [0,C.IN_RIGHT,C.IN_LEFT]) {
+      const {s,p,a} = actor(0);
+      p.inp = direction | across;
+      step(s);
+      const copy = byId(decodeState(encodeState(s))!,a.id)!;
+      for (const hero of [a,copy]) {
+        assert.equal(gaitAction(hero),'walk-'+view+(across ? '-right' : ''));
+        if (across) assert.equal(hero.face,across === C.IN_LEFT ? -1 : 1);
+        assert.equal(depthView({...hero,st:C.ST_ATTACK}),undefined);
+        assert.equal(depthView({...hero,st:C.ST_ROLL}),depthView(hero));
+        assert.equal(depthView({...hero,st:C.ST_AIR}),depthView(hero));
+      }
+    }
+  }
+  for (const dir of [-1,1]) {
+    const {s,p,a} = actor(0);
+    p.inp = dir > 0 ? C.IN_RIGHT : C.IN_LEFT;
+    step(s);
+    assert.equal(gaitAction(a),'walk');
+    assert.equal(a.face,dir);
+    p.inp=0;
+    step(s);
+    assert.equal(gaitAction(a),'guard');
+    p.inp = dir > 0 ? C.IN_RIGHT : C.IN_LEFT;
+    step(s);
+    assert.equal(gaitAction(a),'run');
+    p.inp |= C.IN_UP;
+    step(s);
+    assert.equal(gaitAction(a),'run-up-right');
+  }
+});
+
+test('perspective is bounded, increases toward the camera and filters subpixel drift', () => {
+  assert.equal(laneScale(-4),laneScale(0));
+  assert.equal(laneScale(C.DEPTH+8),laneScale(C.DEPTH));
+  assert.ok(laneScale(0) >= .9 && laneScale(C.DEPTH) <= 1.2);
+  assert.ok(laneScale(C.DEPTH)-laneScale(0)>.2);
+  for (let i=0;i<C.DEPTH;i++) assert.ok(laneScale(i)<=laneScale(i+1));
+  assert.equal(travelAngle({vx:1.5,vy:.14}),0);
+  assert.equal(travelAngle({vx:.1,vy:-.6}),-2);
+  assert.deepEqual([0,1,2,4,6,8,10].map(dt=>turnStep(-2,2,dt)),[-2,-2,-1,0,1,2,2]);
+});
+
 test('every painted fighter loops in step and exposes the fifth strike drawing on contact', () => {
   const clips = spriteSheets(assets + '/painted', 'painted');
   const ticks = (clip: Clip) => clip.frames.reduce((t, [, hold]) => t + hold, 0);
@@ -170,6 +215,17 @@ test('every painted fighter loops in step and exposes the fifth strike drawing o
         const clip = clips[key + gait + '/0'];
         assert.ok(clip.loop);
         assert.equal(ticks(clip), strideTicks({ kind, sub }, gait === 'run'));
+        const cells = new Set(clip.frames.map(([i]) => i));
+        for (const view of depthViews) {
+          const angle = clips[key + gait + '-' + view + '/0'];
+          assert.ok(angle.loop);
+          assert.deepEqual(angle.frames.map(([,t]) => t),clip.frames.map(([,t]) => t));
+          assert.deepEqual(angle.sheet,clip.sheet);
+          for (const [cell] of angle.frames) {
+            assert.ok(!cells.has(cell),key+gait+view);
+            cells.add(cell);
+          }
+        }
       }
       const wind = hero ? 0 : C.FOE[kind].windup;
       const duration = hero ? C.HERO[sub].atkTicks : kind === C.K_BOMBER ? C.FOE_HIT_TICK + 1 : 22;
@@ -190,13 +246,21 @@ test('the beasts have movement loops, mount impacts and each stage palette', () 
   const clips = spriteSheets(assets + '/painted', 'painted');
   for (const [kind, hit] of [[C.K_RAM, 1], [C.K_HOUND, 6], [C.K_TOAD, 9]]) {
     assert.ok(clips[kind + '/0/guard/0'].loop && clips[kind + '/0/walk/0'].loop);
+    for (const view of depthViews) {
+      const gait = clips[kind+'/0/walk-'+view+'/0'];
+      assert.ok(gait.loop);
+      assert.equal(gait.frames.length,8);
+      assert.equal(cellAt(gait,0),cellAt(gait,16));
+    }
     const clip = clips[kind + '/0/mounted-strike/0'];
     assert.equal(clip.hit, hit);
     assert.ok(!clip.loop);
   }
-  for (const action of ['scuttle', 'escape']) assert.ok(clips[C.K_CRAB + '/0/' + action + '/0'].loop);
+  for (const suffix of ['', '-up', '-down']) {
+    for (const action of ['scuttle', 'escape']) assert.ok(clips[C.K_CRAB + '/0/' + action + suffix + '/0'].loop);
+    for (let sub = 0; sub < 3; sub++) assert.ok(clips[C.K_WISP + '/' + sub + '/hover' + suffix + '/0'].loop);
+  }
   for (let sub = 0; sub < 3; sub++) {
-    assert.ok(clips[C.K_WISP + '/' + sub + '/hover/0'].loop);
     assert.ok(!clips[C.K_WISP + '/' + sub + '/recoil/0'].loop);
   }
 });

@@ -4,7 +4,7 @@ import { lookOf } from '../src/costumes.ts';
 import { drawCrab, drawMount, drawWisp } from '../src/creatures.ts';
 import { drawFigure } from '../src/figures.ts';
 import { ELEMENT_COLORS, HEROES } from '../src/heroes.ts';
-import type { Figure } from '../src/motion.ts';
+import { depthViews, type Figure } from '../src/motion.ts';
 import { INK, makeCanvas, outline, oval, rect } from '../src/pixels.ts';
 import { cycleTicks, preloadSheets } from '../src/sheets.ts';
 import { connectStrip, paintStrip, resetStrip, strip } from './strip.ts';
@@ -42,17 +42,22 @@ roster.push({ name: 'Raider · CC0', kind: C.K_RAIDER, sub: 0, study: true },
   { name: 'Shield-bearer · CC0', kind: C.K_SHIELD, sub: 0, study: true });
 for (const entry of roster) who.add(new Option(entry.name));
 
-interface Take { name: string; length: number; state: number; hit?: number; wind?: number; combo?: number; speed?: number }
+interface Take { name: string; length: number; state: number; hit?: number; wind?: number; combo?: number; speed?: number; vy?: number }
 function takes({ kind, sub, study }: Entry): Take[] {
   const idle = { name: 'Guard', state: C.ST_FREE, length: 96 };
   const walk = { name: 'Walk', state: C.ST_FREE, length: 60, speed: 1 };
+  const strides = (name: string, speed: number, state = C.ST_FREE, length = 60) => depthViews.map(view => ({
+    state, length, name: name + ' ' + view, speed: view.endsWith('right') ? speed : 0,
+    vy: (view.startsWith('up') ? -.6 : .6)*speed,
+  }));
   const hurt = { name: 'Recoil', state: C.ST_HURT, length: 18 };
-  if (kind === C.K_CRAB) return [{ ...walk, name: 'Scuttle' }, { ...walk, name: 'Escape', combo: 4 }];
-  if (kind === C.K_WISP) return [{ ...idle, name: 'Hover' }, hurt];
+  const lanes = (take: Take) => [take, { ...take, name: take.name+' up', vy: -.5 }, { ...take, name: take.name+' down', vy: .5 }];
+  if (kind === C.K_CRAB) return [...lanes({ ...walk, name: 'Scuttle' }), ...lanes({ ...walk, name: 'Escape', combo: 4 })];
+  if (kind === C.K_WISP) return [...lanes({ ...idle, name: 'Hover' }), hurt];
   if (isMount(kind)) return [
     { name: 'Mounted strike', state: C.ST_MOUNTATK, length: kind === C.K_TOAD ? 24 : 30, speed: kind === C.K_RAM ? 4 : 0,
       hit: kind === C.K_TOAD ? 9 : kind === C.K_HOUND ? 6 : 1 },
-    idle, walk,
+    idle, walk, ...strides('Walk',1),
   ];
   const hero = kind === C.K_HERO;
   const wind = hero ? 0 : C.FOE[kind].windup;
@@ -64,10 +69,14 @@ function takes({ kind, sub, study }: Entry): Take[] {
     length: wind + (kind === C.K_BOMBER ? C.FOE_HIT_TICK + 1 : length),
   }));
   const actions: Take[] = [...attacks, idle, walk];
+  if (!study) actions.push(...strides('Walk',1));
   if (hero) actions.push(
     { name: 'Run', state: C.ST_FREE, length: 48, speed: 2 },
+    ...strides('Run',2),
     { name: 'Roll', state: C.ST_ROLL, length: C.ROLL_TICKS, speed: 2 },
+    ...strides('Roll',1,C.ST_ROLL,C.ROLL_TICKS),
     { name: 'Jump', state: C.ST_AIR, length: 36 },
+    ...strides('Jump',1,C.ST_AIR,36),
     { name: 'Air slash', state: C.ST_AIRATK, length: 18 },
     { name: 'Spin', state: C.ST_SPIN, length: 28, hit: 6 },
     { name: 'Kneel', state: C.ST_KNEEL, length: 30 });
@@ -92,7 +101,7 @@ function paint(i: number, flip = mirror): void {
   const air = st === C.ST_DOWN && t < 20 || st === C.ST_AIR;
   const a: Figure = {
     kind, sub, id: 0, face: spin ? -1 : 1, st, t, combo: take.combo ?? 0,
-    vx: take.speed ?? 0, vy: 0, run: take.speed === 2 ? 1 : 0, flash: 0,
+    vx: take.speed ?? 0, vy: take.vy ?? 0, run: take.speed === 2 || Math.abs(take.vy ?? 0) > 1 ? 1 : 0, flash: 0,
     vz: air ? (st === C.ST_DOWN ? 10 : 18) * 0.4 - t * 0.4 : 0, z: air ? 1 : 0,
     buf: st === C.ST_DOWN ? Math.max(0, t - 20) : 0,
     atkN: (take.combo ?? 0) + (st === C.ST_ATTACK ? 1 : 0),
@@ -156,7 +165,7 @@ function show(): void {
 function select(): void {
   resetStrip();
   take = takes(entry)[move.selectedIndex];
-  if (!entry.study) take.length = cycleTicks(entry.kind, entry.sub, take.name.toLowerCase()) ?? take.length;
+  if (!entry.study) take.length = cycleTicks(entry.kind, entry.sub, take.name.toLowerCase().replaceAll(' ', '-')) ?? take.length;
   frame = playing ? 0 : take.hit ?? 0;
   scrub.max = String(take.length - 1);
   button('hit').hidden = take.hit === undefined;

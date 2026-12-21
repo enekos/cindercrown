@@ -1,7 +1,7 @@
 import * as C from '../../../shared/constants.ts';
 import type { Player } from '../../../shared/types.ts';
 import { swingOf } from '../../../shared/combat.ts';
-import type { Figure } from './motion.ts';
+import { depthView, gaitAction, type Figure } from './motion.ts';
 import { swingIndex } from './strikes.ts';
 import type { Ctx } from './pixels.ts';
 
@@ -68,8 +68,8 @@ export function fighterFrame(a: Figure, p?: Player): [Clip, number] | undefined 
     && (a.st === C.ST_FREE || a.st === C.ST_WINDUP)) return;
   const hero = a.kind === C.K_HERO;
   const sub = hero || a.kind === C.K_BOSS || a.kind === C.K_REVENANT ? a.sub : 0;
-  const action = a.st === C.ST_FREE ? (Math.abs(a.vx) + Math.abs(a.vy) > 0.15 ? a.run ? 'run' : 'walk' : 'guard')
-    : actions[a.st];
+  const view = a.st === C.ST_ROLL || a.st === C.ST_AIR ? depthView(a) : undefined;
+  const action = a.st === C.ST_FREE ? gaitAction(a) : view ? actions[a.st] + '-' + view : actions[a.st];
   const key = [a.kind, sub, action, ''].join('/');
   if (action !== 'attack') {
     const clip = clips[key + '0'];

@@ -4,8 +4,18 @@ import { fileURLToPath } from 'node:url';
 export const assets = fileURLToPath(new URL('./assets', import.meta.url));
 
 const cycles = new Set(['guard', 'walk', 'run', 'scuttle', 'escape', 'hover']);
+const angles = ['up', 'up-right', 'down', 'down-right'];
+for (const gait of ['walk', 'run']) {
+  for (const view of angles) cycles.add(gait + '-' + view);
+}
+for (const gait of ['scuttle', 'escape', 'hover']) {
+  for (const view of ['up', 'down']) cycles.add(gait + '-' + view);
+}
 const motions = new Set([...cycles, 'attack', 'roll', 'jump', 'air-slash', 'spin', 'kneel',
   'cast', 'tackle', 'recoil', 'knockdown', 'get-up', 'mounted-strike']);
+for (const action of ['roll', 'jump']) {
+  for (const view of angles) motions.add(action + '-' + view);
+}
 const positive = n => Number.isInteger(n) && n > 0;
 const index = n => Number.isInteger(n) && n >= 0;
 

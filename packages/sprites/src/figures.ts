@@ -4,7 +4,8 @@ import { BACK_HEADS, GUARD_HEADS, LEAD_HEADS, HERO_TORSOS, LEAD_COATS, FEATHER, 
 import { BOSS_HEADS, FOE_HEADS, BOSS_COATS, FOE_COATS } from './foes.ts';
 import { INK, makeCanvas, rect, type Ctx } from './pixels.ts';
 import { lookOf, type Look, type Weapon } from './costumes.ts';
-import { poseOf, type Figure, type Pose } from './motion.ts';
+import { depthView, poseOf, strideTicks, type Figure, type Pose } from './motion.ts';
+import { depthStride, depthRoll } from './turns.ts';
 import { arm, fist, leg } from './limbs.ts';
 import { drawWeapon } from './weapons.ts';
 import { glint, trail } from './trails.ts';
@@ -40,6 +41,22 @@ export function drawFigure(g: Ctx, a: Figure, look: Look, footY: number, weapon:
     return;
   }
   if (clip && turned) g.scale(-1, 1);
+  const view = depthView(a);
+  // Match the sheet keys while carrying a pickup, riding, or waiting on the PNG.
+  const blocking = a.buf && (a.kind === C.K_SHIELD || a.kind === C.K_BOSS && a.sub === 2);
+  if (view && !blocking && salute === 1) {
+    const run = !!a.run && !mounted && a.st === C.ST_FREE;
+    const period = mounted ? 16 : strideTicks(a,run);
+    const n = Math.floor((a.t % period) * (run ? 10 : 8) / period);
+    g.scale(look.scale,look.scale);
+    if (a.st === C.ST_ROLL) depthRoll(g,a,view);
+    else {
+      const leap = a.st === C.ST_AIR ? Math.min(5,Math.max(0,Math.floor((6-a.vz)/2))) : undefined;
+      depthStride(g, a, view, leap ?? n, run, mounted, weapon, undefined, leap);
+    }
+    g.restore();
+    return;
+  }
   const pose = poseOf(a, look, weapon, mounted, player, salute);
   brush.clearRect(0, 0, cel.width, cel.height);
   brush.save();

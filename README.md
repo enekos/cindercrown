@@ -82,6 +82,9 @@ hero passes behind them. Turning upright pauses solo play. Online rooms keep run
 Run `npm run sprites` and open **dist/sprites.html** in a browser. The workshop works offline.
 Choose a fighter and a move, scrub the timeline, or use **Contact** to jump to the hit.
 **Onion skin** shows the poses two ticks either side. **Mirror** flips the preview only.
+Select **Walk up** to see a character recede or **Walk down** to see them approach.
+The **up-right** and **down-right** moves show three-quarter views. Mirror them to inspect
+the opposite direction. The workshop keeps the foot pivot and scale fixed for editing.
 
 The original cast is the default. To compare two complete sets of CC0 character art, select
 **Raider · CC0** or **Shield-bearer · CC0** in the workshop. Use `/?autoplay=1350&immortal&sprites=cc0`
@@ -141,6 +144,13 @@ hitstop and replays preserve the pose. `strikes.ts` holds the weapon and combo k
 combines these with `limbs.ts`, cloth, hair and `trails.ts` on a native pixel grid. `creatures.ts` handles
 mounts, wisps and the crab. `sheets.ts` plays the painted clips and replacements. Articulated
 poses cover jumps, spins, equipment changes and any clip still loading.
+
+`turns.ts` draws strides into and out of the lane, jumps and tucked rolls. The same stride
+keys drive the packed sheets and the live poses with pickup weapons. `saddle.ts` draws the
+mounts from these angles and layers their muzzles over the rider's boots on the approach.
+All five walk views use the same contact ticks so a turn preserves the planted foot.
+The game mirrors diagonal views and applies perspective around the foot pivot with
+`laneScale` in `motion.ts`. Combat ranges, pit edges and trap warnings stay in world coordinates.
 
 `backdrop.ts`, `roadside.ts` and `landmarks.ts` build the parallax layers.
 `terrain.ts` paints the road once per stage. `rifts.ts` and `sites.ts` use the pit and prop positions in

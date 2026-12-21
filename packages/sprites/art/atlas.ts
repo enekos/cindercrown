@@ -1,6 +1,9 @@
 import * as C from '../../../shared/constants.ts';
 import { lookOf } from '../src/costumes.ts';
-import { strideTicks } from '../src/motion.ts';
+import { depthViews, strideTicks } from '../src/motion.ts';
+import { depthStride } from '../src/turns.ts';
+import { quarterMount } from '../src/saddle.ts';
+import { stamp } from './ink.ts';
 import { makeCanvas, type Ctx } from '../src/pixels.ts';
 import { actors, artist } from './fighters.ts';
 import { crab, mount, wisp } from './beasts.ts';
@@ -110,6 +113,13 @@ export function paintRoster() {
         hold: boundary(n+1)-boundary(n),
         paint: g => paint(g,paceDrawing(model.guard,gait,n),n,undefined,gait),
       })));
+      for (const view of depthViews) {
+        sheet.add(gait+'-'+view,Array.from({length: count},(_,n) => ({
+          hold: boundary(n+1)-boundary(n),
+          paint: g => depthStride(g, model, view, n, gait === 'run', false, lookOf(model).weapon,
+            (brush,angle,len,draw) => stamp(brush,angle,len,1,draw)),
+        })));
+      }
     }
     model.moves.forEach(({cut,cels},combo) => {
       const wind = hero ? 0 : C.FOE[kind].windup;
@@ -139,16 +149,25 @@ export function paintRoster() {
     const sheet = atlas(name,kind,0,1);
     sheet.add('guard',frames(8,8,(g,n) => mount(g,kind,'guard',n*8)));
     sheet.add('walk',frames(8,2,(g,n) => mount(g,kind,'walk',n*2)));
+    for (const view of depthViews) {
+      sheet.add('walk-'+view,frames(8,2,(g,n) => quarterMount(g,kind,view,n)));
+    }
     sheet.add('mounted-strike',frames(ticks,1,(g,n) => mount(g,kind,'mounted-strike',n)),0,hit);
     sheets.push(sheet.finish());
   }
   const hoard = atlas('hoard-crab',C.K_CRAB,0,1);
   hoard.add('scuttle',frames(8,2,(g,n) => crab(g,n,false)));
   hoard.add('escape',frames(8,1,(g,n) => crab(g,n,true)));
+  for (const [view,dir] of [['up',-1],['down',1]] as const) {
+    hoard.add('scuttle-'+view,frames(8,2,(g,n) => crab(g,n,false,dir)));
+    hoard.add('escape-'+view,frames(8,1,(g,n) => crab(g,n,true,dir)));
+  }
   sheets.push(hoard.finish());
   for (const [sub,name] of ['cinder','willow','frost'].entries()) {
     const sprite = atlas(name+'-wisp',C.K_WISP,sub,1);
     sprite.add('hover',frames(8,3,(g,n) => wisp(g,sub,n,false)));
+    sprite.add('hover-up',frames(8,3,(g,n) => wisp(g,sub,n,false,-1)));
+    sprite.add('hover-down',frames(8,3,(g,n) => wisp(g,sub,n,false,1)));
     sprite.add('recoil',frames(8,2,(g,n) => wisp(g,sub,n,true)));
     sheets.push(sprite.finish());
   }

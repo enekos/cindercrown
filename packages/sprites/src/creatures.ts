@@ -2,6 +2,8 @@ import * as C from '../../../shared/constants.ts';
 import { HOUND, RAM, TOAD, HOARD, WISPS } from './details.ts';
 import { INK, line, oval, rect, type Ctx } from './pixels.ts';
 import { creatureFrame } from './sheets.ts';
+import { depthView } from './motion.ts';
+import { bounce, quarterMount } from './saddle.ts';
 import type { Actor } from '../../../shared/types.ts';
 
 type Beast = Pick<Actor, 'kind' | 'st' | 'face' | 't' | 'id'>;
@@ -37,12 +39,19 @@ export function drawMount(g: Ctx, m: Beast, rider?: Rider): number {
   const phase = Math.floor(t / (ram && attack ? 1 : 2)) % 8;
   const clock = moving || attack ? t : t + m.id * 3;
   const idle = Math.floor(clock / 8) % 8;
-  const bob = moving ? (ram || hound ? [0, 1, 0, -1, 0, 1, 0, -1] : [1, 2, 0, -3, -5, -4, -2, 0])[phase]
+  const bob = moving ? bounce(m.kind,phase)
     : [0, 0, 1, 1, 0, 0, -1, -1][idle];
   const nod = moving ? Math.sign(step[phase]) : Math.sign(step[idle]);
-  const seat = (ram ? 13 : hound ? 12 : 11) - bob;
+  const view = rider && depthView(rider);
+  const seat = (ram ? 13 : hound ? 12 : 11) - (view && air ? bounce(m.kind,phase)-2 : bob);
   g.save();
   g.scale(rider?.face ?? m.face, 1);
+  if (view) {
+    if (air) g.translate(0,-2);
+    if (!creatureFrame(g,m.kind,'walk-'+view,t)) quarterMount(g,m.kind,view,phase);
+    g.restore();
+    return seat;
+  }
   if (!air && (!attack || rider.kind === C.K_HERO) &&
     creatureFrame(g, m.kind, attack ? 'mounted-strike' : moving ? 'walk' : 'guard', clock)) {
     g.restore();
@@ -113,8 +122,12 @@ export function drawMount(g: Ctx, m: Beast, rider?: Rider): number {
   return seat;
 }
 
-export function drawCrab(g: Ctx, a: Pick<Actor, 't' | 'flash' | 'combo'>): void {
-  if (!a.flash && creatureFrame(g, C.K_CRAB, a.combo >= 4 ? 'escape' : 'scuttle', a.t)) return;
+function lane(vy = 0): string {
+  return vy < -.15 ? '-up' : vy > .15 ? '-down' : '';
+}
+
+export function drawCrab(g: Ctx, a: Pick<Actor, 't' | 'flash' | 'combo'> & {vy?: number}): void {
+  if (!a.flash && creatureFrame(g, C.K_CRAB, (a.combo >= 4 ? 'escape' : 'scuttle')+lane(a.vy), a.t)) return;
   const phase = Math.floor(a.t / (a.combo >= 4 ? 1 : 2)) % 8;
   const hop = a.flash ? -Math.ceil(a.flash / 2) : [0, 1, 0, -1][phase % 4];
   for (const dir of [-1, 1]) {
@@ -135,12 +148,12 @@ export function drawCrab(g: Ctx, a: Pick<Actor, 't' | 'flash' | 'combo'>): void 
   g.drawImage(HOARD, -7, -18 + hop);
 }
 
-export function drawWisp(g: Ctx, a: Pick<Actor, 't' | 'aiT' | 'id' | 'st'>, stage: number, color: string): void {
+export function drawWisp(g: Ctx, a: Pick<Actor, 't' | 'aiT' | 'id' | 'st' | 'vy'>, stage: number, color: string): void {
   const k = (Math.floor(a.t / 3) + a.id) % 8;
   const burst = a.aiT > C.FOE[C.K_WISP].cooldown - 8;
   const recoil = a.st === C.ST_HURT || a.st === C.ST_DOWN;
   const tint = stage === 1 ? 1 : stage === 3 ? 2 : 0;
-  if (!burst && creatureFrame(g, C.K_WISP, recoil ? 'recoil' : 'hover', a.t, tint)) return;
+  if (!burst && creatureFrame(g, C.K_WISP, recoil ? 'recoil' : 'hover'+lane(a.vy), a.t, tint)) return;
   const f = lift[k] - 2;
   for (const side of [-1, 1]) {
     for (let i = 0; i < (burst ? 9 : 5); i++) {

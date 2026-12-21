@@ -7,6 +7,42 @@ import type { Look, Weapon } from './costumes.ts';
 export type Figure = Pick<Actor, 'kind' | 'sub' | 'id' | 'face' | 'st' | 't' | 'vx' | 'vy' | 'vz' | 'z' |
   'run' | 'combo' | 'flash' | 'buf' | 'atkN'>;
 
+// Draw once facing screen right, mirror at the sole pivot for the other half
+// of the compass. The simulation compresses lane speed to 60% of ground speed.
+export const depthViews = ['up', 'up-right', 'down', 'down-right'] as const;
+export type DepthView = typeof depthViews[number];
+export function travelAngle(a: Pick<Figure, 'vx' | 'vy'>): number {
+  const across = Math.abs(a.vx), depth = Math.abs(a.vy) / .6;
+  if (Math.abs(a.vy) <= .15 || depth < across * .41) return 0;
+  return Math.sign(a.vy) * (across > depth * .41 ? 1 : 2);
+}
+
+export function depthView(a: Pick<Figure, 'vx' | 'vy' | 'st'>): DepthView | undefined {
+  const angle = travelAngle(a);
+  if (!angle || a.st !== C.ST_FREE && a.st !== C.ST_AIR && a.st !== C.ST_ROLL) return;
+  return angle === -2 ? 'up' : angle === 2 ? 'down' : angle < 0 ? 'up-right' : 'down-right';
+}
+
+// Each 45 degree change gets two ticks. Keep this purely visual so hitstop,
+// changing lanes and reversing course never delay attacks or alter velocity.
+export function turnStep(previous: number, target: number, elapsed: number): number {
+  const turns = Math.max(0, Math.floor(elapsed/2));
+  return previous + Math.sign(target-previous) * Math.min(turns,Math.abs(target-previous));
+}
+
+export function gaitAction(a: Pick<Figure, 'vx' | 'vy' | 'st' | 'run'>): string {
+  if (Math.abs(a.vx) + Math.abs(a.vy) <= .15) return 'guard';
+  const view = depthView(a);
+  return (a.run ? 'run' : 'walk') + (view ? '-' + view : '');
+}
+
+// Project height about the ground mark. Quantizing the lens to roughly
+// one pixel per hero keeps tiny network corrections from flickering.
+export function laneScale(y: number): number {
+  const depth = Math.max(0, Math.min(1, y / C.DEPTH));
+  return Math.round(48 * (.92 / (1 - .215 * depth))) / 48;
+}
+
 export type Foot = readonly [x: number, lift: number];
 export interface Pose {
   key: Key;

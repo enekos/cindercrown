@@ -2,8 +2,9 @@ import * as C from '../shared/constants.ts';
 import { boonLevel, boonOption, byId, isFoe, isMount } from '../shared/simulation.ts';
 import type { Actor, Item, Player, RevenantInfo, RosterEntry, State } from '../shared/types.ts';
 import { CLASS_COLORS, ELEMENT_COLORS, HERO_HEADS, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
-  drawWeapon, drawWisp, lookOf, preloadSheets, spark } from '@cindercrown/sprites';
+  bridle, drawWeapon, drawWisp, lookOf, preloadSheets, spark } from '@cindercrown/sprites';
 import { INK, makeCanvas, outline, pixels, rect } from '@cindercrown/sprites/pixels';
+import { laneScale, strideTicks, travelAngle, turnStep } from '@cindercrown/sprites/motion';
 import { drawRubble } from './sites.ts';
 import { trapFloors } from './machines.ts';
 import { traps } from '../shared/encounters.ts';
@@ -71,7 +72,8 @@ export class Renderer {
   private particles: Particle[] = [];
   private floaters: Floater[] = [];
   private bursts: Burst[] = [];
-  private seen = new Map<number, Pick<Actor, 'hp'|'st'|'atkN'|'kind'|'sub'|'x'|'y'|'z'|'frz'|'buf'|'t'|'face'>>();
+  private seen = new Map<number, Pick<Actor, 'hp'|'st'|'atkN'|'kind'|'sub'|'x'|'y'|'z'|'frz'|'buf'|'t'|'face'>
+    & { angle: number; turned: number }>();
   private seenItems = new Map<number, { kind: number; a: number; c: number; x: number; y: number; z: number }>();
   private lastStage = -1;
   private lastPhase = -1;
@@ -250,7 +252,23 @@ export class Renderer {
           if (a.st === C.ST_WINDUP && a.kind === C.K_BOMBER) play('fuse');
         }
       }
-      this.seen.set(a.id, { hp, st: a.st, atkN: a.atkN, kind: a.kind, sub: a.sub, x: a.x, y: a.y, z: a.z, frz: a.frz, buf: a.buf, t: a.t, face: a.face });
+      const target = travelAngle(a);
+      const angle = p && p.st === C.ST_FREE && a.st === C.ST_FREE && a.t >= p.t
+        ? turnStep(p.angle,target,a.t-p.turned) : target;
+      // Do not bank time in a settled stance. The first turn out of a long
+      // guard should still show the intervening three-quarter drawing.
+      const turned = angle !== target && p && p.angle === angle && p.st === a.st && a.t >= p.t ? p.turned : a.t;
+      if (p && a.kind === C.K_HERO && a.st === C.ST_FREE && p.st === C.ST_FREE && !a.z &&
+        !a.frz && a.t > p.t && (a.x !== p.x || a.y !== p.y) && (a.mount || a.sub !== C.CLS_RIME)) {
+        const cycle = a.mount ? 16 : strideTicks(a,!!a.run);
+        const beat = Math.floor(a.t*2/cycle);
+        if (beat !== Math.floor(p.t*2/cycle)) {
+          const side = beat%2 ? -1 : 1;
+          this.dust(a.x - a.vx*4 + (angle ? side*4 : 0), a.y-a.vy*5, a.mount || a.run ? 3 : 1);
+        }
+      }
+      this.seen.set(a.id, { hp, st: a.st, atkN: a.atkN, kind: a.kind, sub: a.sub, x: a.x, y: a.y, z: a.z,
+        frz: a.frz, buf: a.buf, t: a.t, face: a.face, angle, turned });
     }
     for (const [id, p] of this.seen) {
       if (now.has(id)) continue;
@@ -401,7 +419,7 @@ export class Renderer {
     }
     for (const a of s.actors) {
       if (a.rider && byId(s, a.rider)) continue; // ridden mounts draw with their rider
-      list.push({ y: a.y, draw: () => this.drawActor(view, a, cam) });
+      list.push({ y: a.y + (view.offsets.get(a.id)?.y ?? 0), draw: () => this.drawActor(view, a, cam) });
     }
     list.sort((p, q) => p.y - q.y);
     this.marker = null;
@@ -485,11 +503,18 @@ export class Renderer {
 
   private drawShadow(x: number, y: number, z: number, w: number): void {
     const g = this.main;
-    const k = Math.max(0.35, 1 - Math.max(0, z) / 160);
-    g.fillStyle = 'rgba(0,0,0,0.38)';
+    const k = Math.max(0.35, 1 - Math.max(0, z) / 130);
+    const cx = Math.round(x), cy = Math.round(C.GROUND_TOP + y + 1);
+    g.fillStyle = 'rgba(14,5,21,0.30)';
     g.beginPath();
-    g.ellipse(Math.round(x), Math.round(C.GROUND_TOP + y + 1), w * k, w * k * 0.3, 0, 0, 7);
+    g.ellipse(cx, cy, w * k, w * k * 0.31, 0, 0, 7);
     g.fill();
+    if (z < 12 && w >= 9) {
+      g.fillStyle = 'rgba(7,3,14,0.46)';
+      g.beginPath();
+      g.ellipse(cx,cy,w*.75,Math.max(1,w*.15),0,0,7);
+      g.fill();
+    }
   }
 
   /** Paint into the scratch sprite, then stamp it with a one-pixel outline (and optional tint). */
@@ -517,21 +542,39 @@ export class Renderer {
     sl.globalCompositeOperation = 'source-over';
   }
 
-  private stamp(x: number, y: number, edge: string, frozen = false, alpha = 1): void {
+  private stamp(x: number, y: number, edge: string, frozen = false, alpha = 1, scale = 1, altitude?: number): void {
     const g = this.main;
     this.g = g;
-    const dx = x - OX;
-    const dy = y - OY;
-    g.globalAlpha = alpha;
+    g.save();
+    g.translate(x,y);
+    g.scale(scale,scale);
     this.tint(edge);
-    outline(g, this.sil, dx, dy);
-    g.drawImage(this.spr, dx, dy);
+    if (altitude !== undefined) {
+      // The ground projection follows the actual pose, including raised
+      // weapons and mounts. The shadow stays on the road during a jump.
+      g.save();
+      g.globalAlpha = .38 * alpha * Math.max(.25,1-altitude/105);
+      g.translate(-altitude*.29,altitude/scale);
+      g.transform(1,0,.37,.24,0,0);
+      g.drawImage(this.sil,-OX,-OY);
+      g.restore();
+    }
+    g.globalAlpha = alpha;
+    outline(g, this.sil, -OX, -OY);
+    if (altitude !== undefined && !frozen) {
+      // Pick out the top edges facing the stage lights.
+      this.tint(scale < 1 ? '#abc3ff' : '#ffcc74');
+      g.globalAlpha = .29 * alpha;
+      g.drawImage(this.sil,1-OX,-1-OY);
+      g.globalAlpha = alpha;
+    }
+    g.drawImage(this.spr, -OX, -OY);
     if (frozen) {
       this.tint('#aee4ff');
       g.globalAlpha = 0.6 * alpha;
-      g.drawImage(this.sil, dx, dy);
+      g.drawImage(this.sil, -OX, -OY);
     }
-    g.globalAlpha = 1;
+    g.restore();
   }
 
   private drawActor(view: View, a: Actor, cam: number): void {
@@ -540,33 +583,36 @@ export class Renderer {
     const wx = a.x + (off?.x ?? 0);
     const wy = a.y + (off?.y ?? 0);
     const wz = a.z + (off?.z ?? 0);
+    const scale = laneScale(wy);
     const x = Math.round(wx - cam);
     if (x < -120 || x > C.VIEW_W + 90) return;
     const g = this.main;
     if (isMount(a.kind)) {
-      this.drawShadow(x, wy, 0, 15);
+      this.drawShadow(x, wy, wz, 15*scale);
       this.begin();
       drawMount(this.sp, a);
-      this.stamp(x, Math.round(C.GROUND_TOP + wy - Math.max(0, wz)), OUTLINE);
+      this.stamp(x, Math.round(C.GROUND_TOP + wy - Math.max(0, wz)), OUTLINE, false, 1, scale, wz);
       return;
     }
     if (a.kind === C.K_CRAB) {
-      this.drawShadow(x, wy, 0, 9);
+      this.drawShadow(x, wy, 0, 9*scale);
       this.begin();
       drawCrab(this.sp, a);
       if (a.flash > 2) this.tone('#ffffffaf');
-      this.stamp(x, Math.round(C.GROUND_TOP + wy), OUTLINE);
+      this.stamp(x, Math.round(C.GROUND_TOP + wy), OUTLINE, false, 1, scale, 0);
       return;
     }
     if (a.kind === C.K_PROP) {
-      this.drawShadow(x, wy, 0, a.sub >= C.PROP_BARRIER ? 18 : 10);
+      // Rails and linked pylons must line up with their world-space marks.
+      const propScale = a.sub === C.PROP_SAW || a.sub === C.PROP_PYLON ? 1 : scale;
+      this.drawShadow(x, wy, 0, (a.sub >= C.PROP_BARRIER ? 18 : 10)*propScale);
       this.begin();
       paintProp(this.sp, a, s.tick, s.stage);
       if (a.flash > 3 || (!a.hp && (a.sub === C.PROP_KEG || a.sub === C.PROP_CRYSTAL) && (a.t & 4))) this.tone('#ffffffb0');
       if (!a.hp && (a.sub === C.PROP_BELL || a.sub === C.PROP_CANNON) && !a.t) this.tone('#30233977');
       const obscures = a.sub !== C.PROP_SPIKES && !(a.sub === C.PROP_CAGE && !a.hp) && s.actors.some(v => v.kind === C.K_HERO &&
         Math.abs(v.x - a.x) < (a.sub >= C.PROP_BARRIER ? 25 : 16) && v.y < a.y && a.y - v.y + v.z < 42);
-      this.stamp(x + (a.flash > 0 ? (a.flash & 1 ? 1 : -1) : 0), Math.round(C.GROUND_TOP + wy), OUTLINE, false, obscures ? 0.47 : 1);
+      this.stamp(x + (a.flash > 0 ? (a.flash & 1 ? 1 : -1) : 0), Math.round(C.GROUND_TOP + wy), OUTLINE, false, obscures ? 0.47 : 1, propScale);
       if (a.sub === C.PROP_CRYSTAL || (a.hp && a.sub === C.PROP_BELL)) {
         this.amb.glow(g, x, C.GROUND_TOP + wy - 18, 23, a.sub === C.PROP_CRYSTAL ? '#46deff' : '#76ff91', 0.35);
       }
@@ -574,14 +620,14 @@ export class Renderer {
       return;
     }
     if (a.kind === C.K_WISP) {
-      this.drawShadow(x, wy, wz, 5);
-      this.drawWisp(a, x, Math.round(C.GROUND_TOP + wy - wz), s);
+      this.drawShadow(x, wy, wz, 5*scale);
+      this.drawWisp(a, x, Math.round(C.GROUND_TOP + wy - wz), s, scale);
       return;
     }
     const blink = a.kind === C.K_HERO && a.inv > 0 && a.st !== C.ST_DOWN && a.st !== C.ST_ROLL && (s.tick & 3) < 2;
     const mount = byId(s, a.mount);
     const look = lookOf(a);
-    if (a.st !== C.ST_FALL) this.drawShadow(x, wy, wz, mount ? 20 : 10 * look.scale + 4);
+    if (a.st !== C.ST_FALL) this.drawShadow(x, wy, wz, scale * (mount ? 20 : 10 * look.scale + 4));
     if (a.st === C.ST_DEAD && a.t > 30 && (a.t & 3) < 2) return;
     const footY = Math.round(C.GROUND_TOP + wy - wz);
     const p = a.kind === C.K_HERO ? s.players.find((q) => q.slot === a.slot) : undefined;
@@ -592,7 +638,6 @@ export class Renderer {
     if (a.burn > 0 && this.frame % 3 === 0) {
       this.particles.push({ x: wx + (Math.random() - 0.5) * 10, y: wy, z: wz + 8 + Math.random() * 20, vx: 0, vy: 0, vz: 0.9, life: 0, max: 18, color: Math.random() < 0.5 ? '#ff6a2a' : '#ffd24a', size: 1.5, grav: 0 });
     }
-    if (a.run && a.z <= 0 && a.st === C.ST_FREE && this.frame % 5 === 0) this.dust(wx - a.face * 6, wy, 1);
     if (p && p.shards > 0 && this.frame % 6 === 0) {
       this.particles.push({ x: wx + (Math.random() - 0.5) * 12, y: wy, z: wz + Math.random() * 26, vx: 0, vy: 0, vz: 0.4, life: 0, max: 20, color: '#ff7be8', size: 1, grav: 0 });
     }
@@ -607,16 +652,25 @@ export class Renderer {
         drawFigure(this.sp, { ...a, t: Math.max(0, a.t - lag) }, look, 0, look.weapon, color, p);
         this.tint(color);
         g.globalAlpha = lag === 6 ? 0.18 : 0.4;
-        g.drawImage(this.sil, Math.round(x - a.vx * lag) - OX, Math.round(footY - a.vy * lag) - OY);
+        const trail = laneScale(wy-a.vy*lag);
+        g.save();
+        g.translate(Math.round(x - a.vx * lag), Math.round(footY - a.vy * lag));
+        g.scale(trail,trail);
+        g.drawImage(this.sil,-OX,-OY);
+        g.restore();
       }
       g.globalAlpha = 1;
     }
     this.begin();
-    const seat = mount ? drawMount(this.sp, mount, a) : 0;
+    const angle = this.seen.get(a.id)!.angle;
+    const pose = a.st === C.ST_FREE && angle !== travelAngle(a)
+      ? { ...a, vx: Math.abs(angle) === 2 ? 0 : a.face, vy: Math.sign(angle)*.6 } : a;
+    const seat = mount ? drawMount(this.sp, mount, pose) : 0;
     const weapon = p && WEAPON_SPRITE[p.wpn] || look.weapon;
     const color = a.kind === C.K_HERO ? (p && p.wpn ? WEAPON_COLOR[p.wpn] : ELEMENT_COLORS[a.sub])
       : a.kind === C.K_REVENANT ? '#ff4be0' : look.trim;
-    drawFigure(this.sp, a, look, -seat, weapon, color, p, this.study);
+    drawFigure(this.sp, pose, look, -seat, weapon, color, p, this.study);
+    if (mount) bridle(this.sp, mount.kind, pose);
     const clip = a.st === C.ST_FALL;
     if (clip) {
       g.save();
@@ -629,44 +683,61 @@ export class Renderer {
     if (flash || a.kind === C.K_REVENANT) {
       this.tone(flash ? '#fffaffb0' : '#69149b80');
     }
-    this.stamp(x, footY, edge, a.frz > 0, blink ? 0.78 : 1);
+    this.stamp(x, footY, edge, a.frz > 0, blink ? 0.78 : 1, scale, clip ? undefined : Math.max(0,wz));
     if (clip) g.restore();
 
+    const crown = footY - (seat + (look.leg + look.torso + look.head) * look.scale)*scale;
     if (!clip && a.flash > 0) {
-      blit(g, spark, (7 - a.flash) * 2, x + a.face * 4, footY - seat - Math.round((look.leg + 5) * look.scale));
+      blit(g, spark, (7 - a.flash) * 2, x + a.face * 4, footY - Math.round((seat + (look.leg + 5) * look.scale)*scale));
     }
     if (a.st === C.ST_WINDUP && a.kind !== C.K_BOMBER) {
-      const ty = Math.round(footY - seat - (look.leg + look.torso + look.head) * look.scale - 14);
+      const ty = Math.round(crown - 14);
       rect(g, INK, x - 2, ty - 1, 5, 10);
       rect(g, (a.t & 4) ? '#ff5b38' : '#ffda67', x - 1, ty, 3, 5);
       rect(g, '#ffdc6b', x - 1, ty + 6, 3, 2);
     }
     if (a.frz > 0 && this.frame % 8 === 0) this.particles.push({ x: wx + (Math.random() - 0.5) * 14, y: wy, z: wz + Math.random() * 30, vx: 0, vy: 0, vz: -0.2, life: 0, max: 20, color: '#eaf8ff', size: 1, grav: 0 });
     if (a.kind === C.K_HERO && a.slot === view.you && !view.attract && !clip) {
-      const ty = footY - seat - (look.leg + look.torso + look.head) * look.scale - 9 + Math.round(Math.sin(this.frame * 0.15));
+      const ty = crown - 9 + Math.round(Math.sin(this.frame * 0.15));
       this.marker = { x, y: Math.round(ty), color: CLASS_COLORS[a.sub] };
     }
     if (isFoe(a.kind) && a.kind !== C.K_BOSS && a.kind !== C.K_REVENANT && a.hp < a.maxHp && a.hp > 0) {
       const w = 16;
-      const ty = Math.round(footY - seat - (look.leg + look.torso + look.head) * look.scale) - 6;
+      const ty = Math.round(crown) - 6;
       g.fillStyle = '#1a1014'; g.fillRect(x - w / 2 - 1, ty - 1, w + 2, 4);
       g.fillStyle = a.frz > 0 ? '#8fd8ff' : '#e0483a'; g.fillRect(x - w / 2, ty, Math.round(w * a.hp / a.maxHp), 2);
     }
     if (a.kind === C.K_BOMBER && a.st === C.ST_WINDUP) this.amb.glow(g, x, footY - 20, 20 + a.t * 0.6, 'rgba(255,90,40,0.7)', (a.t & 3) < 2 ? 0.9 : 0.4);
   }
 
-  private drawWisp(a: Actor, x: number, y: number, s: State): void {
+  private drawWisp(a: Actor, x: number, y: number, s: State, scale: number): void {
     const g = this.main;
     const color = s.stage === 1 ? '#9dff7a' : s.stage === 3 ? '#bfeaff' : '#ffb85a';
     this.amb.glow(g, x, y - 5, 20, color, a.frz > 0 ? 0.3 : 0.8);
     this.begin();
     drawWisp(this.sp, a, s.stage, color);
     if (a.flash > 2) this.tone('#ffffff');
-    this.stamp(x, y, INK, a.frz > 0);
+    this.stamp(x, y, INK, a.frz > 0, 1, scale, a.z);
     if (this.frame % 4 === 0) this.particles.push({ x: a.x, y: a.y, z: a.z + 2, vx: 0, vy: 0, vz: -0.2, life: 0, max: 14, color, size: 1, grav: 0 });
   }
 
   private drawItem(s: State, it: Item, cam: number): void {
+    const g = this.main;
+    const solid = it.kind === C.IT_FLASK || it.kind === C.IT_BREAD || it.kind === C.IT_SHARD ||
+      it.kind === C.IT_RUNE || it.kind === C.IT_WEAPON || it.kind === C.IT_PROJ;
+    if (solid) {
+      const x = Math.round(it.x-cam), y = Math.round(C.GROUND_TOP+it.y-it.z);
+      const scale = laneScale(it.y);
+      g.save();
+      g.translate(x,y);
+      g.scale(scale,scale);
+      g.translate(-x,-y);
+    }
+    this.paintItem(s,it,cam);
+    if (solid) g.restore();
+  }
+
+  private paintItem(s: State, it: Item, cam: number): void {
     const g = this.main;
     this.g = g;
     const x = Math.round(it.x - cam);
