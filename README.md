@@ -59,8 +59,10 @@ Open **Solo Hearth** under the hero cards. Start with one spark. Pick **Vigor** 
 The fire in the middle of the map shows your starting stats, best score, stages cleared and wins.
 
 - **Levels.** Solo starts with 15 extra HP, two flasks and 15% damage reduction. Score points, clear
-  stages and finish runs to earn XP. Even a scoreless defeat earns your first level. Each level up to 40
-  grants 3 HP, 1% more damage and a spark. Health and damage increases apply during the run.
+  stages and finish runs to earn XP. Level 2 costs 100 XP. Each following level costs 15 XP more
+  than the previous one. A scoreless defeat earns 67 XP. Each level up to 40 grants 3 HP, 1% more
+  damage and a spark. Health and damage increases apply during the run. Existing saves keep their
+  level and progress toward the next one.
 - **Paths.** Spend a spark on a star connected to the fire or another lit star. Follow the four
   routes and their shortcuts to stack permanent boons and unlock the four spells at the corners.
   The boons you pick between stages last for the current run.

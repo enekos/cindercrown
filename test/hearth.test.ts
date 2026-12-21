@@ -65,26 +65,65 @@ test('J can ride and attack while mounted, Down + J dismounts, jump + J still sp
   assert.equal(next.a.st,C.ST_SPIN);
 });
 
-test('a zero-score defeat pays once, levels every hero and grows the starter crop',()=>{
+test('a scoreless defeat and the starter harvest leave the first level just within reach',()=>{
   const {s,run,home} = setup();
   assert.equal(run.observe(home,s),false);
   assert.equal(home.day,1);
   s.phase = C.PH_WIPE;
   run.observe(home,s);
   const save = JSON.stringify(home);
-  assert.equal(levelOf(home),2);
-  assert.equal(home.sparks,2);
+  assert.equal(home.xp,67);
+  assert.equal(levelOf(home),1);
+  assert.equal(home.sparks,1);
   assert.equal(home.ore,1);
   assert.ok(ready(home,0));
   for (let i=0;i<600;i++) { step(s); assert.equal(run.observe(home,s),false); }
   assert.equal(JSON.stringify(home),save);
   const reloaded = readHome(save);
   assert.deepEqual(reloaded,home);
+  assert.ok(harvest(reloaded,0));
+  assert.equal(reloaded.xp,97);
+  assert.equal(levelOf(reloaded),1);
+  const next = setup(reloaded);
+  next.p.score = DAY_SCORE;
+  next.run.observe(reloaded,next.s);
+  assert.equal(levelOf(reloaded),2);
+  assert.equal(reloaded.sparks,2);
   for (let cls=0; cls<4; cls++) {
     const {a,p} = setup(reloaded,cls);
     assert.equal(a.maxHp,C.HERO[cls].hp+18);
     assert.equal(p.flasks,2);
     assert.ok(canCast(reloaded,C.OAK_WARD,cls));
+  }
+});
+
+test('solo levels start at 100 XP and cost 15 more at every step',()=>{
+  const home = newHome();
+  assert.equal(xpAt(1),0);
+  for (let lv=1;lv<LAST_LEVEL;lv++) {
+    assert.equal(xpAt(lv+1)-xpAt(lv),100+15*(lv-1));
+    home.xp=xpAt(lv+1)-1;
+    assert.equal(levelOf(home),lv);
+    home.xp++;
+    assert.equal(levelOf(home),lv+1);
+  }
+});
+
+test('older saves keep their level, partial progress and spent sparks across reloads',()=>{
+  const oldXpAt = (level:number) => (level-1)*(40+5*(level-1));
+  for (let lv=1;lv<=LAST_LEVEL;lv++) {
+    const cost=oldXpAt(lv+1)-oldXpAt(lv);
+    for (const progress of [0,Math.floor(cost/2),cost-1]) {
+      const saved = readHome(JSON.stringify({ xp:oldXpAt(lv)+progress, sparks:0, stars:[0,1] }));
+      assert.equal(levelOf(saved),lv);
+      if (lv<LAST_LEVEL) {
+        const distance=(saved.xp-xpAt(lv))/(xpAt(lv+1)-xpAt(lv));
+        assert.ok(Math.abs(distance-progress/cost)<=.005);
+      }
+      assert.equal(saved.sparks,0);
+      assert.deepEqual(saved.stars,[0,1]);
+      assert.deepEqual(readHome(JSON.stringify(saved)),saved);
+    }
   }
 });
 
@@ -99,9 +138,12 @@ test('day, XP, equipment and stage rewards are incremental across checkpoints an
   const start = a.maxHp;
   p.score = 8600;
   run.observe(home,s);
+  assert.equal(a.maxHp,start);
+  p.score = 220*(xpAt(2)-12);
+  run.observe(home,s);
   assert.ok(a.maxHp>start);
   assert.equal(a.hp,a.maxHp);
-  assert.equal(home.ore,2);
+  assert.equal(home.ore,3);
   s.phase = C.PH_CLEAR;
   run.observe(home,s);
   const banked = JSON.stringify(home);
@@ -118,7 +160,7 @@ test('day, XP, equipment and stage rewards are incremental across checkpoints an
   assert.equal(home.stages,5);
   assert.equal(home.day,2);
   assert.deepEqual(run.finds,[7]);
-  assert.equal(home.ore,12);
+  assert.equal(home.ore,13);
   assert.equal(run.observe(home,s),false);
 });
 

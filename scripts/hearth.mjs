@@ -1,6 +1,7 @@
 // Browser round trip in a new, isolated profile. No server save or room required.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { levelOf } from '../client/progression.ts';
 
 const base = process.argv[2] ?? 'http://127.0.0.1:8794';
 const browser = await chromium.launch({ channel: 'chrome' });
@@ -22,6 +23,7 @@ try {
   const seen = word => page.waitForFunction(w=>window.words.has(w),word);
   await page.goto(base);
   await click('Solo Hearth');
+  assert.equal(await page.locator('.homeXP').textContent(),'0 / 100 XP');
   await click('Light for 1 spark');
   assert.deepEqual((await save()).stars,[0,1]);
   await page.click('#homeStart');
@@ -53,20 +55,35 @@ try {
   });
   await page.locator('#hearth[open]').waitFor({timeout:60000});
   const result = await save();
-  assert.ok(result.xp>=55 && result.sparks>0 && result.day===2 && result.ore>0);
+  assert.ok(result.xp>=67 && result.day===2 && result.ore>0);
+  assert.equal(result.sparks,levelOf(result)-1); // The starter spark was spent on Vigor.
   await click('Garden');
   await page.locator('#homeInfo button').filter({hasText:'Harvest'}).click();
   await page.locator('#homeInfo button').filter({hasText:'Ironberry'}).click();
   const after = await save();
   assert.equal(after.xp,result.xp+30);
+  assert.equal(after.sparks,levelOf(after)-1);
   assert.deepEqual(after.plots[0],{crop:1,planted:2});
   await page.reload();
   assert.deepEqual(await save(),after);
   await page.goto(base+'/?autoplay=1800');
   await page.waitForTimeout(300);
   assert.deepEqual(await save(),after);
+  // An old level 9 save with 50 of 125 XP should still be 40% of the way to level 10.
+  await page.evaluate(()=>localStorage.setItem('cc.hearth.v1', JSON.stringify({xp:690, sparks:3})));
+  await page.goto(base);
+  await click('Solo Hearth');
+  assert.equal(await page.locator('.homeXP').textContent(),'88 / 220 XP');
+  await click('Light for 1 spark');
+  const upgraded = await save();
+  assert.equal(levelOf(upgraded),9);
+  assert.equal(upgraded.sparks,2);
+  await page.reload();
+  await click('Solo Hearth');
+  assert.equal(await page.locator('.homeXP').textContent(),'88 / 220 XP');
+  assert.deepEqual(await save(),upgraded);
   assert.deepEqual(errors,[]);
-  console.log('Solo save, restart, J attack, defeat, harvest, replant and autoplay isolation passed.');
+  console.log('Solo save, restart, J attack, defeat, garden, autoplay isolation and XP migration passed.');
 } finally {
   await browser.close();
 }

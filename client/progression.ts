@@ -65,6 +65,7 @@ export function awaken(h: Home, i: number): boolean {
 
 interface Plot { crop: number; planted: number }
 export interface Home {
+  xpCurve: 2;
   xp: number; sparks: number; ore: number; day: number;
   best: number; stages: number; wins: number;
   stars: number[]; ranks: number[]; weapon: number; veil: number;
@@ -73,7 +74,7 @@ export interface Home {
 
 export function newHome(): Home {
   return {
-    xp: 0, sparks: 1, ore: 0, day: 1, best: 0, stages: 0, wins: 0, veil: 0,
+    xpCurve: 2, xp: 0, sparks: 1, ore: 0, day: 1, best: 0, stages: 0, wins: 0, veil: 0,
     stars: [0], ranks: C.WEAPONS.map(() => 0), weapon: 0, trained: 0, spell: 0,
     plots: PLOT_LEVELS.map((_,i) => ({ crop: i ? -1 : 0, planted: 1 })),
   };
@@ -106,13 +107,29 @@ export function forge(home: Home, id: number): boolean {
 }
 
 export function xpAt(level: number): number {
-  return (level - 1) * (40 + 5 * (level - 1));
+  // Cumulative cost of 100 XP for level 2, then 15 more per level.
+  const steps = level - 1;
+  return 100 * steps + 15 * steps * (steps - 1) / 2;
+}
+
+function levelFor(xp: number, threshold: typeof xpAt): number {
+  let level = 1;
+  while (level < LAST_LEVEL && xp >= threshold(level + 1)) level++;
+  return level;
 }
 
 export function levelOf(home: Home): number {
-  let level = 1;
-  while (level < LAST_LEVEL && home.xp >= xpAt(level + 1)) level++;
-  return level;
+  return levelFor(home.xp, xpAt);
+}
+
+// Keep the level and the filled portion of the XP bar on pre-curve saves.
+// The player already received the sparks for those levels.
+function migrateXp(xp: number): number {
+  const oldXpAt = (level: number) => (level - 1) * (40 + 5 * (level - 1));
+  const level = levelFor(xp, oldXpAt);
+  if (level === LAST_LEVEL) return Math.max(xp, xpAt(LAST_LEVEL));
+  const fraction = (xp - oldXpAt(level)) / (oldXpAt(level + 1) - oldXpAt(level));
+  return xpAt(level) + Math.round(fraction * (xpAt(level + 1) - xpAt(level)));
 }
 
 function earn(home: Home, amount: number): void {
@@ -151,6 +168,7 @@ export function readHome(raw: string | null): Home {
   for (const key of ['xp','sparks','ore','day','best','stages','wins','trained'] as const) {
     if (valid(data[key])) home[key] = data[key];
   }
+  if (data.xpCurve === undefined) home.xp = migrateXp(home.xp);
   home.day = Math.max(1, home.day);
   home.ranks = home.ranks.map((_, i) => i && valid(data.ranks?.[i], MAX_RANK) ? data.ranks[i] : 0);
   home.weapon = valid(data.weapon) && home.ranks[data.weapon] ? data.weapon : 0;
