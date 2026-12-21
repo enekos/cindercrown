@@ -7,67 +7,69 @@ const alloy = {
   h: '#bed7e5', m: '#8297ae', d: '#495175', D: '#313151', s: '#794330',
 };
 
-const hammer = pixels({ ...alloy, v: '#147051', l: '#7ddd66', j: '#eaff8d' }, `
-..................wwwwwwwww
-.................whhhhhhhhmh
-.................mGGGGGGGGgm
-.................dbgggggggbd
-..................DmmggmmDd
-..................dhgllghmd
-.g.............g..dgljjlgmd
-GgbggbggbggbgggGgbgvlwwjvgbG
-gbsssssssssssssgbsbvlwljvgbg
-.bBBBBBBBBBBBBBb..Dgvljlgdd
-..................DmbvvbmdD
-..................DddggddDD
-.................dGGGGGGGGgm
-.................mbgggggggbd
-.................dhmmmmmmmdD
-..................ddddddddD`);
+// The four signature weapons share the original grip coordinates. Bright
+// bevels trace the cutting edge even when a strike turns through the dark.
+const hammer = pixels({ ...alloy, v:'#13635b', l:'#50ca91', j:'#deffb1' }, `
+  ...............DwwwwwwwwwwwwD
+  ...............whhhwwhhhhhhhm
+  ...............hmmhmmmmmmddmd
+  ...............GggGGGGggggggb
+  ...............bDgddmGdmmdgbD
+  ...............DmgdhGDGdmdgmD
+  ...............DhghGbjbGhbgmD
+  .ggbbbbbbbbbbggGhgGbjwjbGdgmg
+  GgsssbsbsbsbsgGghgbGblbGmdgmg
+  gbBBBbBbBbBbBbbDmgdmGbGdmdgmD
+  .b............DDdgdddGdDddgdD
+  ...............DbgbbbgbbbbgbD
+  ...............GGggGGGGgggggb
+  ...............whhhhhhhmmmmdD
+  ...............hmmmmmmmmddddd
+  ...............DddddddddddddD`);
 
-const sabre = pixels({ ...alloy, r: '#ee3433', o: '#ff8322' }, `
-........g...............w
-........Gg............wwG
-........gGg........wwwGGo
-.........gGwwwwwwwwGGGor
-.g.....G.gGgGGGGGGGoor
-gGbbbbbbGgGboooooorr
-.grBrBrbgGgbrrrrr
-........gbg
-.......gb
-......b`);
+const sabre = pixels({ ...alloy, r:'#b32235', o:'#ff8830' }, `
+  ..........................w
+  ........G...............wG
+  .......gGg...........wwGGg
+  ........gG.......wwwwGGgb
+  ..G....b.gGwwwwwwGGGggo
+  GggbBbBbGGggggggggob
+  b..GrrrGgGboooobb
+  .gG....gGg
+  ..gGgggGb
+  ...bbbb`);
 
-const spear = pixels({ ...alloy, c: '#5fdfff', l: '#4953bf' }, `
-...................................c..c
-..................................cc.GGwww
-...................................GGwwwwwwwww
-.gg........g...............g..gg.ccgGwwccccccwwwww
-GGggmmmmmmmgmmmlgllgllglllgGggGGggGgccccchhhhhhhwwwww
-.gbddddddddbdddlblblbllbllbgllbblllgGllllcccccc
-...................................GGhhhhh
-..................................cl.gglll
-.................................cl`);
+const spear = pixels({ ...alloy, c:'#4ee6ff', l:'#4353dc' }, `
+  ..................................G..w
+  .................................GG.ww..w
+  .................................ggGwcwwwww
+  .G.......g......gg..g...gg...g..bGGGccccccwwwwwwwww
+  GgGhhhmhhGmhmhhhGGhhGhhhGGhhgGGggGgwwwwwwwwwwwwwwwwww
+  .gbddddddgddddddbbddgbddbbdddgGbgGgllllccccccwwwwwwww
+  .................................gbGlllddddll
+  .................................bG.ll..l
+  ..................................G..l`);
 
-const glaive = pixels({ ...alloy, c: '#6afff4', l: '#239cb4', p: '#8269ca' }, `
-...........................chhwwwwww
-........................ccwwwwwwwc
-.......................cwwwwwcll
-......................cwwwcccl
-......................wwccll
-......................wccl.........w
-......................wcll..l.....wc
-.c....................wcclcl.....wwl
-chhppppppppppppppppphccwchhwc...wwl
-hwhhhllhllhllhllhllhcwwwwwwwwccwwcl
-.cddddddddddddddddddllhwchhwccwwcl
-......................lcccllccwcl
-.......................lccccccl
-......................llccclll
-.....................lccccl
-...................ccwwcl
-..................wwccl
-................wwwcl
-..............wwcl`);
+const glaive = pixels({ ...alloy, c:'#adfff7', l:'#269998', p:'#50457b' }, `
+  .............................hcwww
+  ..........................hcwww
+  ........................hcwwhh
+  .......................hcwhm
+  ......................hcwhm......w
+  ......................cwhmd.....ww
+  ......................whmd.....wwh
+  .c.................w..hhmd....wwh
+  cwcmllmllhmllmllhmhchwwwwhcwwwwhm
+  mhmppdppdppdppdppdlwcclhcwwwwhhl
+  .mdddddddddddddddddhlcllllhhhml
+  ...................d..lllmhmd
+  ......................hcldmd
+  .....................hchmd
+  ....................cwhml
+  ..................ccwhhm
+  .................cwwhm
+  ...............cwwhm
+  ..............whm`);
 
 const axe = pixels(alloy, `
   ...........w..........w

@@ -4,6 +4,30 @@ import { INK, pixels } from '../src/pixels.ts';
 // to the floor mark. Hip and collar are registration marks for the costume.
 // k ink, d/v shadow, m midtone, a/c/h enamel, b/g/w rim and buckles.
 export const drawings = {
+  // Brakka sets his weight on both heels behind the shield.
+  brace: [-15, -1, -20, 1, -35, `
+  ...........kvmmmmmmvvk
+  ..........kvmmmaammmvvkk
+  .........kvmmaammmvmmaamk
+  ........kvmmammvvdvmmmaamk
+  .......kvmmammvddkkvmmmaamk
+  ......kvmmaamvddk..kvmmmaamk
+  .....kvmmammvddk....kbgggggbk
+  ....kbggggggbdk....kbgaacccagk
+  ...kbgcaacaagbk....kgaacchccgk
+  ...kgacchccaagk....kgvaacaacgk
+  ...kgvaacaacgbk....kbgvaaaagb
+  ...kbgvaaaagbkk.....kbgggggbk
+  ...kvbgggggbk.......kvbbmbmmk
+  ...kbvmmmbbk........kggaaaagk
+  ..kggbaaaagk........kvaaaaack
+  ..kvaaaaaack........kvaaaacck
+  ..kvaacaack.........kbggwgggbk
+  ..kbgwgggbk.........kvbmmmmmmbk
+  .kvbmmmmbbk.........kvmmmbbbmmmk
+  .kvmmmbbmmmk........kvmmmbgmgmmk
+  kmmmgmmgmmbbk.......kddddddddddk
+  kdddddddddddk.......kkk..kkkkkkk`],
   guard: [-15, -1, -20, 1, -35, `
   ...........kvmmmmmmvvk
   ..........kvmmaammmvvkk

@@ -11,7 +11,7 @@ import { combos, guards, type Cut, type Drawing } from './combos.ts';
 import { effect, rubble } from './effects.ts';
 import { fill, path, stamp } from './ink.ts';
 import { rivals, type Rival } from './rivals.ts';
-import { costume, dyes, ghost, plume, train } from './silks.ts';
+import { coatTails, costume, dyes, ghost, plume, train } from './silks.ts';
 import { boots, type Ramp } from './stances.ts';
 import { stride, type Gait } from './stride.ts';
 import { sigil } from './channel.ts';
@@ -80,7 +80,7 @@ export function artist(model: Rival) {
   const coat = hero ? costume(colors,sub) : (boss ? BOSS_COATS[sub] : FOE_COATS[kind]);
   const { weapon } = look;
   const legScale = look.leg / 22;
-  const width = heavy ? 1.15 : hero ? 1 : .84;
+  const width = heavy || (hero && sub === C.CLS_WARDEN) ? 1.15 : hero ? 1 : .84;
 
   const crest = sigil(model);
   return (g: Ctx, cel: Drawing, n: number, cut?: Cut | 'cast' | 'recoil', gait?: Gait) => {
@@ -115,6 +115,13 @@ export function artist(model: Rival) {
       stamp(g,degrees,1,1,brush => {
         brush.translate(-6,0);
         drawWeapon(brush,weapon,{kind, st: attack ? C.ST_ATTACK : C.ST_FREE, t: n},tick,bow && !!attack && n < 4);
+        // Brief reflected light follows the steel in local grip coordinates.
+        if (hero && idle && (n === 2 || n === 3)) {
+          const u = [21,15,25,20][sub] + (n-2)*3;
+          const v = twin ? -2 : 0;
+          rect(brush,color,u-1,v,3);
+          rect(brush,'#fffde7',u,v-1,1,3);
+        }
       });
       g.restore();
       g.drawImage(glove,px-3,py-3);
@@ -124,6 +131,12 @@ export function artist(model: Rival) {
     g.save();
     g.translate(cx,cy);
     if (hero) {
+      if (sub === C.CLS_DANCER) {
+        g.save();
+        g.translate(legs.hipX-cx,hipY-cy-4);
+        coatTails(g,colors,lift);
+        g.restore();
+      }
       if (sub > 0) train(g,colors,lift,sub === 1);
       if (sub === 1) {
         const mane = idle ? MANE : plume[lift];
@@ -146,7 +159,8 @@ export function artist(model: Rival) {
       fill(g,'#ff9933',-5,-2,-8,-11,-5,-7,-3,-14+breathing,0,-3);
       path(g,'#fff688',-5,-3,-4,-6,-3,-7);
     }
-    const second = !idle && cut === 'cross' && strike;
+    // Carry the short blade across the sash until the first wind-up.
+    const second = (twin && (idle || !!gait)) || (cut === 'cross' && strike);
     if (!second) {
       arm(g,colors,ox,oy,false);
       if (twin) held(ox,oy,oa);
@@ -175,12 +189,6 @@ export function artist(model: Rival) {
     if (hero) {
       const torso = lean ? coat : strike ? LEAD_COATS[sub] : HERO_TORSOS[sub];
       g.drawImage(torso,lean ? -16 : -Math.floor(torso.width/2),0);
-      if (sub === 1) {
-        g.save();
-        g.translate(legs.hipX-cx,hipY-cy-4);
-        train(g,colors,lift,true);
-        g.restore();
-      }
     } else {
       const slide = lean ? -5 : 0;
       g.drawImage(coat,slide - Math.floor(coat.width/2),-1);
@@ -205,7 +213,7 @@ export function artist(model: Rival) {
     }
     drawHead(g,head,hx,hy,kind,sub,expression,n);
     if (hero && sub === 2) {
-      g.drawImage(FEATHER,hx-7,hy);
+      g.drawImage(FEATHER,hx-7,hy+(idle ? Math.sign(sway[n]) : 0));
       g.drawImage(PAULDRON,-16,-2);
     }
     if (hero && sub === 3 && !isGhost) {
@@ -216,6 +224,12 @@ export function artist(model: Rival) {
         line(g,'#e1ffff',px,py+4,px+sign*13,py+flap-1,2);
       }
       g.drawImage(OWL,px-6,py);
+      if (idle && n === 3) {
+        for (const dx of [-4,1]) {
+          rect(g,'#defaff',px+dx,py+4,3,2);
+          rect(g,'#426293',px+dx,py+6,3);
+        }
+      }
     }
     if (second) { arm(g,colors,ox,oy,false); held(ox,oy,oa); }
     if (!high) {

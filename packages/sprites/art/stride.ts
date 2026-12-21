@@ -1,7 +1,8 @@
 import { INK, makeCanvas, pixels } from '../src/pixels.ts';
 import { fill, path } from './ink.ts';
 import type { Ramp } from './stances.ts';
-import type { Drawing } from './combos.ts';
+import { guards, type Drawing } from './combos.ts';
+import { CLS_SPEAR } from '../../../shared/constants.ts';
 
 // Contact, compression, passing, toe-off. A run adds a flight drawing.
 // Coordinates are relative to the ground directly below the pelvis.
@@ -59,7 +60,8 @@ export function paceDrawing(guard: Drawing, gait: Gait, n: number): Drawing {
   const sprint = gait === 'run';
   const sweep = (sprint ? [-4,-5,-3,1,4,5,4,2,0,-2] : [-3,-2,0,2,3,2,0,-2])[n];
   const lift = (sprint ? [2,2,1,1,2] : [1,1,0,1])[n%(sprint ? 5 : 4)];
-  const carry = sprint ? angle === -72 || pose === 'float' ? -23 : angle+12 : angle;
+  const polearm = guard === guards[CLS_SPEAR] || pose === 'float';
+  const carry = sprint ? (polearm ? -23 : angle+12) : angle;
   return [pose, dx, dy, x+sweep, y-Math.round(sweep/2), carry-sweep*3,
     u-sweep, v+sweep, off+sweep*4+(sprint ? 19 : 0), lift];
 }

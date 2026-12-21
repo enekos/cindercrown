@@ -11,330 +11,341 @@ export const HEROES = [
 ];
 
 // Faces are also the portraits in the party bar. @ is the iris, + the catchlight.
-const metal = { k: INK, w: '#fff9df', g: '#ffcb58', G: '#fff195', b: '#b7642b', B: '#693135' };
+const metal = { k: INK, w: '#fffae5', g: '#f5ad48', G: '#ffe890', b: '#a65b2b', B: '#673133' };
 const bark = {
-  ...metal, h: '#ffac48', r: '#e56b2c', R: '#a43823', d: '#53212a',
+  ...metal, h: '#ffb049', r: '#e66322', R: '#9e391e', d: '#4c2025',
   s: '#bd5d3b', f: '#f39958', F: '#ffce88', '@': '#337357', '+': '#ffffcd',
-  v: '#184346', l: '#3e8450', L: '#8dd34f', j: '#dfff85',
+  v: '#103d3b', l: '#1e7650', L: '#5dbc52', j: '#d1f87b', o:'#e8cf99', O:'#977461',
 };
 const ash = {
-  ...metal, h: '#ffad42', r: '#f73536', R: '#a3193f', d: '#5e1536',
-  s: '#a34436', f: '#e67940', F: '#ffb060', '@': '#d13b21', '+': '#fff1aa',
-  p: '#31203c', P: '#563049', v: '#932445', l: '#ef3b31', L: '#ff902c',
+  ...metal, h: '#ff9440', r: '#f03b25', R: '#a31230', d: '#53142c',
+  s: '#a34436', f: '#e67940', F: '#ffb060', '@': '#8d1635', '+': '#fff1aa',
+  p: '#21182e', P: '#593344', v: '#68102f', l: '#c51e35', L: '#f75927', j:'#ffba54',
 };
 const storm = {
   ...metal, h: '#ffffff', r: '#cdeeff', R: '#8ca7e7', d: '#464776',
   s: '#692b38', f: '#aa4b34', F: '#ec8954', '@': '#2179b0', '+': '#e8ffff',
-  v: '#26295e', l: '#3c52cc', L: '#589bff', j: '#91efff',
+  v: '#1e2558', l: '#244eb8', L: '#309bff', j: '#85e9ff',
 };
 const rime = {
-  ...metal, h: '#ffffff', r: '#d5fffc', R: '#8bdfea', d: '#5381b2',
+  ...metal, h: '#ffffff', r: '#bafaf8', R: '#65cfe4', d: '#426293',
   s: '#b97089', f: '#f1a699', F: '#ffdbc5', '@': '#2179b0', '+': '#ffffff',
-  v: '#283762', l: '#137b93', L: '#14cdb9', j: '#65ffea', p: '#784482',
+  v: '#12273c', l: '#165869', L: '#229e9e', j: '#77fbe4', p: '#993861',
 };
 
 // Local coordinates are relative to the collar. Leave room below it for hair and beards.
 export const HERO_HEADS = [
   pixels(bark, `
-  ..G..............G
-  .gG....L..j......Gg
-  .Gg.LLlLjjLLl.j..gG
-  .GgGjLLjlLlLLjj.GgG
-  ..GggllvgggvllgggG
-  ..bgbbgGLLLGggbbgb
-  ...dRrrggjjggRRrd
-  ..drrhhhRbgbRhhrRd
-  ..dRrrdkkRbrkkkkRd
-  .drrdskkkkkskvvvkk
-  .dRrFs+w@kkFkvGvkk
-  .dhrfsw@@ksFkvlvkd
-  .dgRrsskksfFFskkrd
-  .dGdRrhhhrsfFFhrrRd
-  .dbrhhrrrhrrrrrhhrrd
-  .drhrRrrrrhhhrRRrhRd
-  .drrdRrRkwwwkkRrdRrd
-  .grRdrhrRkkkRRhrdRrg
-  .bGgdrRrrrhrrrRrdgGb
-  ..bd.dRrrhrrhrRd.db
-  ..rR..drRrrRrrd..Rr
-  ..d....dggGGgd....d
-  ........drrrd
+  ...G.............G
+  g.Gg....L.......Gg.G
+  GgGg.j..lL..j...bgGg
+  .gbGgLjLljLjlLbgGgb
+  ggggggljLvLLLggggbgg
+  .LlvgbggGggGggbvlL
+  jLvgrrggGwjGgbrrgljL
+  llrrhhhRbgGgbhhhrRv
+  .vrhRddRRbgdkdRRhrd
+  .drrffkkkkkskkkkkkk
+  .dfRssw+kkfFkvdvdkk
+  .dfsffw@@sfFkdvvvkd
+  .dgsrfffffFFFkkkrrd
+  .dGdrhhhrRfFFFfrrRd
+  .bbrhrrrhhhrrhhhhrrd
+  .drrrRdRrrrrrrdRrhrd
+  .dhrRdhRkwwwkkkhrdRd
+  .gggdrrrRkkkkRhrRggg
+  .bgbdRrhrRhhrhrRdGb
+  ..d..dRrrhhrrrRd.Rr
+  ..r...dRrrhrrRd..d
+  .......gGggGgb
+  ........Rrrrd
   .........drd`),
   pixels(ash, `
-  .....hr......r
-  ....rhhr...rhr..h
-  ..rrhGhrrrhrhr.hr
-  .rrrhhhrRrhhrhhrRd
-  .rRRrrrRprrrrRrrrd
-  .dPpPPpkkkRrhhrrRrd
-  .kpPGgbgggGRrhhrRrd
-  kppGbbggGgGgkRrhrd
-  kpkgGpfsffffFkkRrd
-  kpkgdskkkkffkksRdk
-  kpfskkww+@kFkww@kk
-  kpfksfww@@sFsw@ks
-  .kgkdsfksfsFFFsfFs
-  .gGgkdrffFFfFFFffs
-  .GkGkdsrffFfffkkks
-  .gkgkdffkkkwwwkkd
-  ..gkkdsffkkkkRkd
-  ...kRrdssfFffsd
-  ..drrhrRdssssdRrd
-  .drrrhhrRrrrRrrhrd
-  ..dRRRrrrhhrrrRRd
-  .....dddRRRddd`),
+  ....h....rr...rr
+  .hrrhr..rhhr.rhrr
+  ..rhhRrrrhhhrhhRrhd
+  G..rrRrRrrrhGhrRhhr
+  gG.RrddRRrrhhhRrRhrd
+  .gGgdPPdRRrrRRrRrrRd
+  GgGRgpgggGggggRRrrRd
+  .bggpggGGgGGgggRrrRd
+  .gGppsfffsfffFffRrRd
+  .kpfskkkkksffkkkkRrd
+  .kffskww+kkFfw+kkRrd
+  .kfsffww@@sFFw@@sRd
+  .kgdsffsssFFFsfffrd
+  .gGgdfffFfFFFffffs
+  .GkGdsffFfffffsffs
+  .gkgdssfFskwwwwks
+  ..gRddssfFFdkkds
+  ..dRRrdssffFffs
+  .RrhhrrRdssssdRrd
+  .drrRrrrhrrrRrrhd
+  ..dRRrrhrrRrrrRd
+  ....ddRRRrrRdd`),
   pixels(storm, `
-  .........h.....h....h
-  ...h...hhr.h..hr..hh
-  ..hh.hrhhhhrrhhrhhhr
-  h.hrhhhhhrhhhrhhhhrR
-  rhrhhrrhhrrhhrrhhrR
-  .rrrhrrRrhrRRrhhrRd
-  ..RrrRddRrdlLLrdRd
-  ..dRdlLLjdlljjLgGb
-  .GgggbgggGggGGgbb
-  .bGRdvsffsssffffsk
-  .dRgksfkkkkksfkkkk
-  .Rgfkskvww+@kfkw@k
-  .dgFksLvw@@ksFksks
-  .dggksLjLvvffFFFfs
-  .dgkksfLjLfFfFFfs
-  .GgGksfLvffFFfffs
-  .gkgksLsffskkkks
-  ..G.dkssfffFFfss
-  ..b..vkssffffss
-  ......vkkssssk
-  ........kkkk`),
+  ............h...h..h
+  ..h..h....hhhr.hrhhr
+  ..rhhrhh.hrhhhhhhhr
+  .hhrhhhrhhhhhhhrhR
+  ..RrrhhrhrrhhrRrR
+  .h.RRrrrRrdRrRrdLlb
+  .rh..RdddlLjjLlljLgG
+  .rrhGlLjjjLlllLjLgb
+  ..rhgGgggGGgggGGgb
+  .r.rgGgkvfffffffssk
+  .rrgGjgbkkkkkfsfkksk
+  ..rgGgbvww+kkfFw+kk
+  ..gggbLlww@@sfFw@@k
+  ..bgbsLjlvsfffFFFfFs
+  ..g.ksfLjLffFFsfffs
+  .GgGkssfLffFfffsffs
+  .gkgdssLsffskkkkfs
+  ..G.dvssfffFfFFfs
+  ..b..vkssfffffss
+  ......vksssssss
+  ........kkkkkk`),
   pixels(rime, `
-  ..h.............h
-  ..rh......h....hr
-  h..rh...hjh...hr..h
-  rh..Rh.hrjhR.hR..hr
-  .RrhhrhhhhhhhRrhhR
-  ..RrhhrjlhrrhhhrR
-  ..rhrhlljlhhrrhrRd
-  .rhhhrhlhhrhrrRrhd
-  .rhhrrhhrrRrljLrhd
-  rhhrhrrrRrdlljLrhd
-  rrhrrrRrRdssffdsRd
-  RrhrrRrRdkvkkFkkkd
-  RrRrrrRdFk+w@kF+@k
-  RdRrrRdsFsv@ksFskR
-  RdjrRdsFsFjffFFFsr
-  .RlrRdssFfjFFFffRr
-  .djrRdFsFFffppFsdr
-  .dLrRrdsFFFFFFsRrd
-  .j.dRrrdssFsssdRrd
-  .h.drRrrdksskdrhRd
-  ...drrRrd.kk.dRrRd
-  ...drRRd.....dRrd
-  ...dRrd.......drd
-  ...dd..........d`),
+  ..h..............h
+  ..rh.....hhh....hr
+  h..rh..hhrRrh..hr..h
+  rh..RhhrhhrhhhrR..hr
+  .RrhhrhhrhhhrhrhhrR
+  ..RrRrhrrRrhrrhrRrR
+  .rhhhrddrhrrRdrhhhr
+  .rhhrdrhhRhrddRhhrrd
+  rhhrRdhhRdjdrRrrhrrd
+  rhhrRrdddhhhdRddRrrd
+  rhrRrrdssfffffffssrd
+  RrRrrRdskkkkkfsfkkkd
+  RrRrrRdsFkw+kkFw+kkd
+  RrRrrRdsFfw@@sFw@@sR
+  RrRrRrdsFffffFFFffsd
+  RrRrRrdsFFfffFffFfsd
+  .RljRrdssFFFppppFsd
+  .dLjrrrdssFFffFFsdRd
+  .dlLRrRrdssFfffssdRd
+  .vLlvRrrrdkssskdRrRd
+  .vLlvRRd...kkk.drrd
+  .vlllv........dRrd
+  ..vlv.........dRv
+  ..vv..........dv`),
 ];
 
+// The high collars sit behind the jaw. Keep each belt level with its
+// matching side view so a turn doesn't send the buckle up the rib cage.
 export const HERO_TORSOS = [
   pixels(bark, `
-  ....vlllllvvvvllv
-  ..bgggblLLLLLLlggb
-  .bGLLLgbvlllllgLGgb
-  bGLLjLLgbvlllglLLGgb
-  gLLllLllgvvllgllLllg
-  glvlllvlgvvvgvvlvllg
-  gggGGgggbvlggllggggb
-  bvlllllvvvgGglllvgv
-  .vvlvlvbvgGgblllvv
-  .kvvvvbbgGgbvllvvk
-  kddvvbbgbbbvvvvvd
-  kbbbbbbbbgGGgbbbb
-  kdddddddgGvLgdddd
-  kbdbbbbbbgGGgbbbb
-  .kvlllllvvbbvlllv
-  .vllvvlvvvgvvvllv
-  vlllvlvvvvgvvlllvv
-  gblllvvvlvgvvllvgb
-  .bggggbbgbgbggggb`),
+  ...oOowooO...Oowoo
+  ..wooowooOokOoowooO
+  .goGoOowooOkoowooOg
+  gGLgOOooOoOkoooOglgb
+  GLLLgOOOOOkOOOglLLlg
+  glLLlgvvllvlggllLllg
+  gggGGglvllgbBBgllvgb
+  bvvllbvlgbBsbBgvlvvb
+  ..vllvgbBsbBgllLLlv
+  ..vvgbBsbBgllLllvvg
+  ..gbBsbBgllvlvvlvvg
+  .gBsbbBgGGGGGgbbbbg
+  .BBBBBbGkBBkgBbbbBB
+  .bssbbbGbbGkgBbbbBb
+  .vvlllbgggggblllvv
+  .vLllvgLllLlgvlllvv
+  vlLlvgLlggglLgvlLlv
+  vllvgllgLlLlglgvlLlg
+  gggbvlgLllLlLglvgggb
+  ....vlLlgLglLlv
+  ....glllLgLlllg
+  .....gglLllLgg
+  .......ggggg`),
   pixels(ash, `
-  ..pRRrrrRrRrRp
-  .dRrhhrrrhhrrR
-  .RrRrrhhhrrRrRd
-  .dfggRRRRRgGffd
-  .sffsggggggfffs
-  .sfsPpbPgPpsff
-  ..spPpppGPPps
-  ...pppPpggpp
-  ...pPPppbggp
-  ...sfPPpPpgb
-  ..dRrRRRRrrRd
-  ..ghrrrhrrhhg
-  ..bgggggGGggb
-  .dpPPppbgbdpp
-  .pPpPpRrdRrppp
-  ppPPPdrRddRrPpp
-  .pPPpdrR..RrpPp
-  ..ppdRrR..drrpp
-  ....dRg....Rgd
-  .....b`),
+  ..dllLrrLrlld
+  .drlrhhhhrlrrd
+  .rlRRrhrlrRRrR
+  dRrgRRrrRRvgRrd
+  rrlgPgggggPgLLr
+  rlgPpFfsfFPpglr
+  RrgpPpPgPpPpgrR
+  vlgpPpbgpppPglv
+  .vgpPggbggPpgv
+  .gbppPpbgpPpbg
+  ..dggPgbbgPggd
+  ..RrhrlrlrrrRd
+  .dRgggggGGgggd
+  dlrRpPpbgPppRld
+  rlhldpPpppPdrlr
+  rhgrdppk.kpdrgr
+  lgldppk...kpRlg
+  glrdpk.....kdllg
+  rRdpk.......kRrg
+  gd...........dg`),
   pixels(storm, `
-  ...ddrhhrrRdd
-  .dRrhhrrhhrrRd
-  .gjrRrRrRrRrdgg
-  gjLgggggggGgjLLg
-  gLjlglLLjLgLjlLg
-  glLlvgLLLglLlllg
-  gggbvvgLglllvggb
-  kvvvllvGlllLllv
-  kvvllvbgGlvlllv
-  kkvlvbgGbggvvv
-  ..vvbgGbvvbgvv
-  ..bbbbbbbgggbb
-  ..kvgvvvgGjgkv
-  ..kbbbbbgggbbb
-  .vllLLllvgvllv
-  .vLllvgvvgvlllv
-  .vllvgvvvgvvlLv
-  vllvgvvvvgvvlLlv
-  vlvg.vvvvgv.vllv
-  gbv..vvvggv..vbg
-  b....vgggv.....b
-  ......gbv`),
+  ...vvlllLlllLv
+  ..vllLLjjjjLLlv
+  .glllLLLLLLllgGg
+  gGglvlllllLLlGgLg
+  gLlgllvlllLLgLLLg
+  gLlgGLlLLllgjLllg
+  gggbgGjLLgjLllvg
+  .vllbgGgjLlllLlv
+  .vvvlbgGjLllLllv
+  ..vvvvlbgLllvgv
+  ..ggvlvLggbggg
+  ..vgggggggGggg
+  ..bbbggGwjGgbb
+  .vgvvlbgGGgbvlv
+  .vlglLllggvvlLlg
+  vllgLLLlgllvgLLg
+  vllgLLllgvvlvgLLg
+  vlgLLllgvvvvllgllg
+  gglllgLlvvvvlLlgvg
+  glggglLlv.vvlllg.g
+  g..vLLgg...vlllvg
+  ...vgg......vgg`),
   pixels(rime, `
-  hrrr........rrhh
-  rhhhrr....rrhhrR
-  .rhrhhr..rhhrhrr
-  .RrhrrrRrrhrRrrR
-  .dRrRlRrhrRlRRd
-  .dlLLljLrLjLllv
-  .vlLllLjhjLlllv
-  .vllvllLjLllvlv
-  ..vvllvlLlvlvv
-  ...vlLlvlvlLv
-  ...vlvLlvlLlv
-  ..dRRrrrhrrrRd
-  ..vvvlLjhjlLvv
-  ..dRrRlljllrRd
-  .vlLllvLRLvlLlv
-  .vLllvlLRLlvlLv
-  vlLlvlLrRrLlvllv
-  vLlv.ljRrRjl.vLv
-  rll..lRrhRrl..lr
-  rl...lRrhrRl...r
-  R....vRrhrRv...R
-  ......vRrRv
-  .......vRv`),
+  ....Rd....dvRd
+  ...vhlR..dRjld
+  .dRlvRhLdRjvllRd
+  .vllvlRrhjlvlllv
+  dlllLlvhjvllLllv
+  vlLLllhjvllLLLlv
+  vlLlllRlvlllLllv
+  .vllllLjlLllllv
+  ..vlljLvLjlvlv
+  ..vLlvlllvlLlv
+  ..RjLllvllLjRd
+  ..vllRhrhRlllv
+  ..RhrrdLjdrhrR
+  ..vllvRjRlvllv
+  .vllvLjjjLvvllv
+  vllvLlLjLlLvlllv
+  vlvlljLlljLlvlLl
+  vlvLjlLjLlLjlvlv
+  lvvvljllljllvvvv
+  jlv.LlLjLlLl.vlj
+  lv..lLjlLjLl..vl
+  ....RLljlLjR
+  .....rLjLjR
+  ......RrR`),
 ];
 
 // The larger faces above stay in the HUD. At fight scale the jaw, shoulder
 // and leading eye change silhouette as the fighter turns into the strike.
 export const GUARD_HEADS = [
   pixels(bark, `
-  .G....L..j.....G
-  .Gg.LlLjLjLLl.gG
-  .GgGLjLlLllLjGgG
-  ..GgglvgggvlggG
-  ..bgbgGLjLGgbgb
-  ..dRrrggGggRrRd
-  .drrhhhRbgRhhrrd
-  .dRrdkkRbbkkkkRd
-  .drfskkkkskvvvkk
-  .dgfsw+@kFkvGvkd
-  .dGrss@@sFFkvsrd
-  .bRrhhhrsfFFhrRd
-  .drhrrRrhhhrrrhRd
-  .drrdRrkwwkkRdrd
-  .gRrdrrRkkRrrdrg
-  .bGgRrrhrRrhrgGb
-  ..RrdrRrrhrrdRr
-  ..d..dggGGgd.d
+  .....jL...Lj
+  ..j.LLjlljLjl.j
+  ..LllLjllLjlLLl
+  .bgGlvLllLllvGgg
+  ..ggGggLjLGggbb
+  ..drrhrggGgrhrd
+  .drrhhrRbbRhhrrd
+  .drRdddRfFdkddrd
+  .Rrrkkkkkskkkkkk
+  .dsfkw+@sfkvdvkk
+  .dfssw@@ffFkvdkr
+  .dgRrhrssfFFfsrd
+  .bRrhrrrhhhrhhrrd
+  .drrRhrkwwkkRrRrd
+  .dhrRhrRddRrhRhrd
+  .gGgrRhrRRrhRrgGg
+  .bgbRrhrhhrhRrbgb
+  ..RrdrRrrrrRdrRr
+  ..dr.dggGGgd.drd
   ......drrrd
   .......drd`),
   pixels(ash, `
-  ....hr...r...h
-  ..rrhhr.rhrrhr
-  .rhGhhrRrhhhrRd
-  .rRrrRppRrrhrrd
-  .dppPggGGgRrhRd
-  kppGbbggGggRrrd
-  kpgPsfssfffkkRd
-  kpkskkkkffkkfRd
-  kfkkww+@kFkw@kk
-  .gksfw@@sFFsks
-  gGgkrfffFFFfffs
-  GkGdsrffkkwwkk
-  .gkdssfFfkkkd
-  ..RrrdssffsdR
-  .drrhhRsssrhrd
-  ..dRRrrrhrrRd
-  .....dddRRd`),
+  ....rhh...rr..r
+  ..rrrhhrrrhhrhr
+  .rrhGhhrhrhhrrRd
+  .drhhrRrrRRdRhrd
+  .drrRbgGgbRrrRhrd
+  .dRbgGggGgbRrrRrd
+  .dRdsffffFfsdRrrd
+  .dRkkkksffskkkrd
+  .sfkww+@kfFw+@kd
+  .fgksw@@sFFw@@sd
+  .gGgkfffFFFffffs
+  .GkGdsffkwwwwks
+  .gbgdsfffskkfs
+  ..RrrdssffFss
+  .drrhhrRsssdRrd
+  .dRrrrhrrrRrrd
+  ...ddRRrrRdd`),
   pixels(storm, `
-  ........h...h...h
-  ..h..h.hrh.hrh.hrh
-  h.hrhhhhhhhrhhhhr
-  rhhhrhhrrhhrrhhR
-  .RrrrhrRrRrhhRrd
-  ..RrRddRrdlLLLg
-  .dRdlLLjdlljjLgb
-  .GgggbggGGggggb
-  .bRgkffkkkksfkkk
-  .Rgfkskvw+@kfkw@k
-  .dgFksLvw@@sFFsk
-  .dgkksLjLvvfFFFf
-  .GgGksfLjLfFFffs
-  ..G.ksfLffskkks
-  ..b..kssfffFfs
-  ......vkssssk
+  .....h..hh..hh..h
+  ..h.hhrhhrhhhr.hrh
+  .hrrhhhrhhhrhhrhr
+  ..RrrrhhhhhhrrhR
+  ...drRrRrrRRhrRd
+  ..dRdlLlljLLLvg
+  ..bgGlLLjLlLllGg
+  ..gGgggGGgggggbb
+  ..bbbsskkkksfkkk
+  ...gfskvw+@kf+@k
+  ...gfssLw@@fF@@s
+  ...bgksLjvfFFffF
+  ..GgGksfLjLFFffs
+  ..gbgksfLffskkks
+  ...G.kssffFFffs
+  ...b..vksfffss
+  .......kssssk
   ........kkkk`),
   pixels(rime, `
-  .h...........h
-  .rh....hj...hr.h
-  h.Rh..hjhR.hr.hr
-  RrhhhhrhhhrhhrR
-  .RrhhrhljlhhrR
-  .rhhrhhrhrrhrRd
-  .rhhrhrrRrLjLrd
-  rhhrhrrRdlljLrd
-  rrhrRrRdsffsfsd
-  RrRrrRdkvkkFkkk
-  RdRrRdFk+w@kF+@k
-  RdjrdsFsv@ksFskR
-  .RlRdsFfjFFffFs
-  .djrRdsFjFfpprR
-  .jdrRrdssFFFsdR
-  .hdrRrrdksskdrd
-  ..drrRd.kk.dRrd
-  ..dRrd......drd`),
+  ..h...h...h....h
+  ..rh.LrhhhrL..hr
+  ...rhLhrhrLhhhr
+  .rhhrRrhRrRhhhrh
+  .rhrhhRrLrRhhhrd
+  .rdrhhhrhhhrhhrd
+  .Rdrhhhrdddhhhrd
+  .RdrhrRljLRrhrRd
+  .RdrhRdfFFffRhrd
+  .RdrhRskkkkFkkkd
+  .RdrhRfk+w@fF+@k
+  .RdrhRsfw@@sF@@d
+  .RdrhRsffFfFffsd
+  .RdrhRdsfffppfsd
+  ..LrhRdsffFFfsRd
+  ..lrhRddkssskRrd
+  ..vlrRdvkkkkdRrd
+  ...vlv.......drd
+  ...vv.........d`),
 ];
 
 export const LEAD_HEADS = [
   pixels(bark, `
-  .G....L..j
-  .Gg.LlLjLjLLl
-  .GgGLjLlLllLjl.G
-  ..GgglvllvggggGg
-  ..bgbbgggGLjLGgb
-  ..dRrrhrRggGggbd
-  .drrhrRrhhRbgRr
-  .dRrrdrdkkkRbRr
-  .drrdFfskkkkkfs
-  ..dgRfsdkw+@kFf
-  .dhGRrrssw@@sFFf
-  .dbrrRrhhhrsfFFf
-  ..drhrRrrRrhhhhr
-  ..drrdrRrrkwwkk
-  ..gRrdrrhRkkkRr
-  ..bGgdRrrrrhrrd
-  ...Rr.dRrhrRrd
-  ...d...dggGgd
-  ........drrd`),
+  ...L..j.j
+  ..lLjLljLl..L
+  .jLlvLLvllLLlggG
+  .glggbbgbgbbgGgb
+  .bggbrhhhgGgjLgb
+  .drhrRrRrrggGggd
+  .rrhrrdRrhhRbrRr
+  .drrrdrrdkRRbRrh
+  .drdfFsfsdkkkffk
+  ..dgFfsdkkw+@kFf
+  .dhGRrrsffw@@sFFf
+  .dbrrRrhhhrrfFFFf
+  ..drhrRrrrhhhhhr
+  ..dRrdrRrrkwkkRd
+  ..dhrdrrhRkkkrrg
+  ..gGgdRrrrrhrrbg
+  ...Rr.dRrhrRrdRr
+  ...d..dggGGgb..d
+  .......dRhrd
+  ........dRd`),
   pixels(ash, `
-  ...hr...r...h
-  .rrhhr.rhrrhr
-  rhGhhrRrhhhrRd
-  rRrrRppRrrhrrd
-  dppPggGGggRrhRd
-  ppGbbggGgggRrrd
-  kpgPppffsfffkRd
-  kpkppdffskkkkRd
-  kppFksfskww+@k
+  ...hr.rr.rh
+  .rrhhrhrhrhhr
+  rhGhhhrRrhhhrRd
+  rRrrRddRrrhGhrd
+  ddRRpgGGgRrhhrRd
+  ppdgGGgggggRrrRd
+  kppgdpfsffffkRrd
+  kpppdfffskkkkRrd
+  kpFfksfskww+@krd
   .kfgkssrfww@@sf
   ..gGgksfrffFFFs
   ..GkGrsfffkwwk
@@ -343,14 +354,14 @@ export const LEAD_HEADS = [
   ..dRrrrhrrRd
   ....ddRRRdd`),
   pixels(storm, `
-  ......h...h...h
-  .h..hhrh.hrh.hh
-  hhrhhhhhrhhhhr
-  rhhrrhhrrhhhR
-  .RrrhrRrRhhRd
+  ........h.....hh
+  .h..hhrhrhh..hhr
+  hhrhhhhhrhhhhrR
+  rhrhrhhhrrhhhR
+  .RrrhrRrRrRhrd
   ..RrRddRrdlLLg
-  .dRdlLLjdljjLgb
-  .GgggGgggbbsFg
+  .dRdlLLjdlljLgb
+  .GgggGgggGGggg
   ..ggbdvvsfkkkk
   .Rdgkffsskw+@k
   .dgfkfsLsvw@@kF
@@ -361,30 +372,30 @@ export const LEAD_HEADS = [
   ......vksssk
   ........kkk`),
   pixels(rime, `
-  .h...........h
-  .rh.....hj..hr
-  h.Rh..hrjhRhr.h
-  Rrhhhhrhhhrhhr
-  .RrhhrhljlhhR
-  .rhhrhhrhrrhrR
-  .rhhrhrrrRrLjd
-  rhhrhrrRrRlljd
+  .h............h
+  .rh.....hhh..hr
+  h.rh..hrhrhhhr
+  Rrhhhhrhhhrhrh
+  .RrhhrhrrRhhR
+  .rhhhrhhdhrhrR
+  .rhhrhRrhddhrd
+  rhhrhrrRdRhdjd
   rrhrRrrRdsffsd
-  RrRrrRrdFskvkk
-  RdRrRrRdFfk+w@
-  RdjrdrdsFfsv@kF
-  .RlRdrdsFfjFFs
-  .djrRrdsFfjpps
-  .jdrRrRdssFFsd
-  .hdrRrRrdsssd
-  ..drrRrdkkk
-  ..dRrd`),
+  RrrRrrrdFskvkk
+  RrRrRrRdFfk+w@
+  RrRrrrdsFfsv@kF
+  .RljRrdsFfjFFs
+  .dLjrrdsFffpps
+  .vLlRrRdssFFsd
+  .vLlvRrrdsssd
+  .vllvRrdkkk
+  ..vlrd`),
 ];
 
 export const LEAD_COATS = [
   pixels(bark, `
-  ....vlllllvvllv
-  ..bgggblLLLLLggb
+  ..oOwowooOowooo
+  .obgggboooOOoggb
   .bGLLLgbvlllgLLgb
   bGLLjLLgbvlgLLLlg
   gLLllLllgvvgllvlg
@@ -406,9 +417,9 @@ export const LEAD_COATS = [
   .dRRrrrrRRrd
   dRrrhhhrrrRrd
   .RrRrrhhrRrgG
-  .dfggRRRgggff
-  .sffsggggfffF
-  .sfsPpbPgPpsf
+  .rRggRRRgggrr
+  .RrgpggggpgrL
+  .RrgPpbPgPpgr
   ..spPpppGPPp
   ..ppppPpggp
   ...pPPppbgg
@@ -423,9 +434,9 @@ export const LEAD_COATS = [
   .ppdRrR..dr
   ..dRg....Rg`),
   pixels(storm, `
-  ..ddrhhrrRdd
-  dRrhhrrhhrrRd
-  gjrRrRrRrRrdgg
+  ..vlljjLLllv
+  .vlLLLllLlllg
+  gjlllLLLlllvgg
   jLgggggggGgjLg
   LjlglLLjLgLjlL
   lLlvgLLLglLlll
@@ -472,28 +483,31 @@ export const LEAD_COATS = [
 
 // Costume layers are separate from the portrait so they can react to movement.
 export const OAK = pixels(bark, `
-  ........ggGGgg
-  .....ggGwwggGGgg
-  ....gGgblvvvlvbgGg
-  ...gGbllvlvvlvllbgG
-  ..gGbLlvlvjLvlvllbgG
-  .gGblLvlvjjLLvlvllbg
-  .ggllvvljjLLllvlvllgb
-  gGbllljjjjjLLLllLllbg
-  ggvlLjLLjLLjLLLlllvlgb
-  gbllljjggGGggLLLllvlgb
-  GbvvllggGwwGgblllvvlgb
-  GblvlvlgGwggblvlvlvlGb
-  gblLLlvbgGggvlvlLlvlg
-  ggvlLllvlggvlvllLlvlg
-  bgbllLlvvggvvllLllvgb
-  .gblvlLlvggvllLlvvbg
-  .bgglvlLLggvLLlvvggb
-  ..bgglvvlgglvvvvggb
-  ...bggbvgGGgvvbggb
-  ....bgggbbbgbgggb
-  ......bbgggggbb
-  ........bbbbb`);
+  ........bgGGgb
+  .....bgGwwGGwwGgb
+  ..bgGwwgggbbgggwwGgb
+  .GGgbvbbvbggbvbbvbgGG
+  GgbggggbvbggbvbggggbgG
+  Ggvgbvvgbvggvbgvvbgvgg
+  Ggvggbgggbggbgggbggvgg
+  GgbvvgGgggGggggggvvbgg
+  Ggbggdkbbbggbbbkdggbgg
+  ggbvbgkjwwkkwwjkgbvbgg
+  ggbgggbkkbGgbkkbgggbgg
+  ggbgvbggGwggwgggbvgbgg
+  ggvgvgGggvkkvggggvgvgg
+  bgbggggGGgbbgggggggbgb
+  bgbvggbwkbbbbkwbggvbgb
+  .GbgvgGwkkkkkkwggvgbg
+  .gbgbbkgkkkkkkgkbbgbg
+  .bgvgvkkkRRRRkkkvgvgb
+  ..bgbgvkGdggdgkvgbgb
+  ...bgbgvbbggbbvgbgb
+  ....bggvgbggbgvggb
+  .....bggvbggbvggb
+  ......bbggggggbb
+  ........bbggbb
+  ..........bb`);
 
 export const ROBIN = pixels(bark, `
   .......RRrr
@@ -507,24 +521,22 @@ export const ROBIN = pixels(bark, `
   ....b.b`);
 
 export const MANE = pixels(ash, `
-  ...............Gggggr
-  ............GhGhhhrhrRg
-  .........hGhhrrrhrRhrRRg
-  .......hGhhrrrRrrrRrrRRd
-  .....rhGhhhrRRRrrRrRRdd
-  ....rrhhrrRrrddRRdRdd
-  ...rrhrRRrrRddRddRd
-  ..rhrrRrRrrd.dRRd
-  .rhRrrRdRrR...dRr
-  .rrrRRddRR.....dR
-  rrhrRrd.d
-  RrhrRr
-  RRrRrd...r
-  .RrRdr..Rr
-  .Rrd.RrrR
-  .Rd...Rr
-  rRd...d
-  .dr`);
+  .................rrrrr
+  ...............rhGhrrhr
+  ........r....rhGhrRrrrrd
+  .......r....rhhrrRrddRrr
+  .......Rr..rhrrRRrd..dR
+  ...rrrrrhhhrRRRrd
+  ..rhhrrrrrrRrrRd
+  .rrrRRRRrrrRrrd
+  rRrrRrrrrrRRRd
+  RrRRRrrrrRRdd
+  RrRrdRRRdd
+  rRdrrrR....r
+  RrdRrR...rRR
+  .RdRrrRrrRd
+  ..d.RRRRRd
+  ......ddd`);
 
 export const FEATHER = pixels(storm, `
   h
@@ -545,43 +557,45 @@ export const FEATHER = pixels(storm, `
   .........b`);
 
 export const PAULDRON = pixels(storm, `
-  hh..h
-  rhhrhh....gg
-  .Rhrhhh.gGggg
-  h.RrhhhgggjLlg
-  .hhRrhggLjLLLl
-  .RrhhrgLjLllllg
-  ...Rrgggggggggb
-  ....bgGgblvlvb
-  ......bgbbggb
-  .......g.bbb`);
+  hh
+  rhhr
+  .Rhhhhrr
+  hhrrrrhrggGgg
+  .RrhhhrgGjLLLg
+  ..RrrhhgLjLLllg
+  .hhhrrhggglllLg
+  ..RRrhRgbggGGggb
+  ....RRbgvlLjjlgk
+  ......kgvllLllbk
+  .......kbbggggk
+  ........kkkkkk`);
 
 export const MANTLE = pixels(rime, `
-  ......hr....h
-  ..h..rhr...hr.....hr
-  .rhrrhrh..rhr..h.hr
-  .RrhhrrhrrhrhhhrhrR
-  hRrhhhrrhhhhhhhrhR
-  rhrhrRrhhhrhrhrRrd
-  .RrhRrRhRrhRrrRrdR
-  ..rRRrrrRRrRrdRd
-  .hrdRRdrrRrdpdRdR
-  .rRdppdRrdpppdRd
-  .RdppvpddppvvpRd
-  .dpvvlvvpvllvvd
-  ..vvlLlvlLLvlvv`);
+  .....hhhr......rhhr
+  ....RhhrrhR..RhrrhhR
+  ..hRhhhhhrhRRhrhhhhhrh
+  ..RhhhrhhhhhhhhhhhrhhR
+  .hhhhrrhhhrrhrhhhrrhhhh
+  .RhhrhrRrhrhrhrRhrhrhhR
+  hrhrRllLdrhrrhrdLllRrhrR
+  .RrvlLjLlvddddvlLjLlvrR
+  .RdvlLjjLlvvvvlLjjLlvdr
+  ...dvllLjjLllLjjLllvd
+  ....dvvllLjjjjLllvvd
+  ......ddvvllllvvdd
+  ........dddddddd`);
 
 export const OWL = pixels(rime, `
   .h.........h
-  .rhhrrrrrhrR
-  .RhhrhhhrhhR
-  .rhhhrRrhhhR
-  rhrkkrhrkkhrR
-  rhrkjrhrjkhrR
+  .rh..hhhh.hr
+  .RrhhrrrrhrR
+  .rhhrhhhhhrR
+  rhkkkhhhkkkhr
+  rhkGkhrhkGkhr
   RrhhrgGgrhhRd
   dRrrhhghrrRRd
-  .dRrhhrhrrRd
-  .dRhrrhrrRRd
+  .dRhrhrhrhRd
+  .dRrRhRhRrRd
   ..dRrrRrrRd
   ...dggdggd`);
 
@@ -610,7 +624,7 @@ export const BACK_HEADS = [
   ..GgglvgggvlggG
   ..bgbgGLjLGgbgb
   ..dRrrggGggRrRd
-  .drrrdvlllvdrRd
+  .drrrdvljlvdrRd
   .drhrrdvvdrrhrd
   .dRrrrdgGgdrrrd
   .drrRRrhrRRrhrd

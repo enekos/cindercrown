@@ -3,10 +3,10 @@ import { fill, path } from './ink.ts';
 import type { Ramp } from './stances.ts';
 
 export const dyes: Ramp[] = [
-  ['#201529','#362437','#5c3434','#1f684d','#65ad46','#d3ff72'],
-  ['#24132a','#491732','#7b1b38','#ca1b32','#ff4326','#ffa03a'],
-  ['#161434','#262155','#343b88','#2757bd','#4cafff','#d4ffff'],
-  ['#191734','#292957','#405897','#156b8d','#12cac5','#acfff6'],
+  ['#211a29','#422537','#86462b','#21694b','#5dbc52','#ffed95'],
+  ['#1e162b','#392338','#5d293a','#a0122a','#f1362c','#ffbe55'],
+  ['#17102c','#1b205b','#324491','#235cca','#3d9cff','#d8ffff'],
+  ['#111329','#122639','#234363','#155666','#20a39c','#a0f8e6'],
 ];
 export const ghost: Ramp = ['#100c24','#280e42','#4e1858','#75207a','#d137a8','#ffabdb'];
 
@@ -147,6 +147,25 @@ export function costume(ramp: Ramp, sub: number) {
 }
 
 export const plume = hair.map(rows => pixels({ h: '#ffed89', o: '#ff8424', r: '#f52f1c', a: '#ac1030', d: '#571535' }, rows));
+
+// The dancer's heavier, gold-bound coat lags behind the neck scarf.
+export function coatTails(g: Ctx, colors: Ramp, lift: number) {
+  const [, shadow, mid, light, edge, trim] = colors;
+  if (lift === 0) {
+    fill(g,shadow,0,0,-12,3,-23,10,-16,11,-19,16,-7,11,0,6);
+    fill(g,mid,-2,2,-14,6,-18,14,-4,9);
+    fill(g,light,-2,0,-12,2,-21,6,-26,12,-27,18,-20,11,-13,9,-2,3);
+    fill(g,edge,-5,1,-17,4,-24,9,-19,8,-14,6);
+    path(g,trim,-27,17,-22,11,-13,8,-5,4);
+  } else {
+    const y = lift === 1 ? 2 : -7;
+    fill(g,shadow,-2,0,-19,y,-28,y+4,-34,y+10,-21,y+8,-10,y+10,-2,5);
+    fill(g,mid,-2,1,-16,y+2,-29,y+8,-20,y+6,-9,y+8);
+    fill(g,light,-3,-1,-18,y-2,-26,y,-34,y-1,-29,y+4,-19,y+3,-2,4);
+    path(g,edge,-4,-1,-18,y-2,-26,y,-32,y-1);
+    path(g,trim,-33,y,-29,y+4,-18,y+3,-11,y+4,-4,4);
+  }
+}
 
 // Three separate drawings for the cloth lifting, snapping straight and settling.
 export function train(g: Ctx, ramp: Ramp, lift: number, scarf: boolean): void {

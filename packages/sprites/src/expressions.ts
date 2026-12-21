@@ -12,14 +12,25 @@ const dye = {
 };
 
 // Silhouettes extend past the cheek and crown. Only the loose ends move.
+const antler = pixels(dye, `
+  .....G
+  .G..Gg
+  .gb.Gb...G
+  .Gg.Gg..Gb
+  ..gggGg.Gb
+  b..bgGGggg
+  .gggggbggGGg
+  ...bb...bbggGg
+  ...........bgGg
+  .............bb`);
 const sprig = pixels(dye, `
-  jL.....j
-  LjLl..jL
-  .lLjLlLl
-  ..vllvgr
-  .jLLvrfr
-  Llvlvbrb
-  v..v`);
+  ....j....L
+  .j..Lj..jL
+  .Lj.LjlLLl
+  ..lLjLLllv
+  .jLjlvlvg
+  Llllv..b
+  l..v`);
 const pin = pixels(dye, `
   G.......G
   gG.....Gg
@@ -40,14 +51,14 @@ const bolt = pixels(dye, `
   .Aha
   Aa`);
 const crescent = pixels(dye, `
-  ...wG
-  ..wG
-  .wG
-  .Gg....h
-  .Gg...hI
-  .gGG..I
-  ..gGwwG
-  ...bgg`);
+  ..h
+  .hi
+  .hms...h
+  .ihms.hi
+  ..ihhhi
+  ..sihis
+  ...sIs
+  ....i`);
 const fang = pixels(dye, `
   .w
   .ww
@@ -157,15 +168,24 @@ export function drawHead(g:Ctx, head:HTMLCanvasElement, x:number, y:number, kind
   expression:Expression, frame:number, back=false) {
   g.save();
   g.translate(x,y);
-  g.drawImage(head,0,0);
   const lift = [0,-1,-1,0,1,1,0,0][frame & 7];
   const hit = expression === 'recoil';
   const power = expression === 'channel' || expression === 'cry';
   const hero = kind === C.K_HERO || kind === C.K_REVENANT;
   const lead = hero && head === LEAD_HEADS[sub];
+  if (hero && sub === C.CLS_WARDEN) {
+    // The tines are rigid. Only the oak leaves sway against the crown.
+    g.drawImage(antler,-7,-5);
+    g.save();
+    g.translate(head.width+5,-5);
+    g.scale(-1,1);
+    g.drawImage(antler,0,0);
+    g.restore();
+  }
+  g.drawImage(head,0,0);
   if (hero) {
     switch (sub) {
-      case C.CLS_WARDEN: g.drawImage(sprig,-3,1+lift); break;
+      case C.CLS_WARDEN: g.drawImage(sprig,-4,1+lift); break;
       case C.CLS_DANCER: g.drawImage(pin,-4,lift); break;
       case C.CLS_SPEAR: g.drawImage(bolt,lead ? 6 : 8,-1); break;
       case C.CLS_RIME: g.drawImage(crescent,-2,2+lift); break;

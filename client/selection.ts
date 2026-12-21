@@ -203,7 +203,7 @@ export function selectionScene() {
           rect(g, '#fff3b1', x - 1, y, 3); rect(g, '#fff3b1', x, y - 1, 1, 3);
         }
       }
-      const x = [29, 32, 34, 33][cls];
+      const x = [33, 33, 30, 39][cls];
       rect(g, '#1309199c', x - 13, 58, 26, 3);
       brush.clearRect(0, 0, 68, 66);
       brush.save();
