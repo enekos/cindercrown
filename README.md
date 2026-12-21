@@ -202,6 +202,15 @@ The renderer samples remaining spell ticks and uses `RITUAL_IMPACT` for the firs
 `enchantments.ts` draws the silhouettes behind combatants and `sorcery.ts` splits the quick spells
 into two passes around them. Keep these layers tied to simulation time during hitstop.
 
+The four elements share a 160×90 velocity grid in `packages/sprites/src/flow.ts`. Pressure,
+curl and buoyancy carry the colours around moving obstacles. Tune jets, pulses and vortices in
+`spell-flow.ts` and the pixel ramps, sparks and reflected light in `flow-art.ts`. The output is
+480×270. `client/magic.ts` projects fighters, loot, projectiles, pits and scenery through the road
+camera. It limits catch-up to two steps per frame, clears the grid between stages and suspends the
+solver once the last wake dissipates. Reduced motion dims the fluid and omits the moving highlights,
+reflections and loose particles. All interaction with the flow is visual and local to the client.
+Use `/?autoplay=316&seed=3&flasks&immortal` to watch a four-hero cast.
+
 `costumes.ts` defines proportions, colors and weapons. `motion.ts` samples the actor's simulation tick so
 hitstop and replays preserve the pose. `strikes.ts` holds the weapon and combo keyframes. `figures.ts`
 combines these with `limbs.ts`, cloth, hair and `trails.ts` on a native pixel grid. `creatures.ts` handles

@@ -121,11 +121,12 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
       orbit(g,t,52,38,'#ffb052');
       if(phase<18) orbit(g,-t,52-phase*2,22,'#fff7b2');
     } else if (phase<18) {
-      for(let j=12;j>=0;j--) {
-        const h=(18-phase)*9+j*5;
-        const x=Math.round(h*.43*facing);
-        oval(g,j>5?'#ea2b4877':j?'#ff8b23':'#fff6b8',x,-h,11-(j>>1),11-(j>>1));
-      }
+      const h=(18-phase)*9;
+      const x=Math.round(h*.43*facing);
+      oval(g,'#af2634',x,-h,10,10);
+      oval(g,'#ff912e',x,-h,9,9);
+      oval(g,'#fff8b6',x,-h,7,7);
+      glint(g,x,-h,'#ffffff',10);
     } else {
       const k=phase-18;
       for(let i=-6;i<=6;i++){
@@ -194,16 +195,7 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
       oval(g,'#ff3e293a',0,0,48,24);
       orbit(g,t,48,38,'#ffad38');
     }
-    for (let i=-5;i<=5;i++) {
-      if ((i%2===0)!==back) continue;
-      const x = i*8, y = back ? -4 : 4;
-      const h = Math.round((23+(5-Math.abs(i))*9)*Math.sin((phase+1)*Math.PI/17));
-      const tip = x+Math.round(Math.sin(t+i)*6);
-      line(g,'#dc2644',x,y,tip,y-h,5);
-      line(g,'#ff8129',x,y,tip-1,y-h*.78,4);
-      line(g,'#fff28d',x,y,x+1,y-h*.53,3);
-      rect(g,'#fff4cd',tip,y-h-phase,2,3);
-    }
+    if(!back && phase<7) glint(g,0,-12,'#fff6ab',14-phase);
   } else if (id === C.STORM_KITE && !back) {
     const y = -62 + Math.round(4*Math.sin(t*.14));
     for (let i=0;i<3;i++) {
@@ -267,11 +259,6 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
     g.imageSmoothingEnabled = false;
     const y = -16+Math.round(3*Math.sin(.28*t));
     if (age < 6) { glint(g,0,y,'#ffb833',age+1); return; }
-    for (let i=0;i<16;i++) {
-      const x = -((t*4+i*17)%64);
-      const d = Math.round(.2*x*Math.sin(i*.4+t*.16)) + y;
-      rect(g,i%3 ? blaze.o : blaze.G,x,d,4-i%3,2);
-    }
     for (const sign of [-1,1]) {
       const frame = [0,1,2,1][((t>>1)+(sign===1?0:1))%4];
       const feather = wing[frame];
@@ -284,17 +271,15 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
     g.drawImage(bird,-12,y-5);
   } else if (id === C.CYCLONE) {
     if (back) orbit(g,t,69,32,'#92caff');
-    for (let i=0;i<10;i++) {
-      const height = (t*2+i*8)%80;
-      const r = Math.round((11+height*.48)*grow);
-      if (back) oval(g,'#548aff29',0,-height,r,7);
-      for (let j=0;j<31;j++) {
-        const angle = t*.28+i*2-j*.12;
-        if ((Math.sin(angle)<0)!==back) continue;
-        const x = Math.round(r*Math.cos(angle)), y = Math.round(r*.25*Math.sin(angle))-height+(j>>2);
-        rect(g,j>20?'#6e75dc':'#68c4ff',x,y,5,j>20?1:3);
-        if (j<11) rect(g,'#f3ffff',x,y,4,1);
-        if (j===0 && (i+t)%6<2) glint(g,x,y,'#adfbff',4);
+    for(let i=0;i<7;i++) {
+      const height=(t*2+i*12)%84;
+      const r=(11+height*.48)*grow;
+      for(let j=0;j<20;j++) {
+        const a=t*.28+i*2-j*.11;
+        if((Math.sin(a)<0)!==back) continue;
+        const x=Math.round(r*Math.cos(a)), y=Math.round(r*.25*Math.sin(a)-height+j*.44);
+        rect(g,j>9?'#88c3ff80':'#defcff',x,y,3,1);
+        if(!j && (t+i)%5===0) glint(g,x,y,'#ffffff',4);
       }
     }
     if (!back && left<=14) {

@@ -2,6 +2,7 @@ import * as C from '../../../shared/constants.ts';
 import { ELEMENT_COLORS } from './heroes.ts';
 import { INK, rect, line, oval, type Ctx } from './pixels.ts';
 import { spirit } from './spirits.ts';
+import { fissures, spikeHeight } from './spell-flow.ts';
 import { glint } from './trails.ts';
 
 const ivory='#fff9ce';
@@ -9,7 +10,6 @@ const shades=['','#c2ff70','#ff8224','#ff5127','#8ad9ff','#ba94ff','#ff78d7','#f
   '#80fcff','#b3defc','#ffd6b1','#beabff','#91cfff','#86aaff','#71ffdb','#fff1ad'];
 const tau=Math.PI*2;
 const round=Math.round;
-const wave=(x:number)=>Math.sin(Math.PI*Math.max(0,Math.min(1,x)));
 
 // A broken outer ring, a counter-rotating compass and four inscribed seals.
 // During the invitation the perimeter unwinds with the remaining join time.
@@ -114,23 +114,38 @@ export function inferno(g:Ctx,t:number,x:number,y:number,height:number,steam=fal
   }
 }
 
-// Arcs are stable through hitstop and split at two of their bends.
+// A bolt forks at two scales. Its main bends persist for three ticks,
+// while the thin corona crawls along the trunk. Both ends stay attached.
 export function fork(g:Ctx,t:number,x:number,y:number,u:number,v:number,c:string) {
-  const dx=u-x,dy=v-y;
-  const len=Math.max(1,Math.hypot(dx,dy));
+  const dx=u-x,dy=v-y,len=Math.max(1,Math.hypot(dx,dy));
+  const n=Math.max(6,Math.ceil(len/5));
+  const seed=Math.floor(t/3)*2.71+u*.013+v*.041;
+  const normalX=dy/len, normalY=-dx/len;
   let a=x,b=y;
-  for(let i=1;i<=12;i++) {
-    const w=i===12 ? 0 : Math.sin(i*17+(t>>1)*8+u)*9;
-    const p=round(x+dx*i/12+dy*w/len),q=round(y+dy*i/12-dx*w/len);
-    line(g,c+'88',a-2,b-2,p-2,q-2,5);
-    line(g,c,a-1,b-1,p-1,q-1,3);
-    line(g,'#ffffff',a,b,p,q);
-    if(i===4 || i===8) {
-      const s=i===4?1:-1;
-      line(g,c,p,q,p+dx*.13+dy*s*.13,q+dy*.13-dx*s*.13);
+  for(let i=1;i<=n;i++) {
+    const f=i/n;
+    const bend=Math.sin(f*13+seed)*7+Math.sin(f*37-seed)*4+Math.sin(i*17+t*4)*3;
+    const w=bend*Math.min(1,f*7,(1-f)*7,len/45);
+    const p=round(x+dx*f+normalX*w),q=round(y+dy*f+normalY*w);
+    if(i%5===3 && f<.9) {
+      const sign=(i%2===0 ? -1 : 1);
+      const ox=dx/len*.64+normalX*sign,oy=dy/len*.64+normalY*sign;
+      let ex=p,ey=q;
+      for(let j=1;j<=5;j++) {
+        const d=Math.sin(seed+i*11+j*7.9)*4;
+        const bx=round(p+ox*j*4+normalX*d),by=round(q+oy*j*4+normalY*d);
+        line(g,c,ex,ey,bx,by,j<3 ? 2 : 1);
+        if(j<3) line(g,'#ecffff',ex,ey,bx,by);
+        if(j===3) line(g,c,bx,by,bx+normalX*sign*8-dx/len*4,by+normalY*sign*8-dy/len*4);
+        ex=bx;ey=by;
+      }
     }
+    line(g,c+'54',a-3,b-3,p-3,q-3,7);
+    line(g,c,a-1,b-1,p-1,q-1,3);
+    line(g,'#ffffff',a,b,p,q,i%6===1 ? 2 : 1);
     a=p;b=q;
   }
+  glint(g,round(u),round(v),ivory,4+t%4);
 }
 
 export function apparition(g:Ctx,mask:number,t:number,left:number,x:number,y:number,hostile:boolean) {
@@ -173,28 +188,22 @@ export function apparition(g:Ctx,mask:number,t:number,left:number,x:number,y:num
 // Terrain response for spells that hit the whole field. Stagger the
 // columns across the road, with the highest point near the damage tick.
 export function field(g:Ctx,mask:number,t:number,horizon:number) {
-  const stone=!!(mask&1), fire=!!(mask&2), frost=!!(mask&8), core=mask&7;
-  if(core===5 || core===7 || core===4 || core===6) return;
-  for(let i=0;i<19;i++) {
-    const x=i*27-4, y=horizon+18+(i*41)%73;
-    const delay=(i*7)%6;
-    if(stone || !core) {
-      const h=round((26+i%4*10)*wave((t-delay)/(frost?28:23)));
-      if(h) {
-        const u=x+round(18*Math.sin(i*4));
-        line(g,INK,x-22,y+4,u,y-2,4);
-        line(g,fire?'#ff8b38':shades[mask],x-22,y+4,u,y-2,2);
-        spire(g,u,y,h,i%2 ? 1 : -1,frost);
-        if(fire) inferno(g,t,x,y,h*.64,frost);
-      }
-    } else if (fire) {
-      const age=t-Math.floor(i/2);
-      inferno(g,t,x,y,wave(age/28)*(48+(i%4)*13),frost);
-      if (frost && age>8 && age<35) oval(g,'#d7faff81',x,y-2*age,8,7);
+  const fire=!!(mask&2), frost=!!(mask&8), core=mask&7;
+  if(core!==0 && core!==1 && core!==3) return;
+  for(const [i,{x,tip,depth,delay,height,dir}] of fissures.entries()) {
+    const y=horizon+depth;
+    const h=spikeHeight(t-delay,height,frost);
+    if(!h) continue;
+    line(g,INK,x-22,y+4,tip,y-2,4);
+    line(g,fire?'#ff8b38':shades[mask],x-22,y+4,tip,y-2,2);
+    if(h>12) {
+      spire(g,tip-8*dir,y-2,round(h*.56),-dir*1.6,frost);
+      spire(g,tip+6*dir,y+1,round(h*.45),dir*2.7,frost);
     }
+    spire(g,tip,y,h,dir,frost);
+    if(frost && h>22 && (i+t)%6<2) glint(g,tip+round(h*dir*.24),y-h,ivory,4);
   }
 }
-
 
 // A vortex shrinks to the caster's feet, then releases a wave of debris.
 // Everything is driven by simulation age so replays and hitstop stay in sync.

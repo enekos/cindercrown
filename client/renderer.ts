@@ -6,6 +6,7 @@ import { apparition, field, fork, invite, seal, wake, CLASS_COLORS, ELEMENT_COLO
 import { INK, makeCanvas, outline, pixels, rect } from '@cindercrown/sprites/pixels';
 import { strideTicks, travelAngle, turnStep } from '@cindercrown/sprites/motion';
 import { hasArt } from '../shared/combat.ts';
+import { Magic, lightning, spiritX } from './magic.ts';
 import { MARGIN, RoadCamera } from './camera.ts';
 import { shimmer } from './inlays.ts';
 import { drawRubble } from './sites.ts';
@@ -77,6 +78,7 @@ export class Renderer {
   private sl: CanvasRenderingContext2D;
   private amb = new Ambience();
   private lens = new RoadCamera();
+  private magic = new Magic();
   private road = makeCanvas(C.VIEW_W+2*MARGIN,C.VIEW_H-C.GROUND_TOP)[1];
   private still = window.matchMedia('(prefers-reduced-motion: reduce)');
   private backdrops = new Map<number, Backdrop>();
@@ -130,6 +132,7 @@ export class Renderer {
 
   reset(): void {
     this.lens.reset();
+    this.magic.reset();
     this.seen.clear();
     this.seenItems.clear();
     this.particles.length = 0;
@@ -517,14 +520,14 @@ export class Renderer {
 
     const list: { y: number; draw: () => void }[] = [];
     const summons=s.items.filter(it=>it.kind===C.IT_SPELL && it.a<C.OAK_WARD);
-    if (summons.length) {
-      rect(g,'#0e092952',0,0,C.VIEW_W,C.VIEW_H);
-      for (const it of summons) {
-        const t=C.SPELL_TICKS[it.a]-it.t;
-        const x=this.spiritX(it,cam);
-        apparition(g,it.a,t,it.t,x,lens.horizon-48,it.c!==0);
-        field(g,it.a,t,lens.horizon);
-      }
+    if (summons.length) rect(g,'#0e092952',0,0,C.VIEW_W,C.VIEW_H);
+    this.magic.update(view,lens,cam);
+    this.magic.draw(g,this.still.matches);
+    for (const it of summons) {
+      const t=C.SPELL_TICKS[it.a]-it.t;
+      const x=spiritX(it,lens,cam);
+      apparition(g,it.a,t,it.t,x,lens.horizon-48,it.c!==0);
+      field(g,it.a,t,lens.horizon);
     }
     for (const it of s.items) {
       if (it.kind===C.IT_SORTIE) {
@@ -696,7 +699,18 @@ export class Renderer {
       g.drawImage(this.sil,1-OX,-1-OY);
       g.globalAlpha = alpha;
     }
+    const spill=this.still.matches ? undefined : this.magic.light(x,y-17*scale);
+    if(spill) {
+      this.tint(spill.color);
+      g.globalAlpha=spill.alpha*alpha;
+      g.drawImage(this.sil,spill.x*2-OX,spill.y*2-OY);
+      g.globalAlpha=alpha;
+    }
     g.drawImage(this.spr, -OX, -OY);
+    if(spill && !frozen) {
+      g.globalAlpha=.16*spill.alpha*alpha;
+      g.drawImage(this.sil,-OX,-OY);
+    }
     if (frozen) {
       this.tint('#aee4ff');
       g.globalAlpha = 0.6 * alpha;
@@ -998,10 +1012,6 @@ export class Renderer {
     }
   }
 
-  private spiritX(it: Item, cam: number) {
-    return Math.round(Math.max(86, Math.min(C.VIEW_W-86,this.lens.x(it.x-cam,it.y))));
-  }
-
   private drawSpell(s: State, it: Item, cam: number): void {
     const g = this.main;
     const e = C.SPELL_TICKS[it.a] - it.t;
@@ -1016,19 +1026,8 @@ export class Renderer {
       return;
     }
     wake(g,it.a,e,it.b,x,gy);
-    const core=it.a&7;
-    const chain=core===6;
-    if (core!==4 && !chain) return;
-    if (e<10 || (!chain && e>=46) || (e-10)%(chain?20:15)>=6) return;
-    const color=(it.a & C.EL_FROST) ? '#80fcff' : chain ? '#ef7aff' : '#5acdff';
-    let u=this.spiritX(it,cam), v=this.lens.horizon-32;
-    const struck=s.actors.filter(a=>(it.c===0?isFoe(a.kind):a.kind===C.K_HERO) && a.flash>0);
-    if (!struck.length) fork(g,e,u,v,x,gy,color);
-    for(const a of struck) {
-      const ax=this.lens.x(a.x-cam,a.y),ay=this.lens.y(a.y)-a.z-20;
-      fork(g,e,u,v,ax,ay,color);
-      if(chain) {u=ax; v=ay;}
-    }
+    const color=(it.a & C.EL_FROST) ? '#80fcff' : (it.a&7)===6 ? '#ef7aff' : '#5acdff';
+    lightning(s,it,this.lens,cam,(a,b,c,d)=>fork(g,e,a,b,c,d,color));
   }
 
   private text(str: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left', outline = true): void {

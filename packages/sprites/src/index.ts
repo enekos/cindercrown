@@ -6,6 +6,8 @@ export { drawMount, drawWisp, drawCrab } from './creatures.ts';
 export { bridle } from './saddle.ts';
 export { drawWeapon } from './weapons.ts';
 export { missile, sorcery } from './sorcery.ts';
+export { SpellFlow } from './spell-flow.ts';
+export { FlowArt } from './flow-art.ts';
 export { apparition, field, fork, invite, seal, wake } from './rituals.ts';
 export { lookOf, WEAPON_SPRITE } from './costumes.ts';
 export { preloadSheets, blit, spark } from './sheets.ts';
