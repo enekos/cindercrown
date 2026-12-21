@@ -5,7 +5,7 @@ import { addPlayer, byId, step, createState, boonLevel, swingOf } from '../share
 import { decodeInput, encodeInput, decodeState, encodeState } from '../shared/protocol.ts';
 import {
   newHome, readHome, light, canCast, loadout, forge, levelOf, harvest, plant, ready,
-  Journey, STARS, CROPS, MAX_RANK, LAST_LEVEL, xpAt, DAY_SCORE,
+  Journey, STARS, CROPS, MAX_RANK, LAST_LEVEL, xpAt, DAY_SCORE, VEIL, awaken, gate,
 } from '../client/progression.ts';
 
 const J = C.IN_ATTACK | C.IN_USE;
@@ -245,4 +245,142 @@ test('new quick spells heal, burst down a lane, arc to nearby foes and shatter f
       assert.ok(target.hp<hp && !target.frz);
     }
   }
+});
+
+test('old saves keep their paths and the Veil only accepts consecutive unlocks',()=>{
+  const old = newHome();
+  old.sparks = 36;
+  const {veil, ...legacy} = old;
+  const h = readHome(JSON.stringify(legacy));
+  assert.deepEqual(h,old);
+  assert.equal(awaken(h,0),false);
+  assert.equal(awaken(h,-1),false);
+  assert.equal(awaken(h,12),false);
+  assert.equal(h.sparks,36);
+  for (const n of STARS) assert.ok(light(h,n.id));
+  for (let i=0;i<VEIL.length;i++) {
+    if (i%3===0) assert.equal(awaken(h,i+1),false);
+    assert.ok(awaken(h,i));
+    assert.equal(awaken(h,i),false);
+    if (i%3===2) {
+      const spell=C.IRON_HALO+Math.floor(i/3);
+      assert.ok(canCast(h,spell,0));
+      h.spell=spell;
+      assert.equal(loadout(readHome(JSON.stringify(h)),3).spell,spell);
+    }
+  }
+  assert.equal(h.sparks,0);
+  assert.equal(h.veil,4095);
+  assert.deepEqual(readHome(JSON.stringify(h)),h);
+  const broken=readHome(JSON.stringify({...h,stars:[0,1],veil:4094}));
+  assert.equal(broken.veil,0);
+  assert.equal(broken.spell,0);
+});
+
+function unlocked() {
+  const h=newHome();
+  h.sparks=16;
+  VEIL.forEach((_,i)=>{
+    if (i%3===0) assert.ok(light(h,gate(i)));
+    assert.ok(awaken(h,i));
+  });
+  return setup(h);
+}
+
+test('the four Veil spells follow the caster, mark foes, pierce a lane and freeze at range',()=>{
+  for (const spell of [C.IRON_HALO,C.STARFALL,C.THUNDER_GATE,C.WINTER_STAR]) {
+    const {p,play,s,a,other} = unlocked();
+    p.solo!.spell=spell;
+    const target=other(spell===C.IRON_HALO ? 30 : 100);
+    const second=other(190);
+    const hp=a.hp;
+    const flasks=p.flasks;
+    play(C.IN_DOWN|C.IN_MAGIC);
+    assert.equal(p.flasks,flasks-1);
+    const it=s.items.find(t=>t.kind===C.IT_SPELL && t.a===spell)!;
+    if (spell===C.IRON_HALO) {
+      a.x+=8;
+      s.items.push({id:s.nextId++,kind:C.IT_PROJ,a:C.PR_ARROW,b:50,c:1,own:-1,
+        x:a.x+6,y:a.y,z:16,vx:-6,vz:0,t:0});
+      play(0,10);
+      assert.equal(it.x,a.x);
+      assert.equal(a.hp,hp);
+      assert.ok(!s.items.some(t=>t.kind===C.IT_PROJ));
+    } else if (spell===C.STARFALL) {
+      assert.equal(it.x,target.x);
+      play(0,20);
+      assert.equal(second.hp,second.maxHp);
+    } else if (spell===C.THUNDER_GATE) {
+      const behind=other(-15);
+      play(0,10);
+      assert.ok(second.hp<second.maxHp);
+      assert.equal(behind.hp,behind.maxHp);
+    } else {
+      play(0,38);
+      assert.ok(target.frz>0 && second.frz>0);
+    }
+    assert.ok(target.hp<target.maxHp);
+  }
+});
+
+test('Skybound, Earthshaker and Cold Snap add a second leap, a landing shock and a freezing spin',()=>{
+  const {a,p,play,other}=unlocked();
+  play(C.IN_JUMP);
+  play(0,8);
+  play(C.IN_JUMP);
+  assert.equal(p.jumps,2);
+  play(0,6);
+  play(C.IN_JUMP);
+  assert.equal(p.jumps,2);
+  Object.assign(a,{st:C.ST_AIRATK,t:20,z:0,vz:0});
+  const target=other(-50);
+  play();
+  assert.ok(target.hp<target.maxHp);
+  const spin=unlocked();
+  const foe=spin.other(22);
+  spin.play(J|C.IN_JUMP);
+  spin.play(0,8);
+  assert.ok(foe.frz>0);
+});
+
+test('Cinderstep burns, Kindling pays every sixth kill and Echo Edge fires on a combo finish',()=>{
+  const {s,p,play,other}=unlocked();
+  const foe=other(8);
+  play(C.IN_EVADE);
+  play(0,2);
+  assert.ok(foe.burn>0);
+  assert.ok(s.items.some(it=>it.kind===C.IT_MAGMA));
+  const finisher=unlocked();
+  finisher.play(J);
+  finisher.a.combo=2;
+  finisher.play(0,C.heroHitTick(swingOf(finisher.p).ticks)+1);
+  assert.ok(finisher.s.items.some(it=>it.kind===C.IT_PROJ && it.a===C.PR_SPARK));
+  const before=p.flasks;
+  p.solo!.kills=5;
+  foe.hp=1;
+  play(0,15);
+  assert.equal(p.solo!.kills,6);
+  assert.equal(p.flasks,before+1);
+});
+
+test('Winter Feast works at full HP and Last Stand can save a life only once',()=>{
+  const {s,p,a,play}=unlocked();
+  const before=p.flasks;
+  a.burn=100;
+  const drop={id:s.nextId++,kind:C.IT_BREAD,a:0,b:0,c:0,own:-1,x:a.x,y:a.y,z:0,vx:0,vz:0,t:30};
+  s.items.push(drop);
+  play();
+  assert.equal(a.burn,0);
+  assert.equal(p.flasks,before+1);
+  const shoot=()=>{
+    s.items.push({...drop,id:s.nextId++,kind:C.IT_PROJ,a:C.PR_ARROW,b:500,c:1,
+      x:a.x+6,z:16,vx:-6,t:0});
+    play();
+  };
+  shoot();
+  assert.equal(a.hp,1);
+  assert.ok(a.inv>0 && p.solo!.saved);
+  Object.assign(a,{inv:0,hitstop:0,st:C.ST_FREE});
+  shoot();
+  assert.equal(a.hp,0);
 });

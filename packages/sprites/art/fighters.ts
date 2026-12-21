@@ -1,9 +1,10 @@
+import { drawHead } from '../src/expressions.ts';
 import * as C from '../../../shared/constants.ts';
 import { lookOf } from '../src/costumes.ts';
 import { regalia, shield } from '../src/figures.ts';
 import { BOSS_COATS, BOSS_HEADS, FOE_COATS, FOE_HEADS } from '../src/foes.ts';
 import { ELEMENT_COLORS, FEATHER, GUARD_HEADS, HERO_TORSOS, LEAD_COATS, LEAD_HEADS,
-  MANE, MANTLE, OAK, OWL, PAULDRON, ROBIN, SPROUT, WRAITH } from '../src/heroes.ts';
+  MANE, MANTLE, OAK, OWL, PAULDRON, ROBIN, SPROUT } from '../src/heroes.ts';
 import { INK, line, pixels, rect, type Ctx } from '../src/pixels.ts';
 import { drawWeapon } from '../src/weapons.ts';
 import { combos, guards, type Cut, type Drawing } from './combos.ts';
@@ -196,13 +197,9 @@ export function artist(model: Rival) {
       + (cut === 'recoil' ? [-1,-3,-4,-1,3,2,0][n] : 0);
     const hy = -look.head + (lean ? 2 : 0) - (idle && n === 2 ? 1 : 0);
     rect(g,look.shade,-3,-4,8,7);
-    g.drawImage(head,hx,hy);
-    if (isGhost) g.drawImage(WRAITH,hx+4,hy+3);
-    else if (hero && idle && n === 5) {
-      const ex = hx+[6,6,9,6][sub], ey = hy+[9,8,9,10][sub];
-      rect(g,INK,ex,ey,4,2);
-      rect(g,INK,ex+5,ey,3,2);
-    }
+    const expression = cut === 'recoil' && n<5 ? 'recoil' : cut === 'cast' && n>=2 && n<=6 ? 'channel'
+      : strike ? 'cry' : idle && n===5 ? 'blink' : 'rest';
+    drawHead(g,head,hx,hy,kind,sub,expression,n);
     if (hero && sub === 2) {
       g.drawImage(FEATHER,hx-7,hy);
       g.drawImage(PAULDRON,-16,-2);

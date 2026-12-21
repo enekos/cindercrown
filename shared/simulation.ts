@@ -1,6 +1,6 @@
 import * as C from './constants.ts';
 import type { Actor, Item, Player, State } from './types.ts';
-import { boonLevel, isMount, swingOf, weaponUses } from './combat.ts';
+import { boonLevel, hasArt, isMount, swingOf, weaponUses } from './combat.ts';
 import { crosses, distanceSquared, inRadius, pairedPylon, sawOffset, traps } from './encounters.ts';
 import { collectNearby, equip, nearestGear } from './pickups.ts';
 export { boonLevel, isMount, swingOf, type Swing } from './combat.ts';
@@ -28,7 +28,7 @@ export function createState(seed: number, stage = 0): State {
 export function cloneState(s: State): State {
   return {
     ...s,
-    players: s.players.map((p) => ({ ...p })),
+    players: s.players.map((p) => p.solo ? { ...p, solo: {...p.solo} } : { ...p }),
     actors: s.actors.map((a) => ({ ...a })),
     items: s.items.map((i) => ({ ...i })),
     revs: s.revs.map((r) => ({ ...r })),
@@ -98,6 +98,7 @@ function spawnHero(s: State, p: Player): void {
   a.slot = p.slot;
   a.hp = a.maxHp = C.HERO[p.cls].hp + 20 * boonLevel(p, C.BOON_VIGOR) + (p.solo?.hp ?? 0);
   if (p.solo) {
+    p.solo.saved = p.solo.jumped = false;
     p.wpn = p.solo.weapon;
     p.uses = weaponUses(p);
     p.flasks = Math.max(2, p.flasks);
@@ -384,6 +385,9 @@ function damage(s: State, v: Actor, dmg: number, kb: number, dir: number, src: A
     }
     if (v.hp <= 0 && isFoe(v.kind)) {
       p.score += C.FOE[v.kind].score;
+      if (p.solo && hasArt(p,C.KINDLING) && ++p.solo.kills % 6 === 0) {
+        p.flasks = Math.min(C.MAX_FLASKS,p.flasks+1);
+      }
       if (src && src.kind === C.K_HERO && src.mount) p.mountKills++;
     }
     v.lastHit = slot;
@@ -391,6 +395,12 @@ function damage(s: State, v: Actor, dmg: number, kb: number, dir: number, src: A
   if (v.kind === C.K_HERO) {
     const vp = playerOf(s, v.slot);
     if (vp) {
+      if (v.hp <= 0 && vp.solo && hasArt(vp,C.LAST_STAND) && !vp.solo.saved) {
+        vp.solo.saved = true;
+        v.hp = 1;
+        v.burn = v.frz = 0;
+        v.inv = 150;
+      }
       vp.chain = 0;
       const thorns = boonLevel(vp, C.BOON_THORNS);
       if (thorns && src && isFoe(src.kind) && src.hp > 1) {
@@ -643,7 +653,7 @@ function tapDirection(pressed: number): number {
 }
 
 function wantsRoll(a: Actor, pressed: number): boolean {
-  if (a.st !== C.ST_FREE || a.mount || a.frz || a.hitstop) return false;
+  if ((a.st !== C.ST_FREE && a.st !== C.ST_CHARGE) || a.mount || a.frz || a.hitstop) return false;
   const tap = tapDirection(pressed);
   return !!(pressed & C.IN_EVADE) || (!(pressed & C.IN_MAGIC) && Math.abs(tap) === 2 && a.tapDir === tap && a.tapT > 1);
 }
@@ -660,6 +670,10 @@ function updateHero(s: State, a: Actor, p: Player): void {
   a.t++;
   if (a.st !== C.ST_KNEEL) p.kneel = 0;
   const roll = wantsRoll(a, pressed);
+  if (a.st === C.ST_CHARGE && (roll || (pressed & (C.IN_JUMP | C.IN_MAGIC)))) {
+    a.st = C.ST_FREE;
+    a.t = 0;
+  }
   // J sends both bits through the existing input protocol. Preserve attack
   // combos and mounted strikes. Down + J deliberately dismounts or kneels.
   const useHeld = (inp & C.IN_USE) && (!(inp & C.IN_ATTACK) || (inp & C.IN_DOWN));
@@ -667,6 +681,7 @@ function updateHero(s: State, a: Actor, p: Player): void {
 
   switch (a.st) {
     case C.ST_FREE: {
+      if (p.solo) p.solo.jumped = false;
       const tap = tapDirection(pressed);
       if (tap) {
         if (Math.abs(tap) === 1 && a.tapDir === tap && a.tapT > 0 && !mount) a.run = 1;
@@ -712,6 +727,11 @@ function updateHero(s: State, a: Actor, p: Player): void {
       break;
     }
     case C.ST_ROLL:
+      if (hasArt(p,C.CINDERSTEP) && (a.t === 1 || a.t === 10)) {
+        const trail = newItem(s,C.IT_MAGMA,a.x,a.y);
+        trail.own = p.slot;
+        trail.t = 45;
+      }
       if (a.t >= C.ROLL_INVULNERABLE) { a.vx *= 0.6; a.vy *= 0.6; }
       if (a.t >= C.ROLL_TICKS) {
         a.st = C.ST_FREE;
@@ -777,6 +797,7 @@ function updateHero(s: State, a: Actor, p: Player): void {
         }
         // Keep the weapon's timing through recovery. Switching to a slower
         // default weapon here could trigger a second contact in this swing.
+        if (finisher && hasArt(p,C.ECHO_EDGE)) shoot(s,a,C.PR_SPARK,8,0,p.slot,6);
         if (p.uses > 0) p.uses--;
       }
       if (a.t >= dur) {
@@ -788,9 +809,40 @@ function updateHero(s: State, a: Actor, p: Player): void {
           a.atkN = (a.atkN + 1) & 255;
           if (dx) a.face = dx;
         } else {
-          a.st = C.ST_FREE;
+          // Keep the tap's original hit tick. Only a hold through the end
+          // of recovery enters the stance, after queued combos take priority.
+          a.st = inp & C.IN_ATTACK ? C.ST_CHARGE : C.ST_FREE;
+          a.t = a.buf = 0;
           a.combo = 0;
         }
+      }
+      break;
+    }
+    case C.ST_CHARGE:
+      if (dx) a.face = dx;
+      a.vx = dx * st.walk * .45;
+      a.vy = dy * st.walk * .27;
+      // Keep the looping stance inside the snapshot's 16-bit clock.
+      if (a.t >= C.CHARGE_TICKS+256) a.t -= 256;
+      if (!(inp & C.IN_ATTACK)) {
+        a.vx = a.vy = 0;
+        if (a.t >= C.CHARGE_TICKS) {
+          a.st = C.ST_RELEASE;
+          a.atkN = (a.atkN+1) & 255;
+          p.attacks++;
+        } else a.st = C.ST_FREE;
+        a.t = 0;
+      }
+      break;
+    case C.ST_RELEASE: {
+      const move = C.CHARGED[a.sub];
+      a.vx = a.vy = 0;
+      if (a.t === C.RELEASE_HIT) strike(s,a,move.dmg,move.reach,2,p.slot,move);
+      if (pressed & C.IN_ATTACK) a.buf = 1;
+      if (a.t >= C.RELEASE_TICKS) {
+        a.st = C.ST_FREE;
+        a.t = 0;
+        if (a.buf) startAttackHero(a,p);
       }
       break;
     }
@@ -809,6 +861,12 @@ function updateHero(s: State, a: Actor, p: Player): void {
       a.vx = dx * speed;
       a.vy = dy * speed * 0.5;
       if (dx && a.st === C.ST_AIR) a.face = dx;
+      if (pressed & C.IN_JUMP && p.solo && hasArt(p,C.SKYBOUND) && !p.solo.jumped &&
+          !mount && a.st === C.ST_AIR && a.z > 0 && a.z < 65 && a.t > 4) {
+        p.solo.jumped = true;
+        a.vz = st.jump * .92;
+        p.jumps++;
+      }
       if (a.st === C.ST_AIR && pressed & C.IN_ATTACK && a.vz !== 0) {
         if (a.t <= 4 && !mount && a.inv === 0) {
           startSpin(a, p);
@@ -825,6 +883,11 @@ function updateHero(s: State, a: Actor, p: Player): void {
         else strike(s, a, st.dmg[1] + 1, st.reach - 6, 1, p.slot, { depth: st.depth });
       }
       if (a.z <= 0 && a.vz === 0 && a.t > 1) {
+        if (a.st === C.ST_AIRATK && hasArt(p,C.EARTHSHAKER)) {
+          for (const v of targetsOf(s,0)) {
+            if (inRadius(a,v,66) && v.z<=26) damage(s,v,10,2,v.x<a.x ? -1 : 1,null,p.slot);
+          }
+        }
         a.st = C.ST_FREE;
         a.t = 0;
       }
@@ -833,7 +896,7 @@ function updateHero(s: State, a: Actor, p: Player): void {
     case C.ST_SPIN:
       a.vx = a.vy = 0;
       if (a.t >= 6 && a.t <= 18) {
-        strike(s, a, st.dmg[1], 44, 2, p.slot, { back: 44, depth: 21 });
+        strike(s, a, st.dmg[1], 44, 2, p.slot, { back: 44, depth: 21, frz: hasArt(p,C.COLD_SNAP) ? 58 : 0 });
         if (a.t % 6 === 0) a.face = -a.face;
       }
       if (a.t >= 28) a.st = C.ST_FREE;
@@ -1307,6 +1370,41 @@ type Origins = ReadonlyMap<Actor, number> | undefined;
 
 function quickSpell(s: State, it: Item, elapsed: number, origins: Origins): void {
   if (it.a === C.OAK_WARD) return;
+  if (it.a === C.IRON_HALO) {
+    const caster = byId(s,playerOf(s,it.own)?.actor ?? 0);
+    if (!caster?.hp) { it.kind=0; return; }
+    it.x=caster.x;
+    it.y=caster.y;
+    if (elapsed%30===8) {
+      for (const v of targetsOf(s,0)) {
+        if (inRadius(it,v,56)) damage(s,v,7,1,v.x<it.x ? -1 : 1,null,it.own);
+      }
+    }
+    return;
+  }
+  if (it.a === C.STARFALL) {
+    if (elapsed%30===0) {
+      const caster = byId(s,playerOf(s,it.own)?.actor ?? 0) ?? it;
+      const target = targetsOf(s,0).sort((a,b)=>distanceSquared(caster,a)-distanceSquared(caster,b))[0];
+      if (target) { it.x = target.x; it.y = target.y; }
+    }
+    if (elapsed%30===18) blast(s,it.x,it.y,52,19,0,it.own);
+    return;
+  }
+  if (it.a === C.THUNDER_GATE) {
+    if (elapsed%20===8) {
+      for (const v of targetsOf(s,0)) {
+        const dist = (v.x-it.x)*it.vx;
+        if (dist >= -6 && dist <= 265 && Math.abs(it.y-v.y)<=22 && v.z<48) damage(s,v,12,1,it.vx,null,it.own);
+      }
+    }
+    return;
+  }
+  if (it.a === C.WINTER_STAR) {
+    if (elapsed<36) it.x = Math.min(s.camX+C.VIEW_W-15, Math.max(s.camX+15,it.x+it.vx*3));
+    if (elapsed===36) blast(s,it.x,it.y,108,25,0,it.own,115);
+    return;
+  }
   if (it.a === C.SPRINGWELL) {
     if (elapsed % 30 === 5) {
       for (const a of s.actors) {
@@ -1335,9 +1433,11 @@ function quickSpell(s: State, it: Item, elapsed: number, origins: Origins): void
       const nearest = targetsOf(s, 0).filter(v => inRadius(it, v, 152))
         .sort((a,b) => distanceSquared(it,a) - distanceSquared(it,b))[0];
       if (nearest) {
-        const arc = newItem(s, C.IT_ARC, it.x, it.y - 44);
+        const arc = newItem(s, C.IT_ARC, it.x, it.y);
+        arc.z = 44;
         arc.vx = nearest.x;
-        arc.vz = nearest.y - nearest.z;
+        arc.vz = nearest.y;
+        arc.b = Math.round(nearest.z);
         arc.t = 12;
         it.b = 8;
         if (damage(s, nearest, it.b, 1, nearest.x < it.x ? -1 : 1, null, it.own)) arcChain(s, it, nearest);
@@ -1509,9 +1609,11 @@ function arcChain(s: State, it: Item, first: Actor): void {
       if (d < nearest) { next = v; nearest = d; }
     }
     if (!next) break;
-    const arc = newItem(s, C.IT_ARC, from.x, from.y - from.z);
+    const arc = newItem(s, C.IT_ARC, from.x, from.y);
+    arc.z = from.z;
     arc.vx = next.x;
-    arc.vz = next.y - next.z;
+    arc.vz = next.y;
+    arc.b = Math.round(next.z);
     arc.t = 12;
     damage(s, next, it.b * (hop ? .5 : .75), 1, next.x < from.x ? -1 : 1, null, it.own);
     visited.add(next.id);
@@ -1537,7 +1639,9 @@ function updateProjectile(s: State, it: Item, origins: Origins): void {
     if (it.y < 0 || it.y > C.DEPTH || it.t > 52) { it.kind = 0; return; }
   }
   if ((it.a === C.PR_ARROW || it.a === C.PR_ICICLE) && it.c === 1) {
-    if (warded(s, it)) { it.kind = 0; return; }
+    if (warded(s, it) || s.items.some(v=>v.kind===C.IT_SPELL && v.a===C.IRON_HALO && inRadius(v,it,56))) {
+      it.kind = 0; return;
+    }
     const cover = s.actors.find(v => isBarrier(v) && Math.abs(v.x - it.x) < 10 && Math.abs(v.y - it.y) < 10);
     if (cover) {
       damage(s, cover, 1, 0, dir, null, -1);

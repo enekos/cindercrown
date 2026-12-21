@@ -56,6 +56,11 @@ The fire in the middle of the map shows your starting stats, best score, stages 
 - **Paths.** Spend a spark on a star connected to the fire or another lit star. Follow the four
   routes and their shortcuts to stack permanent boons and unlock the four spells at the corners.
   The boons you pick between stages last for the current run.
+- **Veil.** Light the first star on any Paths branch to open its matching route in the eclipse.
+  Each step costs one spark. Learn two permanent techniques and a quick spell on each route.
+  Stone grants Earthshaker, Last Stand and Iron Halo. Flame grants Cinderstep, Kindling and Starfall.
+  Storm grants Skybound, Echo Edge and Thunder Gate. Frost grants Winter Feast, Cold Snap and Winter Star.
+  Choose a learned spell in **Spells**. The techniques take effect automatically.
 - **Armory.** Anything you pick up joins your collection of ten weapons. Equip one to receive
   it with full charges every life. Find gear in the field or forge it for six ore. Temper it up
   to rank four for one extra damage and 20% more charges per upgrade.
@@ -87,6 +92,7 @@ autoplay run independently of the Hearth.
 | --- | --- | --- | --- |
 | Move | Arrows or WASD | Left stick or D-pad | Slide the left stick |
 | Attack | J (Z always strikes) | A | Attack |
+| Charged attack | Hold J or Z, release on the chime | Hold A, release | Hold Attack, release |
 | Jump | K, X or Space | B | Jump |
 | Ritual | L or C | X | Magic |
 | Quick spell | Hold ↓ or S and tap L or C | Down + X | Stick down + Magic |
@@ -95,6 +101,12 @@ autoplay run independently of the Hearth.
 
 Press J to attack or use the object shown in the prompt. Down + J dismounts.
 Hold Down + J in a duel to kneel. Press J alone to strike while mounted or in a duel.
+
+On foot, keep Attack held after a normal swing. Steer to aim or evade to cancel. Release once
+the meter fills for a class attack. Only the opening swing spends a weapon charge.
+Brakka's Faultline knocks down nearby enemies. Sirel's Ember Cross sets enemies on fire.
+Oona's Sky Splitter pierces a long lane. Ysolde's Whiteout freezes foes on both sides.
+
 Hold a direction while pressing Evade to roll that way. Leave movement neutral to retreat.
 On a phone, keep your left thumb on the stick while tapping actions with your right thumb.
 Play in landscape on a touchscreen. The stick and buttons sit over the game and fade when your
@@ -161,7 +173,7 @@ The game preloads the four heroes and loads other characters on first appearance
 The JSON selects the actor by `kind` and `sub`, then the `action` and zero-based `combo`. Each
 `frames` entry is a pair of zero-based cell index (row order) and hold time in 60 Hz ticks.
 `sheet.width` and `sheet.height` measure one cell. `pivotX` and `pivotY` are relative to its top left.
-For ground attacks, `hit` is the zero-based **tick** of impact, including enemy windup. The renderer
+For ground attacks and charged releases, `hit` is the zero-based **tick** of impact, including enemy windup. The renderer
 retimes startup and recovery separately to preserve contact when attack speed changes. Movement
 and idle loops repeat. Other clips hold the last frame until the actor changes state. Mounted riders
 and heroes holding pickup weapons use the articulated poses so the equipment stays visible.
@@ -171,6 +183,9 @@ and heroes holding pickup weapons use the articulated poses so the equipment sta
 The game uses a 480×270 playfield. `packages/sprites/src/pixels.ts` turns palette-keyed rows into cached canvases at startup.
 Each character in a row is one pixel and a dot is transparent. Edit the art in `heroes.ts`, `foes.ts`,
 `weapons.ts` and `details.ts`. Lobby and HUD portraits are separate from guard, profile and back views.
+`expressions.ts` places animated eyes, mouths, ornaments and revenant masks on those drawings.
+The workshop previews Charge and Release with their effects. Exports keep the fighter separate
+from the elemental effects in `charges.ts` so they can scale with reach in the game.
 
 `costumes.ts` defines proportions, colors and weapons. `motion.ts` samples the actor's simulation tick so
 hitstop and replays preserve the pose. `strikes.ts` holds the weapon and combo keyframes. `figures.ts`
@@ -182,11 +197,14 @@ poses cover jumps, spins, equipment changes and any clip still loading.
 keys drive the packed sheets and the live poses with pickup weapons. `saddle.ts` draws the
 mounts from these angles and layers their muzzles over the rider's boots on the approach.
 All five walk views use the same contact ticks so a turn preserves the planted foot.
-The game mirrors diagonal views and applies perspective around the foot pivot with
-`laneScale` in `motion.ts`. Combat ranges, pit edges and trap warnings stay in world coordinates.
+The game mirrors diagonal views and applies perspective around the foot pivot. `camera.ts`
+projects the floor one scanline at a time and uses the same mapping for actors and effects.
+The horizon follows the local hero's depth and the vanishing point shifts along the road.
+Reduced motion fixes the camera angle. Combat ranges and pit edges stay in world coordinates.
 
 `backdrop.ts`, `roadside.ts` and `landmarks.ts` build the parallax layers.
-`terrain.ts` paints the road once per stage. `rifts.ts` and `sites.ts` use the pit and prop positions in
+`terrain.ts` and `inlays.ts` paint the road and its stage-specific details.
+`rifts.ts` and `sites.ts` use the pit and prop positions in
 `shared/constants.ts` to anchor broken edges, platforms and debris. `scenery.ts` draws the interactive
 objects, from fuses and spike warnings to the smith's escape.
 Display lettering uses a local copy of

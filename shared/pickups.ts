@@ -1,6 +1,6 @@
 import * as C from './constants.ts';
 import { distanceSquared } from './encounters.ts';
-import { weaponUses } from './combat.ts';
+import { hasArt, weaponUses } from './combat.ts';
 import type { Actor, Item, Player, State } from './types.ts';
 
 type Loot = Item | Actor; // loose drop or a stage rack
@@ -83,7 +83,12 @@ export function collectNearby(s: State): void {
       if (p.flasks >= C.MAX_FLASKS) continue;
       p.flasks++;
     } else if (loot.kind === C.IT_BREAD) {
-      if (hero.hp >= hero.maxHp) continue;
+      const feast = hasArt(p,C.WINTER_FEAST);
+      if (hero.hp >= hero.maxHp && !(feast && (hero.burn || p.flasks < C.MAX_FLASKS))) continue;
+      if (feast) {
+        p.flasks = Math.min(C.MAX_FLASKS,p.flasks+1);
+        hero.burn = 0;
+      }
       hero.hp = Math.min(hero.maxHp, hero.hp + 35);
     } else if (loot.kind === C.IT_RUNE) {
       if ((p.rune | (1 << p.cls)) & loot.a) continue;

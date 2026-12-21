@@ -56,6 +56,7 @@ export function attackTick(clip: CustomClip, t: number, hit: number, length: num
 }
 
 const actions: Record<number, string> = {
+  [C.ST_CHARGE]: 'charge', [C.ST_RELEASE]: 'release',
   [C.ST_ATTACK]: 'attack', [C.ST_WINDUP]: 'attack', [C.ST_ROLL]: 'roll', [C.ST_SPIN]: 'spin',
   [C.ST_AIR]: 'jump', [C.ST_AIRATK]: 'air-slash', [C.ST_HURT]: 'recoil', [C.ST_DOWN]: 'knockdown',
   [C.ST_GETUP]: 'get-up', [C.ST_CAST]: 'cast', [C.ST_KNEEL]: 'kneel', [C.ST_TACKLE]: 'tackle',
@@ -73,6 +74,7 @@ export function fighterFrame(a: Figure, p?: Player): [Clip, number] | undefined 
   const key = [a.kind, sub, action, ''].join('/');
   if (action !== 'attack') {
     const clip = clips[key + '0'];
+    if (clip && action==='release') return [clip,attackTick(clip,a.t,C.RELEASE_HIT,C.RELEASE_TICKS)];
     return clip ? [clip, a.t] : undefined;
   }
   const combo = hero ? a.combo : swingIndex(a) % 3;

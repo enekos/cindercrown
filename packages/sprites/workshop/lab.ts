@@ -3,6 +3,7 @@ import { isMount } from '../../../shared/combat.ts';
 import { lookOf } from '../src/costumes.ts';
 import { drawCrab, drawMount, drawWisp } from '../src/creatures.ts';
 import { drawFigure } from '../src/figures.ts';
+import { gather, discharge } from '../src/charges.ts';
 import { ELEMENT_COLORS, HEROES } from '../src/heroes.ts';
 import { depthViews, type Figure } from '../src/motion.ts';
 import { INK, makeCanvas, outline, oval, rect } from '../src/pixels.ts';
@@ -79,6 +80,8 @@ function takes({ kind, sub, study }: Entry): Take[] {
     ...strides('Jump',1,C.ST_AIR,36),
     { name: 'Air slash', state: C.ST_AIRATK, length: 18 },
     { name: 'Spin', state: C.ST_SPIN, length: 28, hit: 6 },
+    { name: 'Charge', state: C.ST_CHARGE, length: C.CHARGE_TICKS+16 },
+    { name: 'Release', state: C.ST_RELEASE, length: C.RELEASE_TICKS, hit: C.RELEASE_HIT },
     { name: 'Kneel', state: C.ST_KNEEL, length: 30 });
   if (hero || kind === C.K_BOSS || kind === C.K_REVENANT) actions.push({ name: 'Cast', state: C.ST_CAST, length: hero ? 20 : 30 });
   if (hero || kind === C.K_BOSS || kind === C.K_RAIDER || kind === C.K_REVENANT) {
@@ -152,6 +155,15 @@ function show(): void {
   paint(i);
   outline(screen, mask, center - pivotX, 0);
   screen.drawImage(cel, center - pivotX, 0);
+  // Effects are separate from the exportable pose, as they are in combat.
+  if (take.state === C.ST_CHARGE || take.state === C.ST_RELEASE) {
+    screen.save();
+    screen.translate(center,pivotY);
+    if (mirror) screen.scale(-1,1);
+    if (take.state === C.ST_CHARGE) gather(screen,entry.sub,i);
+    else discharge(screen,entry.sub,i);
+    screen.restore();
+  }
   if (entry.kind === C.K_REVENANT) {
     screen.globalAlpha = 0.28;
     screen.drawImage(mask, center - pivotX, 0);
@@ -165,6 +177,7 @@ function show(): void {
 function select(): void {
   resetStrip();
   take = takes(entry)[move.selectedIndex];
+  stage.width = take.state===C.ST_RELEASE ? Math.max(2*stage.height,2*(C.CHARGED[entry.sub].reach+20)) : 2*stage.height;
   if (!entry.study) take.length = cycleTicks(entry.kind, entry.sub, take.name.toLowerCase().replaceAll(' ', '-')) ?? take.length;
   frame = playing ? 0 : take.hit ?? 0;
   scrub.max = String(take.length - 1);
@@ -178,7 +191,6 @@ function choose(): void {
   cel.height = mask.height = pivotY + 28;
   g.imageSmoothingEnabled = false;
   stage.height = boss ? 204 : entry.kind === C.K_REVENANT ? 142 : 114;
-  stage.width = 2 * stage.height;
   move.replaceChildren(...takes(entry).map(a => new Option(a.name)));
   select();
 }

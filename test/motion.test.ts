@@ -307,3 +307,73 @@ test('workshop clips use their own grids, loop only cycles and reject invalid re
   save(sword, 'duplicate');
   assert.throws(() => spriteSheets(dir), /duplicate/);
 });
+
+test('all four charged strikes sync to contact in both directions and survive a room snapshot',()=>{
+  for (const [cls,move] of C.CHARGED.entries()) for (const face of [-1,1]) {
+    const {s,a,p}=actor(cls);
+    Object.assign(a,{x:235,y:42,face});
+    s.actors=[a];
+    const look=lookOf(a);
+    const pose=()=>poseOf(a,look,look.weapon,false,p);
+    p.inp=C.IN_ATTACK|C.IN_USE;
+    for (let i=0;i<1+swingOf(p).ticks+C.CHARGE_TICKS;i++) step(s);
+    assert.equal(a.st,C.ST_CHARGE);
+    assert.equal(pose().charge,1);
+    assert.equal(p.attacks,1);
+    const foe=(dx:number)=>{
+      const v={...a,id:s.nextId++,kind:C.K_HUSK,slot:-1,st:C.ST_FREE,x:a.x+face*dx,aiT:200,hitstop:10};
+      s.actors.push(v);
+      return v;
+    };
+    const near=foe(move.reach-1);
+    const far=foe(move.reach+1);
+    const rear=foe(-40);
+    const hp=near.hp;
+    const remote=decodeState(encodeState(s))!;
+    p.inp=remote.players[0].inp=0;
+    for (let t=0;t<=C.RELEASE_HIT;t++){
+      step(s);
+      step(remote);
+      assert.equal(a.st,C.ST_RELEASE);
+      assert.equal(pose().contact,t===C.RELEASE_HIT);
+      assert.equal(near.hp,t<C.RELEASE_HIT ? hp : hp-move.dmg);
+      assert.equal(byId(remote,near.id)!.hp,near.hp);
+      assert.equal(far.hp,hp);
+    }
+    assert.equal(p.attacks,2);
+    assert.equal(rear.hp<hp,move.back>=40);
+    assert.equal(near.burn>0,cls===C.CLS_DANCER);
+    assert.equal(near.frz>0,cls===C.CLS_RIME);
+    for(let i=0;i<C.RELEASE_TICKS+6;i++) step(s);
+    assert.equal(a.st,C.ST_FREE);
+    assert.equal(near.hp,hp-move.dmg);
+  }
+});
+
+test('holding a pickup attack only spends one charge, early release and evade both cancel',()=>{
+  for (const exit of ['early','evade','release','hurt']) {
+    const {s,a,p}=actor(2);
+    s.actors=[a];
+    a.x=215;
+    p.wpn=7;
+    p.uses=3;
+    p.inp=C.IN_ATTACK;
+    for(let i=0;i<1+swingOf(p).ticks;i++) step(s);
+    assert.equal(a.st,C.ST_CHARGE);
+    assert.equal(p.uses,2);
+    if(exit!=='early') for(let i=0;i<300;i++) step(s);
+    assert.equal(a.st,C.ST_CHARGE);
+    assert.equal(p.attacks,1);
+    if(exit==='hurt') {
+      s.items.push({id:s.nextId++,kind:C.IT_PROJ,a:C.PR_ARROW,b:10,c:1,own:-1,
+        x:a.x+6,y:a.y,z:16,vx:-6,vz:0,t:0});
+    } else p.inp=exit==='evade' ? C.IN_ATTACK|C.IN_EVADE : 0;
+    step(s);
+    assert.equal(a.st,exit==='early' ? C.ST_FREE : exit==='release' ? C.ST_RELEASE :
+      exit==='hurt' ? C.ST_HURT : C.ST_ROLL);
+    p.inp=0;
+    for(let i=0;i<30;i++) step(s);
+    assert.equal(p.attacks,exit==='release' ? 2 : 1);
+    assert.equal(p.uses,2);
+  }
+});

@@ -1,5 +1,5 @@
 import * as C from '../../../shared/constants.ts';
-import { HOUND, RAM, TOAD, HOARD, WISPS } from './details.ts';
+import { HOUND, RAM, TOAD, HOARD, WISPS, wispFace } from './details.ts';
 import { INK, line, oval, rect, type Ctx } from './pixels.ts';
 import { creatureFrame } from './sheets.ts';
 import { depthView } from './motion.ts';
@@ -162,5 +162,6 @@ export function drawWisp(g: Ctx, a: Pick<Actor, 't' | 'aiT' | 'id' | 'st' | 'vy'
     }
   }
   g.drawImage(WISPS[tint], -5, -12 + f, 11, recoil ? 9 : 13);
+  wispFace(g,tint,k,-6+f,recoil);
   if (burst) rect(g, '#fff', -4, -6 + f, 9);
 }

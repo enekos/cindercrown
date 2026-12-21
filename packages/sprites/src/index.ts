@@ -1,4 +1,6 @@
 export { drawIdle, drawFigure } from './figures.ts';
+export { partyFace } from './expressions.ts';
+export { gather, discharge } from './charges.ts';
 export { CLASS_COLORS, ELEMENT_COLORS, HERO_HEADS, HEROES } from './heroes.ts';
 export { drawMount, drawWisp, drawCrab } from './creatures.ts';
 export { bridle } from './saddle.ts';

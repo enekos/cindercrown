@@ -35,17 +35,45 @@ export const FORGE_COST = [6, 3, 6, 10];
 export const SAVE_KEY = 'cc.hearth.v1';
 export const DAY_SCORE = 300;
 
+export const VEIL = [
+  ['Earthshaker','Land an aerial slash to knock down foes around you.'],
+  ['Last Stand','Survive one lethal hit per life with 1 HP and a brief shield. Pits still kill.'],
+  ['Iron Halo','Summon six orbiting blades that cut nearby foes and block arrows.'],
+  ['Cinderstep','Rolling leaves a trail of burning embers.'],
+  ['Kindling','Recover a flask every sixth foe you slay.'],
+  ['Starfall','Mark the nearest foe three times and call down fiery meteors.'],
+  ['Skybound','Tap Jump again in the air to leap a second time.'],
+  ['Echo Edge','Send chain lightning forward on the third strike of a combo.'],
+  ['Thunder Gate','Fire three bolts through every enemy in the lane ahead.'],
+  ['Winter Feast','Bread grants a flask and puts out burns, even at full health.'],
+  ['Cold Snap','Freeze nearby enemies with a spin attack. Press Attack and Jump together.'],
+  ['Winter Star','Launch a star that bursts into ice after a short flight, freezing crowds.'],
+] as const;
+
+export function gate(i: number): number { return 1 + 6 * Math.floor(i/3); }
+
+export function eligible(h: Home, i: number): boolean {
+  return !!VEIL[i] && (i%3 ? !!(h.veil & (1 << (i-1))) : h.stars.includes(gate(i)));
+}
+
+export function awaken(h: Home, i: number): boolean {
+  if (!h.sparks || !eligible(h,i) || (h.veil & (1<<i))) return false;
+  h.sparks--;
+  h.veil |= 1 << i;
+  return true;
+}
+
 interface Plot { crop: number; planted: number }
 export interface Home {
   xp: number; sparks: number; ore: number; day: number;
   best: number; stages: number; wins: number;
-  stars: number[]; ranks: number[]; weapon: number;
+  stars: number[]; ranks: number[]; weapon: number; veil: number;
   trained: number; spell: number; plots: Plot[];
 }
 
 export function newHome(): Home {
   return {
-    xp: 0, sparks: 1, ore: 0, day: 1, best: 0, stages: 0, wins: 0,
+    xp: 0, sparks: 1, ore: 0, day: 1, best: 0, stages: 0, wins: 0, veil: 0,
     stars: [0], ranks: C.WEAPONS.map(() => 0), weapon: 0, trained: 0, spell: 0,
     plots: PLOT_LEVELS.map((_,i) => ({ crop: i ? -1 : 0, planted: 1 })),
   };
@@ -63,6 +91,7 @@ export function light(home: Home, id: number): boolean {
 }
 
 export function canCast(home: Home, id: number, cls: number): boolean {
+  if (id >= C.IRON_HALO && id <= C.WINTER_STAR) return !!(home.veil & (1 << ((id-C.IRON_HALO)*3+2)));
   const hero = C.QUICK_SPELL.indexOf(id);
   if (hero >= 0) return cls === hero || !!(home.trained & (1 << hero));
   return STARS.some(n => n.effect === id && id >= C.SPRINGWELL && home.stars.includes(n.id));
@@ -130,6 +159,9 @@ export function readHome(raw: string | null): Home {
       if (valid(id, STARS.length) && !home.stars.includes(id) && linked(home,id)) home.stars.push(id);
     }
   }
+  if (valid(data.veil,(1<<VEIL.length)-1)) {
+    for (let i=0;i<VEIL.length;i++) if (eligible(home,i)) home.veil |= data.veil & (1<<i);
+  }
   if (valid(data.spell) && canCast(home,data.spell,-1)) home.spell = data.spell;
   home.plots = home.plots.map((_,i) => {
     const p = data.plots?.[i];
@@ -150,6 +182,7 @@ export function loadout(home: Home, cls: number): NonNullable<Player['solo']> {
   }
   return {
     ...stats(levelOf(home)), boons, weapon: home.weapon, ranks: [...home.ranks],
+    veil: home.veil, jumped: false, saved: false, kills: 0,
     spell: canCast(home,home.spell,cls) ? home.spell : C.QUICK_SPELL[cls],
   };
 }

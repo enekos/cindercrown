@@ -11,7 +11,7 @@ for (const gait of ['walk', 'run']) {
 for (const gait of ['scuttle', 'escape', 'hover']) {
   for (const view of ['up', 'down']) cycles.add(gait + '-' + view);
 }
-const motions = new Set([...cycles, 'attack', 'roll', 'jump', 'air-slash', 'spin', 'kneel',
+const motions = new Set([...cycles, 'attack', 'charge', 'release', 'roll', 'jump', 'air-slash', 'spin', 'kneel',
   'cast', 'tackle', 'recoil', 'knockdown', 'get-up', 'mounted-strike']);
 for (const action of ['roll', 'jump']) {
   for (const view of angles) motions.add(action + '-' + view);
@@ -41,7 +41,7 @@ export function spriteSheets(dir, folder = 'clips') {
       if (clips[id] || !motions.has(action) || !index(combo) || combo > (action === 'attack' ? 2 : 0)
         || !Array.isArray(frames) || !frames.length
         || !frames.every(pair => Array.isArray(pair) && index(pair[0]) && pair[0] < cols * rows && positive(pair[1]))
-        || (action === 'attack' || hit !== undefined) && (!positive(hit) || hit >= frames.reduce((sum, [, hold]) => sum + hold, 0))) {
+        || (action === 'attack' || action === 'release' || hit !== undefined) && (!positive(hit) || hit >= frames.reduce((sum, [, hold]) => sum + hold, 0))) {
         throw new Error('Invalid or duplicate sprite clip in ' + file + ' (' + id + ')');
       }
       clips[id] = { sheet: { file: folder + '/' + base, width, height, pivotX, pivotY }, frames, hit, loop: cycles.has(action) };

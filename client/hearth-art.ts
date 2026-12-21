@@ -1,7 +1,8 @@
 import { drawWeapon, WEAPON_SPRITE } from '@cindercrown/sprites';
 import { line, makeCanvas, mulberry, oval, pixels, rect, type Ctx } from '@cindercrown/sprites/pixels';
+import { rune } from './observatory.ts';
 import * as C from '../shared/constants.ts';
-import { CROPS, LINKS, STARS, type Home } from './progression.ts';
+import { CROPS, type Home } from './progression.ts';
 
 export const hearthFire = pixels({ d:'#a5263b', o:'#fc5b2b', y:'#ffb632', w:'#fffba7' },`
   .......o
@@ -42,6 +43,7 @@ const sigils = [
 ];
 export function sigil(id: number) {
   const n = id-C.OAK_WARD;
+  if (id >= C.IRON_HALO) return rune((id-C.IRON_HALO)*3+2,['#aef887','#ff9354','#ac92ff','#6aeaff'][n%4]);
   return pixels({ w:'#fffed2', h:['#aef887','#ff9354','#ac92ff','#6aeaff'][n%4],
     c:['#4bcb97','#ff4652','#7366fa','#359ce2'][n%4] },sigils[n].replaceAll('/','\n'));
 }
@@ -52,45 +54,6 @@ function sky(g: Ctx, colors: string[]) {
   colors.forEach((c,i) => gradient.addColorStop(i/(colors.length-1),c));
   g.fillStyle = gradient;
   g.fillRect(0,0,W,H);
-}
-
-export function starChart(home: Home) {
-  const [canvas,g] = makeCanvas(W,H);
-  sky(g,['#17112d','#251943','#130e28']);
-  const rand = mulberry(104);
-  for (let i=0;i<42;i++) {
-    const x = rand()*W, y = 173-x*.42+rand()*65;
-    oval(g,i%2 ? '#61479914' : '#8840790f', x|0,y|0,55,17);
-  }
-  for (let i=0;i<460;i++) {
-    const x = Math.floor(rand()*W), y = Math.floor(rand()*H);
-    rect(g,'#ab9bce70',x,y);
-    if (i%24 === 0) {
-      rect(g,'#aca6ef96',x-1,y,3);
-      rect(g,'#aca6ef96',x,y-1,1,3);
-      rect(g,'#fff2cd',x,y);
-    }
-  }
-  for (const r of [34,51,54,94,98,148]) {
-    for (let a=0;a<6.29;a+=.005) {
-      rect(g,'#aa8dce2e',180+Math.round(r*Math.sin(a)),107+Math.round(r*Math.cos(a)));
-    }
-  }
-  const pos = (id: number) => id ? [Math.round(STARS[id-1].x*W/100), Math.round(STARS[id-1].y*H/100)] : [180,107];
-  for (const [a,b] of LINKS) {
-    const [x,y] = pos(a), [u,v] = pos(b);
-    const lit = Number(home.stars.includes(a))+Number(home.stars.includes(b));
-    line(g,'#100d22',x-1,y-1,u-1,v-1,3);
-    line(g,['#705781','#e29a50','#ffed9b'][lit],x,y,u,v);
-    if (lit) {
-      const px = Math.round((x+u)/2), py = Math.round((y+v)/2);
-      oval(g,'#ffb84c66',px,py,3,3);
-      line(g,'#ffda79',px-2,py,px+2,py);
-      line(g,'#ffda79',px,py-2,px,py+2);
-      rect(g,'#ffffcd',px,py);
-    }
-  }
-  return canvas;
 }
 
 function tree(g: Ctx, x: number, y: number, h: number, shade: string, light: string) {
@@ -134,10 +97,12 @@ function plantArt(g: Ctx, x: number, y: number, crop: number, age: number) {
 export function garden(home: Home) {
   const [canvas,g] = makeCanvas(W,H);
   const rand = mulberry(179);
-  sky(g,['#483a82','#e98383','#ffd583','#7b4251']);
+  sky(g,['#090f29','#604579','#d97988','#754464']);
   for (let i=0;i<85;i++) rect(g,'#fff4bf3d',rand()*360,rand()*65,2+rand()*28);
   oval(g,'#ffe19f55',250,49,32,32);
-  oval(g,'#fff0a5',250,49,23,23);
+  oval(g,'#fff0cf',250,49,23,23);
+  oval(g,'#4e3868',243,44,21,21);
+  for(let i=0;i<97;i++) rect(g,'#ffe19f',rand()*360,rand()*56);
   for (let layer=0;layer<3;layer++) {
     for (let x=0;x<W;x++) {
       const y = Math.floor(55+layer*16+15*Math.cos(x*.033+layer*6)+8*Math.sin(x*.087+layer*9)+rand()*3);
@@ -178,6 +143,12 @@ export function garden(home: Home) {
     for (let j=0;j<28;j++) rect(g,'#9a4f3e',x-38+rand()*76,154+rand()*13,4,2);
     if (plot.crop < 0) continue;
     for (const d of [-27,0,27]) plantArt(g,x+d,159+(d ? 4 : -1),plot.crop,home.day-plot.planted);
+  }
+  rect(g,'#17104442',0,102,W,112);
+  for(let i=0;i<55;i++){
+    const x=rand()*W|0,y=70+rand()*90|0;
+    oval(g,'#60fee32b',x,y,3,3);
+    rect(g,'#afffe9',x,y,1,2);
   }
   return canvas;
 }

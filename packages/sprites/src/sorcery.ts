@@ -92,7 +92,81 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
   const age = C.SPELL_TICKS[id] - left;
   const t = Math.max(0,age-6);
   const grow = Math.min(1, age/8, left/10);
-  if (id === C.SPRINGWELL) {
+  if (id === C.IRON_HALO) {
+    if (back) orbit(g,t,56,36,'#ffe196');
+    for (let i=0;i<6;i++) {
+      const a=i*Math.PI/3+t*.105;
+      if ((Math.sin(a)<0)!==back) continue;
+      for (let j=9;j>=0;j--) {
+        const x=Math.round(48*Math.cos(a-j*.075));
+        const y=Math.round(24*Math.sin(a-j*.075)-25+Math.cos(t*.17)*5);
+        if (j) rect(g,j>4?'#64ffa544':'#ffff9999',x,y,4,3);
+        else {
+          g.save(); g.translate(x,y); g.rotate(a+.47);
+          line(g,'#54314f',-2,-10,-2,7,5);
+          line(g,'#96ffc6',-1,-11,-1,4,3);
+          line(g,'#fffada',0,-13,0,4);
+          rect(g,'#ffb949',-5,4,11,2); rect(g,'#ffe494',0,6,2,4);
+          g.restore();
+          if (age%30<12) glint(g,x,y,'#ffffff',4);
+        }
+      }
+    }
+  } else if (id === C.STARFALL) {
+    const phase=age%30;
+    if (back) {
+      oval(g,'#ef4e2938',0,0,52,26);
+      orbit(g,t,52,38,'#ffb052');
+      if(phase<18) orbit(g,-t,52-phase*2,22,'#fff7b2');
+    } else if (phase<18) {
+      for(let j=12;j>=0;j--) {
+        const h=(18-phase)*9+j*5;
+        const x=Math.round(h*.43*facing);
+        oval(g,j>5?'#ea2b4877':j?'#ff8b23':'#fff6b8',x,-h,11-(j>>1),11-(j>>1));
+      }
+    } else {
+      const k=phase-18;
+      for(let i=-6;i<=6;i++){
+        const h=Math.round(Math.sin((k+1)*.24)*(51-Math.abs(i)*6));
+        line(g,'#fd5135',i*6,0,i*8,-h,5);
+        line(g,'#ffe280',i*6,0,i*8,-h+6,3);
+        rect(g,'#fffebb',i*9,-h-k,2,3);
+      }
+    }
+  } else if (id === C.THUNDER_GATE) {
+    if(back) {
+      for(const d of [-22,22]) for(let x=0;x<265;x+=9) rect(g,'#a294ff99',x*facing,d,5,1);
+    } else {
+      g.scale(facing,1);
+      for (const x of [0,265]) {
+        oval(g,'#9979ec55',x,-26,9,32);
+        line(g,'#ba8bff',x,0,x,-52,3);
+        g.drawImage(gem,x-4,-56);
+      }
+      if (age%20>=6 && age%20<15) for(let d=-1;d<=1;d++) {
+        let last=-24+d*11;
+        for(let x=0;x<265;x+=10){
+          const y=Math.round(-24+d*11+Math.sin(x*5+age*2+d)*8);
+          line(g,'#a965ed',x,last,x+10,y,4);
+          line(g,'#ebffff',x+1,last+1,x+11,y+1,2);
+          last=y;
+        }
+      }
+    }
+  } else if (id === C.WINTER_STAR) {
+    if (back) orbit(g,t,age<36 ? 20 : 108,42,'#97ffff');
+    const distance=Math.max(0,age-36)*5;
+    for (let i=0;i<16;i++) {
+      const a=i*Math.PI/8+Math.min(36,age)*.13;
+      if((Math.sin(a)<0)!==back) continue;
+      const r=distance+(i%2?10:21);
+      const x=Math.round(r*Math.cos(a)), y=Math.round(r*Math.sin(a)*(distance?.5:1))-22;
+      line(g,'#459dff',x*.5,y*.5-11,x,y,3);
+      line(g,'#cfffff',x*.5,y*.5-11,x,y);
+      g.drawImage(gem,x-4,y-5);
+    }
+    if (!back) glint(g,0,-22,'#ffffff',Math.round(grow*12));
+  } else if (id === C.SPRINGWELL) {
     if (back) {
       oval(g,'#37f6bb2b',0,0,62,31);
       orbit(g,t,62,44,'#88f9bd');

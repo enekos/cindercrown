@@ -80,6 +80,16 @@ const rolled = (peer: Client) => {
 };
 await until('both clients see evade', () => rolled(a) && rolled(b));
 await until('roll recovery', () => byId(a.state!, a.state!.players.find(q => q.slot === slot)!.actor)?.st === C.ST_FREE);
+const heroOf = (peer: Client) => byId(peer.state!,peer.state!.players.find(q=>q.slot===slot)!.actor);
+const charged = (peer: Client) => {
+  const hero=heroOf(peer);
+  return hero?.st===C.ST_CHARGE && hero.t>=C.CHARGE_TICKS;
+};
+a.hold(C.IN_ATTACK|C.IN_USE);
+await until('both clients see a full charge',()=>charged(a) && charged(b));
+a.hold(0);
+await until('both clients see the release',()=>heroOf(a)?.st===C.ST_RELEASE && heroOf(b)?.st===C.ST_RELEASE);
+await until('charged attack recovery',()=>heroOf(a)?.st===C.ST_FREE);
 const x0 = a.me()!.x;
 for (let i = 0; i < 30; i++) { a.hold(C.IN_RIGHT); await sleep(66); }
 const p = a.state!.players.find((q) => q.slot === a.lobby!.you)!;

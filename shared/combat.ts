@@ -9,6 +9,10 @@ export function boonLevel(p: Player, boon: number): number {
   return (p.boons >>> (boon * 2)) & 3;
 }
 
+export function hasArt(p: Player, id: number): boolean {
+  return !!((p.solo?.veil ?? 0) & (1 << id));
+}
+
 export function weaponUses(p: Player): number {
   const rank = p.solo?.ranks[p.wpn] ?? 0;
   return Math.round(C.WEAPONS[p.wpn].uses * (1 + .2 * Math.max(0, rank - 1)));

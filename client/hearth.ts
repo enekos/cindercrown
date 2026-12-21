@@ -5,10 +5,12 @@ import type { Audio, Sfx } from './audio.ts';
 import {
   CROPS, DAY_SCORE, FORGE_COST, LAST_LEVEL, MAX_RANK, PLOT_LEVELS, SAVE_KEY, STARS, canCast, forge,
   harvest, levelOf, light, linked, loadout, newHome, plant, readHome, ready, xpAt, type Home, type Journey,
+  VEIL, awaken, eligible, gate,
 } from './progression.ts';
-import { garden, hearthFire, sigil, starChart, weaponIcon } from './hearth-art.ts';
+import { garden, hearthFire, sigil, weaponIcon } from './hearth-art.ts';
+import { eye, locationOf, observatory, rune, seal } from './observatory.ts';
 
-const tabs = ['Paths', 'Armory', 'Spells', 'Garden'];
+const tabs = ['Paths', 'Armory', 'Spells', 'Garden', 'Veil'];
 const permanent: Record<number,string> = {
   [C.BOON_VIGOR]: '+20 maximum HP on every life.',
   [C.BOON_ALCHEMY]: '+1 starting flask and one more each stage. Stronger rituals.',
@@ -79,7 +81,7 @@ export function hearth(audio: Audio, hero: () => number) {
   const art = el('homeArt');
   const info = el('homeInfo');
   const status = el('homeStatus');
-  let tab = 0, star = 1, weapon = 0, spell = 0, plot = 0;
+  let tab = 0, star = 1, weapon = 0, spell = 0, plot = 0, artId = 0;
   let result = '';
 
   function save() {
@@ -98,12 +100,12 @@ export function hearth(audio: Audio, hero: () => number) {
   function refresh() {
     const lv = levelOf(home);
     const crops = home.plots.filter((_,i) => ready(home,i)).length;
-    entry.replaceChildren(copy(hearthFire), span('Solo Hearth'), span('Lv '+lv), meter(home),
+    entry.replaceChildren(eye(), span('Solo Hearth'), span('Lv '+lv), meter(home),
       span(home.sparks+' '+(home.sparks===1 ? 'spark' : 'sparks'),'gold'),
       span(warning || (crops ? crops+' ready to harvest' : 'Upgrades & gear')+' ›','goHome'));
     entry.classList.toggle('unsaved', !!warning);
     const xp = lv === LAST_LEVEL ? 'MAX' : (home.xp-xpAt(lv))+' / '+(xpAt(lv+1)-xpAt(lv))+' XP';
-    el('homeStats').replaceChildren(copy(hearthFire), span('Solo Hearth','homeTitle'),span('Lv '+lv),meter(home),
+    el('homeStats').replaceChildren(eye(), span('Solo Hearth','homeTitle'),span('Lv '+lv),meter(home),
       span(xp,'homeXP'),span('Day '+home.day),span(home.sparks+(home.sparks===1?' Spark':' Sparks'),'gold'),span(home.ore+' Ore','iron'));
   }
 
@@ -112,6 +114,10 @@ export function hearth(audio: Audio, hero: () => number) {
     audio.play(sound);
     result = message;
     paint();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const target = art.querySelector('button[aria-pressed=true]');
+      target?.animate([{filter:'brightness(3) drop-shadow(0 0 14px #ffe0aa)'},{filter:'brightness(1)'}],{duration:700});
+    }
   }
 
   function detail(tag: string, title: string, text: string, help = '') {
@@ -126,7 +132,7 @@ export function hearth(audio: Audio, hero: () => number) {
   }
 
   function paths() {
-    art.append(starChart(home));
+    art.append(observatory(home,false));
     const hub = button('',()=>{ star=0; paint(); },'chartHub');
     hub.append(copy(hearthFire));
     hub.title = 'Solo stats';
@@ -168,6 +174,42 @@ export function hearth(audio: Audio, hero: () => number) {
     else choice(owned ? 'Already lit' : 'Light for 1 spark', () => {
       if (light(home,star)) change('boon', n.name+(magic ? ' unlocked. Equip it in Spells.' : ' active for every hero.'));
     }, !owned && linked(home,star) && home.sparks>0, true);
+  }
+
+  function veil() {
+    art.append(observatory(home,true));
+    VEIL.forEach(([name],i)=>{
+      const {x,y,branch} = locationOf(i);
+      const lit = !!(home.veil & (1<<i));
+      const b = button('',()=>{ artId=i; paint(); },'star '+(lit?'lit':eligible(home,i)?'next':'far'));
+      b.style.left = x+'%';
+      b.style.top = y+'%';
+      b.style.setProperty('--route',CLASS_COLORS[branch]);
+      b.dataset.art = String(i);
+      b.setAttribute('aria-label',name);
+      b.setAttribute('aria-pressed',String(i===artId));
+      b.title=name;
+      if (i%3===2) b.classList.add('rare');
+      b.append(rune(i,CLASS_COLORS[branch]));
+      art.append(b);
+    });
+    const [name,desc] = VEIL[artId];
+    const lit = !!(home.veil & (1<<artId));
+    const {branch} = locationOf(artId);
+    const isSpell = artId%3===2;
+    const need = artId%3 ? VEIL[artId-1][0] : STARS[gate(artId)-1].name;
+    detail(C.CLASS_ELEMENT[branch]+'  •  '+(isSpell?'Quick spell':'Technique'),name,desc,
+      lit ? (isSpell ? 'Learned by all heroes.' : 'Active on every solo run.') :
+      eligible(home,artId) ? 'Spend a spark to awaken this ability.' : 'Requires '+need+(artId%3?' in the Veil.':' on the Paths map.'));
+    if (lit && isSpell) choice('View spell',()=>{ spell=C.IRON_HALO+branch; tab=2; paint(); },true,true);
+    else if (!lit && !eligible(home,artId)) choice('Find '+need,()=>{
+      if (artId%3) artId--;
+      else { star=gate(artId); tab=0; }
+      paint();
+    });
+    else choice(lit?'Awakened':'Awaken · 1 spark',()=>{
+      if (awaken(home,artId)) change('rune',name+' awakened.');
+    },!lit && home.sparks>0,true);
   }
 
   function tile(label: string, icon: HTMLCanvasElement, sub: string, current: boolean, locked: boolean, select: () => void) {
@@ -212,22 +254,24 @@ export function hearth(audio: Audio, hero: () => number) {
 
   function magic() {
     const active = loadout(home,hero()).spell;
-    for (let id=C.OAK_WARD;id<=C.MOON_SNARE;id++) {
+    for (let id=C.OAK_WARD;id<=C.WINTER_STAR;id++) {
       const available = canCast(home,id,hero());
       tile(C.SPELL_NAMES[id],sigil(id), id===active ? 'Equipped' : available ? 'Learned' :
-        id<C.SPRINGWELL ? HEROES[id-C.OAK_WARD].name : 'Paths', spell===id,!available,()=>{ spell=id; paint(); });
+        id<C.SPRINGWELL ? HEROES[id-C.OAK_WARD].name : id>=C.IRON_HALO ? 'Veil' : 'Paths', spell===id,!available,()=>{ spell=id; paint(); });
     }
     const available = canCast(home,spell,hero());
     const starId = STARS.find(n=>n.effect===spell)?.id;
-    detail('Quick spell  •  1 flask', C.SPELL_NAMES[spell], spells[spell-C.OAK_WARD],
+    const hidden = (spell-C.IRON_HALO)*3+2;
+    detail('Quick spell  •  1 flask', C.SPELL_NAMES[spell], spells[spell-C.OAK_WARD] ?? VEIL[hidden][1],
       available ? 'Hold Down and tap Magic on foot. Tap Magic alone for your usual ritual.'
-      : starId ? 'Light the matching star to learn this spell.'
+      : hidden>=0 ? 'Trace this spell’s branch through the Veil.' : starId ? 'Light the matching star to learn this spell.'
       : 'Earn a garden day as '+HEROES[spell-C.OAK_WARD].name+' to teach every hero.');
     if (available) choice(spell===active ? 'Equipped' : 'Equip spell',()=>{
       home.spell=spell;
       change('rune',C.SPELL_NAMES[spell]+' equipped.');
     },spell!==active,true);
     else if (starId) choice('Find on map',()=>{ star=starId; tab=0; paint(); });
+    else if (hidden>=0) choice('Enter the Veil',()=>{ artId=hidden; tab=4; paint(); });
     if (home.spell) choice('Use class spell',()=>{ home.spell=0; change('rune','Each hero will use their own spell.'); });
   }
 
@@ -268,22 +312,29 @@ export function hearth(audio: Audio, hero: () => number) {
     const prev = focus instanceof HTMLButtonElement && dialog.contains(focus) ? focus : null;
     const focusIndex = prev && prev.parentElement===art ? [...art.children].indexOf(prev) : -1;
     refresh();
-    el('homeTabs').replaceChildren(...tabs.map((label,i)=>{
+    el('homeTabs').replaceChildren(...[0,4,1,2,3].map(i=>{
+      const label=tabs[i];
       const b = button(label,()=>{ tab=i; paint(); });
+      b.prepend(i===4 ? eye() : rune([12,16,13,9][i],['#ffce87','#dda1fb','#90f5ff','#abe590'][i]));
       b.setAttribute('aria-label',label);
       b.setAttribute('aria-pressed', String(i===tab));
       if (i===3 && home.plots.some((_,k)=>ready(home,k))) b.className='harvestable';
       return b;
     }));
     art.replaceChildren();
-    art.className = tabs[tab].toLowerCase();
-    [paths,armory,magic,plots][tab]();
+    art.className = tab===4 ? 'veilMap' : tabs[tab].toLowerCase();
+    [paths,armory,magic,plots,veil][tab]();
+    const icon = art.querySelector<HTMLCanvasElement>('[aria-pressed=true] canvas');
+    const path = tab===4 ? locationOf(artId).branch : tab===0 ? STARS[star-1]?.branch ?? hero() :
+      tab===2 ? (spell-C.OAK_WARD)%4 : tab===3 ? 0 : hero();
+    info.style.setProperty('--accent',CLASS_COLORS[path]);
+    info.querySelector('.homeName')?.prepend(seal(icon ?? rune(9,CLASS_COLORS[0]),path));
     info.scrollTop = 0;
     const kit = loadout(home,hero());
     status.textContent = warning || result || (HEROES[hero()].name+'  ·  '+
       (home.weapon ? C.WEAPONS[home.weapon].name : C.CLASS_WEAPON[hero()])+'  ·  '+C.SPELL_NAMES[kit.spell]+'  ·  Saved on device');
     if (prev && !prev.isConnected) {
-      const target = art.children[focusIndex] ?? el('homeTabs').children[tab];
+      const target = art.children[focusIndex] ?? el('homeTabs').querySelector('[aria-pressed=true]');
       if (target instanceof HTMLButtonElement) target.focus({preventScroll:true});
     }
   }

@@ -1,7 +1,8 @@
+import { drawHead } from './expressions.ts';
 import * as C from '../../../shared/constants.ts';
 import { lookOf, type Look, type Weapon } from './costumes.ts';
 import { BACK_HEADS, FEATHER, FRONT_HEADS, GUARD_HEADS, HERO_TORSOS, MANTLE, OAK, OWL,
-  PAULDRON, SPROUT, WRAITH } from './heroes.ts';
+  PAULDRON, SPROUT } from './heroes.ts';
 import { BOSS_BACKS, BOSS_COATS, BOSS_HEADS, FOE_BACKS, FOE_COATS, FOE_HEADS } from './foes.ts';
 import { INK, line, oval, pixels, rect, type Ctx } from './pixels.ts';
 import type { DepthView, Figure } from './motion.ts';
@@ -312,8 +313,7 @@ export function depthStride(g: Ctx, a: Model, view: DepthView, n: number, run: b
   const hx = -Math.floor(head.width/2)+(diagonal ? 3 : 0);
   const hy = -look.head + (run ? 2 : 0);
   rect(g,look.shade,-3,-5,7,8);
-  g.drawImage(head,hx,hy);
-  if (ghost && !back) g.drawImage(WRAITH,hx+4,hy+3);
+  drawHead(g,head,hx,hy,kind,sub,'rest',n,back);
   if (hero && sub===2) {
     g.drawImage(FEATHER,hx-6,hy+sway);
     g.drawImage(PAULDRON,-15,-1);
@@ -362,7 +362,7 @@ export function depthRoll(g: Ctx, a: Figure, view: DepthView) {
     g.save();
     g.translate(dx,headY);
     if (Math.cos(phase)<0) g.scale(-1,-1);
-    g.drawImage(head,-Math.floor(head.width/2),-9);
+    drawHead(g,head,-Math.floor(head.width/2),-9,a.kind,a.sub,'rest',k,head===BACK_HEADS[a.sub]);
     g.restore();
   };
   const forward = Math.sin(phase)*sign > 0;

@@ -1,12 +1,15 @@
 import * as C from '../shared/constants.ts';
 import { boonLevel, boonOption, byId, isFoe, isMount } from '../shared/simulation.ts';
 import type { Actor, Item, Player, RevenantInfo, RosterEntry, State } from '../shared/types.ts';
-import { CLASS_COLORS, ELEMENT_COLORS, HERO_HEADS, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
+import { CLASS_COLORS, ELEMENT_COLORS, partyFace, gather, discharge, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
   bridle, drawWeapon, drawWisp, lookOf, preloadSheets, spark } from '@cindercrown/sprites';
 import { INK, makeCanvas, outline, pixels, rect } from '@cindercrown/sprites/pixels';
-import { laneScale, strideTicks, travelAngle, turnStep } from '@cindercrown/sprites/motion';
+import { strideTicks, travelAngle, turnStep } from '@cindercrown/sprites/motion';
+import { hasArt } from '../shared/combat.ts';
+import { MARGIN, RoadCamera } from './camera.ts';
+import { shimmer } from './inlays.ts';
 import { drawRubble } from './sites.ts';
-import { trapFloors } from './machines.ts';
+import { pylonArcs, trapFloors } from './machines.ts';
 import { traps } from '../shared/encounters.ts';
 import { animateRifts } from './rifts.ts';
 import { slag } from './roadside.ts';
@@ -31,7 +34,7 @@ interface Particle {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
   life: number; max: number; color: string; size: number; grav: number;
 }
-interface Floater { x: number; y: number; text: string; life: number; color: string; size: number }
+interface Floater { x: number; y: number; rise: number; text: string; life: number; color: string; size: number }
 interface Burst { kind: 'ring' | 'plume' | 'bolt' | 'pillar'; x: number; y: number; life: number; max: number; color: string; r: number }
 const FONT = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const OUTLINE = INK;
@@ -70,11 +73,14 @@ export class Renderer {
   private sil: HTMLCanvasElement;
   private sl: CanvasRenderingContext2D;
   private amb = new Ambience();
+  private lens = new RoadCamera();
+  private road = makeCanvas(C.VIEW_W+2*MARGIN,C.VIEW_H-C.GROUND_TOP)[1];
+  private still = window.matchMedia('(prefers-reduced-motion: reduce)');
   private backdrops = new Map<number, Backdrop>();
   private particles: Particle[] = [];
   private floaters: Floater[] = [];
   private bursts: Burst[] = [];
-  private seen = new Map<number, Pick<Actor, 'hp'|'st'|'atkN'|'kind'|'sub'|'x'|'y'|'z'|'frz'|'buf'|'t'|'face'>
+  private seen = new Map<number, Pick<Actor, 'hp'|'st'|'atkN'|'kind'|'sub'|'x'|'y'|'z'|'frz'|'buf'|'t'|'face'|'vz'>
     & { angle: number; turned: number }>();
   private seenItems = new Map<number, { kind: number; a: number; c: number; x: number; y: number; z: number }>();
   private lastStage = -1;
@@ -106,6 +112,10 @@ export class Renderer {
     window.addEventListener('resize', () => this.resize());
   }
 
+  screenX(hero: Actor, cam:number):number {
+    return this.lens.x(hero.x-cam,hero.y);
+  }
+
   resize(): void {
     const rect = this.game.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
@@ -115,6 +125,7 @@ export class Renderer {
   }
 
   reset(): void {
+    this.lens.reset();
     this.seen.clear();
     this.seenItems.clear();
     this.particles.length = 0;
@@ -202,12 +213,38 @@ export class Renderer {
         }
       } else if (onScreen(a.x)) {
         const lost = p.hp - hp;
+        if (a.st===C.ST_CHARGE && a.t>=C.CHARGE_TICKS && (p.st!==C.ST_CHARGE || p.t<C.CHARGE_TICKS)) {
+          play('bell');
+          this.spark(a.x,a.y,30,12,ELEMENT_COLORS[a.sub],2);
+        }
+        if (a.st===C.ST_RELEASE && a.t>=C.RELEASE_HIT && (p.st!==C.ST_RELEASE || p.t<C.RELEASE_HIT)) {
+          play((['quake','flame','storm','freeze'] as const)[a.sub]);
+          this.floaters.push({x:a.x,y:a.y,rise:64,text:C.CHARGED[a.sub].name.toUpperCase(),life:0,
+            color:CLASS_COLORS[a.sub],size:8});
+        }
+        const solo = a.kind===C.K_HERO && s.players.find(q=>q.slot===a.slot && q.solo);
+        if (solo) {
+          if (a.st===C.ST_FREE && p.st===C.ST_AIRATK && hasArt(solo,C.EARTHSHAKER)) {
+            this.bursts.push({kind:'ring',x:a.x,y:a.y,life:0,max:18,color:'#ffc284',r:66});
+            this.dust(a.x,a.y,20);
+            play('quake');
+          }
+          if (a.st===C.ST_AIR && p.st===C.ST_AIR && a.vz>3 && p.vz<a.vz && solo.solo?.jumped) {
+            this.spark(a.x,a.y,a.z,18,'#abdcff',3,2,.07);
+            play('jump');
+          }
+          if (a.inv>140 && a.hp===1 && lost>0 && solo.solo?.saved) {
+            this.floaters.push({x:a.x,y:a.y,rise:72,text:'LAST STAND',life:0,color:'#ffe3a2',size:9});
+            this.spark(a.x,a.y,20,28,'#fff78b',3,2,.06);
+            play('bell');
+          }
+        }
         const trap = a.kind === C.K_PROP && traps[a.sub];
         if (trap && a.t <= trap.live + trap.warning && p.t > trap.live + trap.warning) play('warn');
         if (a.kind === C.K_PROP && a.sub === C.PROP_SENTRY && p.face !== a.face) {
           play('equip');
           this.spark(a.x, a.y, 22, 16, '#92ffa4', 2);
-          this.floaters.push({ x: a.x, y: C.GROUND_TOP+a.y-42, text: 'ALLIED', life: 0, color: '#91ff97', size: 8 });
+          this.floaters.push({ x: a.x, y: a.y, rise: 42, text: 'ALLIED', life: 0, color: '#91ff97', size: 8 });
         }
         if (lost > 0 && a.kind !== C.K_CRAB && a.kind !== C.K_PROP) {
           const heavy = lost >= 14 || a.st === C.ST_DOWN;
@@ -215,10 +252,10 @@ export class Renderer {
           this.spark(a.x, a.y, a.z + 18, heavy ? 12 : 6, a.kind === C.K_HERO ? '#ff5a5a' : '#ffe08a', heavy ? 3 : 2);
           if (heavy) this.bursts.push({ kind: 'ring', x: a.x, y: a.y, life: 0, max: 10, color: '#fff2c0', r: 18 });
           this.shake = Math.max(this.shake, Math.min(7, lost / 3));
-          this.floaters.push({ x: a.x, y: C.GROUND_TOP + a.y - a.z - 54, text: String(lost), life: 0, color: a.kind === C.K_HERO ? '#ff8a8a' : lost >= 20 ? '#ffd24a' : '#fff2c0', size: lost >= 20 ? 10 : 7 });
+          this.floaters.push({ x: a.x, y: a.y, rise: a.z+54, text: String(lost), life: 0, color: a.kind === C.K_HERO ? '#ff8a8a' : lost >= 20 ? '#ffd24a' : '#fff2c0', size: lost >= 20 ? 10 : 7 });
         }
         if (lost < 0 && a.kind === C.K_HERO && a.st !== C.ST_AIR) {
-          this.floaters.push({ x: a.x, y: C.GROUND_TOP + a.y - 40, text: `+${-lost}`, life: 0, color: '#7dff9a', size: 7 });
+          this.floaters.push({ x: a.x, y: a.y, rise: 40, text: `+${-lost}`, life: 0, color: '#7dff9a', size: 7 });
         }
         if (a.kind === C.K_CRAB && lost < 0) play('crab');
         if (a.kind === C.K_PROP && lost > 0) {
@@ -229,7 +266,7 @@ export class Renderer {
             const id = C.RACK_WEAPON[s.stage];
             play('equip');
             this.spark(a.x, a.y, 20, 12, WEAPON_COLOR[id], 2.5);
-            this.floaters.push({ x: a.x, y: C.GROUND_TOP+a.y-42, text: C.WEAPONS[id].name.toUpperCase(), life: 0, color: WEAPON_COLOR[id], size: 8 });
+            this.floaters.push({ x: a.x, y: a.y, rise: 42, text: C.WEAPONS[id].name.toUpperCase(), life: 0, color: WEAPON_COLOR[id], size: 8 });
           } else if (a.sub === C.PROP_BELL) {
             play('bell');
             this.bursts.push({ kind: 'ring', x: a.x, y: a.y, life: 0, max: 35, color: '#91ff97', r: 82 });
@@ -242,7 +279,7 @@ export class Renderer {
           } else if (a.sub === C.PROP_CAGE) {
             play('rescue');
             this.spark(a.x, a.y, 18, 18, '#ddc3a9', 3, 2.5);
-            this.floaters.push({ x: a.x, y: C.GROUND_TOP + a.y - 82, text: a.lastHit < 0 ? 'FREED!' : 'THANKS! +300', life: 0, color: '#fff68a', size: 9 });
+            this.floaters.push({ x: a.x, y: a.y, rise: 82, text: a.lastHit < 0 ? 'FREED!' : 'THANKS! +300', life: 0, color: '#fff68a', size: 9 });
           } else if (a.sub === C.PROP_KEG) play('fuse');
         }
         if (a.kind !== C.K_PROP && a.atkN !== p.atkN && a.st !== C.ST_DOWN) play('swing');
@@ -250,7 +287,7 @@ export class Renderer {
         if (a.buf === 10 && p.buf < 10 && (a.kind === C.K_SHIELD || a.kind === C.K_BOSS) && a.st !== C.ST_DOWN) {
           play('clang');
           this.spark(a.x + a.face * 8, a.y, a.z + 18, 8, '#ffffff', 3, 1);
-          this.floaters.push({ x: a.x, y: C.GROUND_TOP + a.y - 40, text: 'BLOCK', life: 0, color: '#c8d4e8', size: 6 });
+          this.floaters.push({ x: a.x, y: a.y, rise: 40, text: 'BLOCK', life: 0, color: '#c8d4e8', size: 6 });
         }
         if (a.st !== p.st) {
           if (a.st === C.ST_AIR && p.st === C.ST_FREE && a.kind === C.K_HERO) { play('jump'); this.dust(a.x, a.y, 4); }
@@ -286,7 +323,7 @@ export class Renderer {
         }
       }
       this.seen.set(a.id, { hp, st: a.st, atkN: a.atkN, kind: a.kind, sub: a.sub, x: a.x, y: a.y, z: a.z,
-        frz: a.frz, buf: a.buf, t: a.t, face: a.face, angle, turned });
+        frz: a.frz, buf: a.buf, t: a.t, face: a.face, vz:a.vz, angle, turned });
     }
     for (const [id, p] of this.seen) {
       if (now.has(id)) continue;
@@ -332,7 +369,7 @@ export class Renderer {
       if (p.kind === C.IT_WEAPON) {
         play('equip');
         this.spark(p.x, p.y, 8, 10, WEAPON_COLOR[p.a], 2.5);
-        this.floaters.push({ x: p.x, y: C.GROUND_TOP + p.y - 30, text: C.WEAPONS[p.a].name.toUpperCase(), life: -30, color: WEAPON_COLOR[p.a], size: 7 });
+        this.floaters.push({ x: p.x, y: p.y, rise: 30, text: C.WEAPONS[p.a].name.toUpperCase(), life: -30, color: WEAPON_COLOR[p.a], size: 7 });
       }
       if (p.kind === C.IT_SHARD) { play('shard'); this.spark(p.x, p.y, 8, 24, '#ff7be8', 3); this.flashScreen = 6; }
       if (p.kind === C.IT_PROJ && p.a === C.PR_BOMB) { play('explode'); this.boom(p.x, p.y, '#ff8a2a'); }
@@ -372,7 +409,7 @@ export class Renderer {
       const cls = (mask - C.OAK_WARD) % C.CLASS_COUNT;
       play((['bell', 'flame', 'storm', 'freeze'] as const)[cls]);
       this.spark(it.x, it.y, 26, 22, ELEMENT_COLORS[cls], 3, 1.5, .04);
-      this.floaters.push({ x: it.x, y: C.GROUND_TOP+it.y-68, text: C.SPELL_NAMES[mask].toUpperCase(),
+      this.floaters.push({ x: it.x, y: it.y, rise: 68, text: C.SPELL_NAMES[mask].toUpperCase(),
         life: 0, color: ELEMENT_COLORS[cls], size: 9 });
       return;
     }
@@ -406,6 +443,10 @@ export class Renderer {
     this.g = g;
     const cam = Math.round(s.camX);
     const b = this.backdrop(s.stage);
+    const hero = byId(s,s.players.find(p=>p.slot===view.you)?.actor ?? 0);
+    const lens=this.lens;
+    lens.follow(s.stage,cam,hero?.y ?? C.DEPTH/2,s.tick,this.still.matches);
+    const tilt=lens.horizon-C.GROUND_TOP;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
@@ -416,15 +457,27 @@ export class Renderer {
     g.drawImage(b.sky, 0, 0);
     if (this.amb.sky(g, s.stage, this.frame)) this.flashScreen = Math.max(this.flashScreen, 3);
     g.translate(sx, sy);
-    g.drawImage(b.far, -Math.round(cam * FAR), 0);
-    g.drawImage(b.mid, -Math.round(cam * MID), 0);
-    g.drawImage(b.near, -Math.round(cam * NEAR), 0);
-    g.drawImage(b.ground, -cam, C.GROUND_TOP);
-    animateRifts(g, s.stage, cam, this.frame);
-    drawRubble(g, s, cam);
-    trapFloors(g, s, cam);
+    g.drawImage(b.far, -Math.round(cam * FAR), Math.round(tilt*.2));
+    g.drawImage(b.mid, -Math.round(cam * MID), Math.round(tilt*.53));
+    g.drawImage(b.near, -Math.round(cam * NEAR), tilt);
+    const road=this.road;
+    road.setTransform(1,0,0,1,0,0);
+    road.drawImage(b.ground,-cam,0);
+    road.translate(MARGIN,-C.GROUND_TOP);
+    shimmer(road,s.stage,cam,s.tick);
+    animateRifts(road, s.stage, cam, this.frame);
+    drawRubble(road, s, cam);
+    trapFloors(road, s, cam);
+    lens.floor(g,road.canvas);
+    pylonArcs(g,s,cam,lens);
+    g.save();
+    g.translate(0,tilt);
     slag(g, Math.round(cam * NEAR), this.frame, b.ladles);
+    g.restore();
+    g.save();
+    if (s.stage===4) g.translate(0,tilt);
     this.amb.lights(g, s.stage, this.frame, cam);
+    g.restore();
     const pit = C.STAGES[s.stage].pits[0];
     if (pit && s.stage === 4 && this.frame % 3 === 0) {
       this.particles.push({ x: pit[0] + Math.random() * (pit[1] - pit[0]), y: pit[2] + Math.random() * (pit[3] - pit[2]), z: 0, vx: 0, vy: 0, vz: 0.6 + Math.random(), life: 0, max: 40, color: '#ffb347', size: 1, grav: 0 });
@@ -445,7 +498,8 @@ export class Renderer {
     this.g = g;
     for (const it of s.items) {
       if (it.kind === C.IT_SPELL) this.drawSpell(s, it, cam);
-      if (it.kind === C.IT_ARC) this.bolt(it.x-cam, C.GROUND_TOP+it.y-19, it.vx-cam, C.GROUND_TOP+it.vz-19, '#ee9aff');
+      if (it.kind === C.IT_ARC) this.bolt(lens.x(it.x-cam,it.y),lens.y(it.y)-it.z-19,
+        lens.x(it.vx-cam,it.vz),lens.y(it.vz)-it.b-19,'#ee9aff');
     }
     this.drawBursts(cam);
 
@@ -455,7 +509,7 @@ export class Renderer {
       if (p.z < 0 && p.grav > 0) { p.z = 0; p.vz *= -0.4; }
       g.globalAlpha = Math.max(0, 1 - p.life / p.max);
       g.fillStyle = p.color;
-      g.fillRect(Math.round(p.x - cam), Math.round(C.GROUND_TOP + p.y - p.z), p.size, p.size);
+      g.fillRect(Math.round(lens.x(p.x-cam,p.y)), Math.round(lens.y(p.y)-p.z), p.size, p.size);
     }
     g.globalAlpha = 1;
     this.particles = this.particles.filter((p) => p.life < p.max);
@@ -493,8 +547,8 @@ export class Renderer {
     for (const b of this.bursts) {
       b.life++;
       const k = b.life / b.max;
-      const x = Math.round(b.x - cam);
-      const gy = C.GROUND_TOP + b.y;
+      const x = Math.round(this.lens.x(b.x-cam,b.y));
+      const gy = this.lens.y(b.y);
       g.globalAlpha = Math.max(0, 1 - k);
       if (b.kind === 'plume') {
         g.globalAlpha = Math.min(1, (1 - k) * 2);
@@ -522,7 +576,7 @@ export class Renderer {
   private drawShadow(x: number, y: number, z: number, w: number): void {
     const g = this.main;
     const k = Math.max(0.35, 1 - Math.max(0, z) / 130);
-    const cx = Math.round(x), cy = Math.round(C.GROUND_TOP + y + 1);
+    const cx = Math.round(x), cy = Math.round(this.lens.y(y) + 1);
     g.fillStyle = 'rgba(14,5,21,0.30)';
     g.beginPath();
     g.ellipse(cx, cy, w * k, w * k * 0.31, 0, 0, 7);
@@ -601,15 +655,16 @@ export class Renderer {
     const wx = a.x + (off?.x ?? 0);
     const wy = a.y + (off?.y ?? 0);
     const wz = a.z + (off?.z ?? 0);
-    const scale = laneScale(wy);
-    const x = Math.round(wx - cam);
+    const scale = this.lens.height(wy);
+    const x = Math.round(this.lens.x(wx-cam,wy));
+    const ground = this.lens.y(wy);
     if (x < -120 || x > C.VIEW_W + 90) return;
     const g = this.main;
     if (isMount(a.kind)) {
       this.drawShadow(x, wy, wz, 15*scale);
       this.begin();
       drawMount(this.sp, a);
-      this.stamp(x, Math.round(C.GROUND_TOP + wy - Math.max(0, wz)), OUTLINE, false, 1, scale, wz);
+      this.stamp(x, Math.round(ground - Math.max(0, wz)), OUTLINE, false, 1, scale, wz);
       return;
     }
     if (a.kind === C.K_CRAB) {
@@ -617,12 +672,12 @@ export class Renderer {
       this.begin();
       drawCrab(this.sp, a);
       if (a.flash > 2) this.tone('#ffffffaf');
-      this.stamp(x, Math.round(C.GROUND_TOP + wy), OUTLINE, false, 1, scale, 0);
+      this.stamp(x, Math.round(ground), OUTLINE, false, 1, scale, 0);
       return;
     }
     if (a.kind === C.K_PROP) {
       // Rails and linked pylons must line up with their world-space marks.
-      const propScale = a.sub === C.PROP_SAW || a.sub === C.PROP_PYLON ? 1 : scale;
+      const propScale = a.sub === C.PROP_SAW ? this.lens.width(wy) : scale;
       this.drawShadow(x, wy, 0, (a.sub >= C.PROP_BARRIER ? 18 : 10)*propScale);
       this.begin();
       paintProp(this.sp, a, s.tick, s.stage);
@@ -630,16 +685,16 @@ export class Renderer {
       if (!a.hp && (a.sub === C.PROP_BELL || a.sub === C.PROP_CANNON) && !a.t) this.tone('#30233977');
       const obscures = a.sub !== C.PROP_SPIKES && !(a.sub === C.PROP_CAGE && !a.hp) && s.actors.some(v => v.kind === C.K_HERO &&
         Math.abs(v.x - a.x) < (a.sub >= C.PROP_BARRIER ? 25 : 16) && v.y < a.y && a.y - v.y + v.z < 42);
-      this.stamp(x + (a.flash > 0 ? (a.flash & 1 ? 1 : -1) : 0), Math.round(C.GROUND_TOP + wy), OUTLINE, false, obscures ? 0.47 : 1, propScale);
+      this.stamp(x + (a.flash > 0 ? (a.flash & 1 ? 1 : -1) : 0), Math.round(ground), OUTLINE, false, obscures ? 0.47 : 1, propScale);
       if (a.sub === C.PROP_CRYSTAL || (a.hp && a.sub === C.PROP_BELL)) {
-        this.amb.glow(g, x, C.GROUND_TOP + wy - 18, 23, a.sub === C.PROP_CRYSTAL ? '#46deff' : '#76ff91', 0.35);
+        this.amb.glow(g, x, ground - 18, 23, a.sub === C.PROP_CRYSTAL ? '#46deff' : '#76ff91', 0.35);
       }
-      if (a.sub === C.PROP_CHEST) this.amb.glow(g, x, C.GROUND_TOP + wy - 8, 16, 'rgba(255,210,90,0.5)', 0.5 + Math.sin(this.frame * 0.1) * 0.2);
+      if (a.sub === C.PROP_CHEST) this.amb.glow(g, x, ground - 8, 16, 'rgba(255,210,90,0.5)', 0.5 + Math.sin(this.frame * 0.1) * 0.2);
       return;
     }
     if (a.kind === C.K_WISP) {
       this.drawShadow(x, wy, wz, 5*scale);
-      this.drawWisp(a, x, Math.round(C.GROUND_TOP + wy - wz), s, scale);
+      this.drawWisp(a, x, Math.round(ground - wz), s, scale);
       return;
     }
     const blink = a.kind === C.K_HERO && a.inv > 0 && a.st !== C.ST_DOWN && a.st !== C.ST_ROLL && (s.tick & 3) < 2;
@@ -647,7 +702,7 @@ export class Renderer {
     const look = lookOf(a);
     if (a.st !== C.ST_FALL) this.drawShadow(x, wy, wz, scale * (mount ? 20 : 10 * look.scale + 4));
     if (a.st === C.ST_DEAD && a.t > 30 && (a.t & 3) < 2) return;
-    const footY = Math.round(C.GROUND_TOP + wy - wz);
+    const footY = Math.round(ground - wz);
     const p = a.kind === C.K_HERO ? s.players.find((q) => q.slot === a.slot) : undefined;
 
     if (a.kind === C.K_REVENANT && this.frame % 2 === 0) {
@@ -670,9 +725,9 @@ export class Renderer {
         drawFigure(this.sp, { ...a, t: Math.max(0, a.t - lag) }, look, 0, look.weapon, color, p);
         this.tint(color);
         g.globalAlpha = lag === 6 ? 0.18 : 0.4;
-        const trail = laneScale(wy-a.vy*lag);
+        const trail = this.lens.height(wy-a.vy*lag);
         g.save();
-        g.translate(Math.round(x - a.vx * lag), Math.round(footY - a.vy * lag));
+        g.translate(Math.round(this.lens.x(wx-cam-a.vx*lag,wy-a.vy*lag)), Math.round(this.lens.y(wy-a.vy*lag)-wz));
         g.scale(trail,trail);
         g.drawImage(this.sil,-OX,-OY);
         g.restore();
@@ -693,7 +748,7 @@ export class Renderer {
     if (clip) {
       g.save();
       g.beginPath();
-      g.rect(0, 0, C.VIEW_W, C.GROUND_TOP + wy + 2);
+      g.rect(0, 0, C.VIEW_W, ground + 2);
       g.clip();
     }
     const edge = a.kind === C.K_REVENANT ? '#ec37cc' : a.kind === C.K_BOSS && a.sub === 4 ? '#5a1408' : OUTLINE;
@@ -702,6 +757,14 @@ export class Renderer {
       this.tone(flash ? '#fffaffb0' : '#69149b80');
     }
     this.stamp(x, footY, edge, a.frz > 0, blink ? 0.78 : 1, scale, clip ? undefined : Math.max(0,wz));
+    if (a.st===C.ST_CHARGE || a.st===C.ST_RELEASE) {
+      g.save();
+      g.translate(x,footY);
+      g.scale(a.face*this.lens.width(wy),scale);
+      if (a.st===C.ST_CHARGE) gather(g,a.sub,a.t);
+      else discharge(g,a.sub,a.t);
+      g.restore();
+    }
     if (clip) g.restore();
 
     const crown = footY - (seat + (look.leg + look.torso + look.head) * look.scale)*scale;
@@ -741,25 +804,22 @@ export class Renderer {
 
   private drawItem(s: State, it: Item, cam: number): void {
     const g = this.main;
-    const solid = it.kind === C.IT_FLASK || it.kind === C.IT_BREAD || it.kind === C.IT_SHARD ||
-      it.kind === C.IT_RUNE || it.kind === C.IT_WEAPON || it.kind === C.IT_PROJ;
-    if (solid) {
-      const x = Math.round(it.x-cam), y = Math.round(C.GROUND_TOP+it.y-it.z);
-      const scale = laneScale(it.y);
-      g.save();
-      g.translate(x,y);
-      g.scale(scale,scale);
-      g.translate(-x,-y);
-    }
+    const scale = it.kind===C.IT_SPELL || it.kind===C.IT_RITUAL || it.kind===C.IT_HAZARD ||
+      it.kind===C.IT_MAGMA ? this.lens.width(it.y) : this.lens.height(it.y);
+    const x = Math.round(this.lens.x(it.x-cam,it.y)), y = Math.round(this.lens.y(it.y));
+    g.save();
+    g.translate(x,y);
+    g.scale(scale,scale);
+    g.translate(-x,-y);
     this.paintItem(s,it,cam);
-    if (solid) g.restore();
+    g.restore();
   }
 
   private paintItem(s: State, it: Item, cam: number): void {
     const g = this.main;
     this.g = g;
-    const x = Math.round(it.x - cam);
-    const y = Math.round(C.GROUND_TOP + it.y - it.z);
+    const x = Math.round(this.lens.x(it.x-cam,it.y));
+    const y = Math.round(this.lens.y(it.y) - it.z);
     if (x < -120 || x > C.VIEW_W + 120) return;
     const bob = it.z > 0 ? 0 : Math.round(Math.sin((s.tick + it.id * 9) * 0.12));
     if (it.kind === C.IT_FLASK) {
@@ -850,7 +910,7 @@ export class Renderer {
       sorcery(g, it.a, it.t, it.vx, true);
       g.restore();
     } else if (it.kind === C.IT_HAZARD) {
-      const gy = C.GROUND_TOP + it.y;
+      const gy = this.lens.y(it.y);
       const color = dangerZone(g, x, gy, it.a, it.t);
       if (it.a === 0) {
         this.particles.push({ x: it.x, y: it.y, z: it.t * 5 + 14, vx: 0, vy: 0, vz: 0.5, life: 0, max: 12, color, size: 2, grav: 0 });
@@ -860,7 +920,7 @@ export class Renderer {
         this.particles.push({ x: it.x + (Math.random() - 0.5) * 30, y: it.y + (Math.random() - 0.5) * 10, z: 0, vx: 0, vy: 0, vz: 0.8 + Math.random(), life: 0, max: 16, color, size: 1.5, grav: 0 });
       }
     } else if (it.kind === C.IT_RITUAL) {
-      const gy = C.GROUND_TOP + it.y;
+      const gy = this.lens.y(it.y);
       const left = it.t / C.RITUAL_TICKS;
       const colors = [0, 1, 2, 3].filter((i) => it.a & (1 << i)).map((i) => ELEMENT_COLORS[i]);
       this.amb.glow(g, x, gy, 50, colors[0], 0.25);
@@ -889,7 +949,7 @@ export class Renderer {
         this.particles.push({ x: it.x + Math.cos(ang) * C.RITUAL_RADIUS, y: it.y + Math.sin(ang) * C.RITUAL_RADIUS / 2, z: 0, vx: 0, vy: 0, vz: 1 + Math.random(), life: 0, max: 24, color: colors[Math.floor(Math.random() * colors.length)], size: 1, grav: 0 });
       }
     } else if (it.kind === C.IT_MAGMA) {
-      const gy = C.GROUND_TOP + it.y;
+      const gy = this.lens.y(it.y);
       const fade = Math.min(1, it.t / 40);
       g.globalAlpha = fade;
       g.fillStyle = it.a ? '#1a1430' : '#7a1a0a'; g.beginPath(); g.ellipse(x, gy, 26, 13, 0, 0, 7); g.fill();
@@ -921,11 +981,12 @@ export class Renderer {
   private drawSpell(s: State, it: Item, cam: number): void {
     const g = this.main;
     const e = C.SPELL_TICKS[it.a] - it.t;
-    const x = it.x - cam;
-    const gy = C.GROUND_TOP + it.y;
+    const x = this.lens.x(it.x-cam,it.y);
+    const gy = this.lens.y(it.y);
     if (it.a >= C.OAK_WARD) {
       g.save();
       g.translate(Math.round(x), Math.round(gy));
+      g.scale(this.lens.width(it.y),this.lens.width(it.y));
       sorcery(g, it.a, it.t, it.vx, false);
       g.restore();
       return;
@@ -937,7 +998,7 @@ export class Renderer {
       // ice spikes erupt across the field
       for (let i = 0; i < 12; i++) {
         const sx = ((i * 97 + it.id * 31) % C.VIEW_W);
-        const sy = C.GROUND_TOP + ((i * 53 + it.id * 17) % C.DEPTH);
+        const sy = this.lens.y((i * 53 + it.id * 17) % C.DEPTH);
         const h = Math.max(0, Math.sin(Math.min(1, (e - (i % 4) * 3) / 14) * Math.PI) * (14 + (i % 3) * 6));
         if (h <= 0) continue;
         g.fillStyle = '#bfeaff'; g.fillRect(sx - 2, sy - h, 4, h);
@@ -959,13 +1020,13 @@ export class Renderer {
         for (let i = 0; i < 14; i++) {
           this.particles.push({ x: wave + (Math.random() - 0.5) * 30, y: Math.random() * C.DEPTH, z: 0, vx: 1.5, vy: 0, vz: 1.5 + Math.random() * 3.5, life: 0, max: 26, color: palette[i % 3], size: 2 + Math.random() * 2, grav: 0 });
         }
-        this.amb.glow(g, wave - cam, C.GROUND_TOP + 40, 70, frost ? 'rgba(220,240,255,0.5)' : 'rgba(255,120,40,0.6)', 0.8);
+        this.amb.glow(g, this.lens.x(wave-cam,40), this.lens.y(40), 70, frost ? 'rgba(220,240,255,0.5)' : 'rgba(255,120,40,0.6)', 0.8);
       }
     }
     if (core === C.EL_STORM || core === 6 || core === 7) {
       for (const a of struck) {
-        const ax = a.x - cam;
-        const ay = C.GROUND_TOP + a.y - a.z - 14;
+        const ax = this.lens.x(a.x-cam,a.y);
+        const ay = this.lens.y(a.y)-a.z-14;
         if (core === C.EL_STORM) this.bolt(ax + (Math.random() - 0.5) * 40, 0, ax, ay, frost ? '#eaf8ff' : '#6fd3ff');
         else this.bolt(x, gy - 30, ax, ay, core === 6 ? (frost ? '#7dffd0' : '#ff7be8') : '#ffffff');
         this.amb.glow(g, ax, ay, 22, 'rgba(160,220,255,0.8)', 0.8);
@@ -1045,7 +1106,7 @@ export class Renderer {
       f.life++;
       if (f.life < 0) continue;
       h.globalAlpha = Math.max(0, 1 - f.life / 44);
-      this.text(f.text, f.x - cam, f.y - f.life * 0.5, f.size, f.color, 'center');
+      this.text(f.text, this.lens.x(f.x-cam,f.y), this.lens.y(f.y)-f.rise-f.life*.5, f.size, f.color, 'center');
     }
     h.globalAlpha = 1;
     this.floaters = this.floaters.filter((f) => f.life < 44);
@@ -1057,7 +1118,6 @@ export class Renderer {
       const name = view.roster.find((r) => r.slot === p.slot)?.name ?? `P${p.slot + 1}`;
       const a = byId(s, p.actor);
       const color = CLASS_COLORS[p.cls];
-      const head = HERO_HEADS[p.cls];
       const bottom = p.wpn ? 40 : 32;
       rect(h, '#110c1fe8', x, 5, 113, bottom - 4);
       rect(h, '#110c1fe8', x + 2, 3, 109, 2);
@@ -1065,7 +1125,7 @@ export class Renderer {
       rect(h, color + '42', x + 2, 5, 25, 25);
       rect(h, color, x + 2, 5, 25, 1);
       rect(h, color, x + 2, 29, 25, 1);
-      h.drawImage(head, x + 15 - Math.ceil(head.width / 2), 17 - Math.floor(head.height / 2));
+      partyFace(h,p.cls,x+15,17,a,s.tick);
       if (p.slot === view.you) rect(h, color, x, 5, 2, 25);
       this.text(name, x + 30, 6, 7, color, 'left', false);
       this.text(String(p.score), x + 110, 6, 7, '#ffe2a0', 'right', false);
@@ -1149,7 +1209,7 @@ export class Renderer {
       this.text('GO >>', C.VIEW_W - 12, 120, 14, '#ffd24a', 'right');
     }
     if (s.stage === 0 && s.wave === 0 && s.phase === C.PH_PLAY && s.tick < 750 && !this.touch.matches) {
-      this.text('WASD move   J attack / use   K jump   L ritual   Down + L quick spell   I evade', C.VIEW_W / 2, 259, 6, '#ffe5ae', 'center');
+      this.text('WASD move   J attack / use   Hold J charge   K jump   L ritual   Down + L spell   I evade', C.VIEW_W / 2, 259, 6, '#ffe5ae', 'center');
     }
     const mine = me ? byId(s, me.actor) : undefined;
     const hint = mine && s.phase <= C.PH_CLEAR && interactionHint(s, mine);
@@ -1165,8 +1225,8 @@ export class Renderer {
       const key = pad ? (hint.use ? 'Y' : 'A') : this.touch.matches ? (hint.use ? 'Use' : 'Atk') : 'J';
       const label = key + '  ' + hint.action;
       const w = 6 + Math.ceil(label.length * 2.6);
-      const x = Math.round(Math.max(w + 2, Math.min(C.VIEW_W - w - 2, hint.x - cam)));
-      const y = Math.round(C.GROUND_TOP + Math.min(hint.y, mine.y) - 84);
+      const x = Math.round(Math.max(w + 2, Math.min(C.VIEW_W - w - 2, this.lens.x(hint.x-cam,hint.y))));
+      const y = Math.round(this.lens.y(Math.min(hint.y, mine.y)) - 84);
       rect(h, '#190d20ee', x - w, y, w * 2, 14);
       rect(h, '#ffca58', x - w, y + 13, w * 2);
       this.text(label, x, y + 2, 8, '#fff6b8', 'center', false);
@@ -1183,9 +1243,9 @@ export class Renderer {
       }
       if (it.kind !== C.IT_RITUAL) continue;
       const joined = me ? it.c & (1 << me.slot) : 1;
-      this.text(`${C.SPELL_NAMES[it.a].toUpperCase()} x${it.b}`, it.x - cam, C.GROUND_TOP + it.y - 52, 7, '#ffffff', 'center');
+      this.text(`${C.SPELL_NAMES[it.a].toUpperCase()} x${it.b}`, this.lens.x(it.x-cam,it.y), this.lens.y(it.y) - 52, 7, '#ffffff', 'center');
       if (!joined && me && me.flasks > 0 && (this.frame >> 3) & 1) {
-        this.text('STEP IN + MAGIC TO FUSE', it.x - cam, C.GROUND_TOP + it.y - 62, 6, '#ffd24a', 'center');
+        this.text('STEP IN + MAGIC TO FUSE', this.lens.x(it.x-cam,it.y), this.lens.y(it.y) - 62, 6, '#ffd24a', 'center');
       }
     }
 

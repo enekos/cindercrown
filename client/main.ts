@@ -487,7 +487,7 @@ function frame(now: number): void {
   }
   if (mode === 'game' && touchLandscape.matches) {
     const hero = byId(state, state.players.find(p => p.slot === you)?.actor ?? 0);
-    input.touch.reveal(hero ? hero.x - state.camX : C.VIEW_W / 2);
+    input.touch.reveal(hero ? renderer.screenX(hero,state.camX) : C.VIEW_W / 2);
   }
   renderer.draw({ state, you, roster, revs, offsets, over, attract: mode !== 'game',
     progress: run && !online ? { home: camp.home, run } : undefined });

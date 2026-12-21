@@ -6,7 +6,7 @@ export const MAX_PLAYERS = 4;
 export const VIEW_W = 480;
 export const VIEW_H = 270;
 export const DEPTH = 86; // walkable depth band, world y in [0, DEPTH]
-export const GROUND_TOP = 172; // screen y of world y = 0
+export const GROUND_TOP = 172; // rear edge in the unprojected stage art
 export const GRAVITY = 0.32;
 
 export const IN_UP = 1;
@@ -86,6 +86,19 @@ export const ST_FALL = 13; // dropping into a pit
 export const ST_MOUNTATK = 14;
 export const ST_LEAVE = 15; // idle mount or crab walking off
 export const ST_ROLL = 16; // dodge with invulnerability
+export const ST_CHARGE = 17;
+export const ST_RELEASE = 18;
+
+// Holding the last swing opens a stance. Let go after the chime to strike.
+export const CHARGE_TICKS = 24;
+export const RELEASE_HIT = 4;
+export const RELEASE_TICKS = 21;
+export const CHARGED = [
+  { name:'Faultline',    dmg:39, reach:90,  back:46, depth:29, burn:0,   frz:0 },
+  { name:'Ember Cross',  dmg:26, reach:98,  back:10, depth:26, burn:180, frz:0 },
+  { name:'Sky Splitter', dmg:31, reach:155, back:8,  depth:19, burn:0,   frz:0 },
+  { name:'Whiteout',     dmg:23, reach:74,  back:74, depth:33, burn:0,   frz:80 },
+] as const;
 
 export const PH_PLAY = 0;
 export const PH_CLEAR = 1;
@@ -137,16 +150,25 @@ export const SPRINGWELL = 20;
 export const WILDFIRE = 21;
 export const STORM_KITE = 22;
 export const MOON_SNARE = 23;
+export const IRON_HALO = 24;
+export const STARFALL = 25;
+export const THUNDER_GATE = 26;
+export const WINTER_STAR = 27;
+// Veil positions are stable in existing saves. The third node on each
+// branch teaches a spell. The first two unlock combat techniques.
+export const EARTHSHAKER = 0, LAST_STAND = 1, CINDERSTEP = 3, KINDLING = 4;
+export const SKYBOUND = 6, ECHO_EDGE = 7, WINTER_FEAST = 9, COLD_SNAP = 10;
 export const QUICK_SPELL = [OAK_WARD, SUNBIRD, CYCLONE, RIME_ORBIT];
 export const SPELL_NAMES = [
   '', 'Quake', 'Flame Tide', 'Magma Fissure', 'Thunder Lash', 'Gravity Well', 'Plasma Storm', 'Cataclysm',
   'Glacier Spikes', 'Avalanche', 'Steamburst', 'Obsidian Rain', 'Stormfrost', 'Shatterfield', 'Aurora Tempest', 'Worldsunder',
   'Oak Ward', 'Sunbird', 'Cyclone', 'Rime Orbit',
   'Springwell', 'Wildfire', 'Storm Kite', 'Moon Snare',
+  'Iron Halo', 'Starfall', 'Thunder Gate', 'Winter Star',
 ];
 // A spell with frost in it runs its three-element base and freezes what it hits.
 export const SPELL_TICKS = [0, 50, 60, 40, 60, 180, 180, 200, 60, 50, 60, 40, 60, 180, 180, 200, 300, 68, 105, 180,
-  156, 68, 145, 84];
+  156, 68, 145, 84, 180, 90, 61, 58];
 
 export interface WeaponDef {
   name: string;

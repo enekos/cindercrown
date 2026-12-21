@@ -1,4 +1,4 @@
-import { INK, pixels } from './pixels.ts';
+import { INK, pixels, type Ctx } from './pixels.ts';
 
 const metal = {
   k: INK, s: '#5d5573', h: '#a49ba8', w: '#fff2ca', b: '#9e5334', g: '#f99b2b', G: '#ffde6e',
@@ -84,3 +84,62 @@ export const WISPS = ['#ffb85a', '#9dff7a', '#bfeaff'].map(c => pixels({ ...meta
   ...cccc....
   ..cc..c....
   ..c........`));
+
+// The cinder grins, the marsh lantern has one eye, and the frost moth
+// folds its crystal wings. Keep them distinct without relying on tint.
+const eyes = [
+  pixels({...metal, r:'#ff6732'}, `
+  rk......kr
+  krrkkkkrrk
+  kkGGkkGGkk
+  kkkkkkkkkk
+  .kwkwwkwk
+  ..kkkkkk`),
+  pixels({...metal, l:'#72da42', L:'#dfff92'}, `
+  ...kkk
+  .kkLLLkk
+  klLwkkLlk
+  kllLkkllk
+  .klllllk
+  ..kkkkk`),
+  pixels({...metal, i:'#4994ee', I:'#82f6ff'}, `
+  i...ww...i
+  IikkIIkkiI
+  kwIkkkkIwk
+  .kwIkkIwk
+  ..kkIIkk
+  ....ii`),
+];
+const wings = [
+  pixels({r:'#ff6732', g:'#ffb53b', w:'#ffeca3'}, `
+  r
+  rg
+  rgr
+  .gggr
+  ..rwwg`),
+  pixels({l:'#469941', L:'#96f560', w:'#ecffa0'}, `
+  ll
+  lLLLl
+  lLwwLl
+  .lLLwLl
+  ...llLLl`),
+  pixels({i:'#4994ee', I:'#82f6ff', w:'#f0ffff'}, `
+  w
+  Iw
+  iIw
+  iIIw..w
+  .iIwwwI
+  w.iIIi
+  .wIIIi
+  ..iIii`),
+];
+export function wispFace(g:Ctx,tint:number,frame:number,y:number,hide:boolean) {
+  const dy = [0,-1,-2,-1,0,1,2,1][frame%8];
+  for (const sign of [-1,1]) {
+    g.save();
+    g.scale(sign,1);
+    g.drawImage(wings[tint],-11,y-7+dy);
+    g.restore();
+  }
+  if (!hide) g.drawImage(eyes[tint],-5,y-3);
+}

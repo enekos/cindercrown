@@ -1,6 +1,8 @@
 import { paintSites } from './sites.ts';
 import { line, mulberry, oval, rect, type Ctx } from '@cindercrown/sprites/pixels';
 import { paintRifts } from './rifts.ts';
+import { MARGIN } from './camera.ts';
+import { inlays } from './inlays.ts';
 
 type Rand = () => number;
 const int = (r: Rand, n: number) => Math.floor(r() * n);
@@ -231,6 +233,10 @@ export function paintTerrain(g: Ctx, stage: number): void {
     if (stage === 2) bridge(g, r);
     if (stage === 4) palace(g);
   }
+  g.save();
+  g.translate(MARGIN,0);
+  inlays(g,stage);
+  g.restore();
   const shade = g.createLinearGradient(0, 0, 0, h);
   shade.addColorStop(0, '#130a2066');
   shade.addColorStop(0.35, '#180e2210');
@@ -238,6 +244,9 @@ export function paintTerrain(g: Ctx, stage: number): void {
   shade.addColorStop(1, '#0d0a1be0');
   g.fillStyle = shade;
   g.fillRect(0, 0, w, h);
+  g.save();
+  g.translate(MARGIN,0);
   paintSites(g, stage);
   paintRifts(g, stage, r);
+  g.restore();
 }

@@ -178,6 +178,49 @@ function attack(pose: Pose, a: Figure, weapon: Weapon, guard: Key, spread: numbe
   }
 }
 
+// The weapon stays in hand while each hero winds up their own technique.
+const releases: {load:Key; drive:Key; hit:Key; settle:Key}[] = [
+  {load:[-9,-8,-156,-6,4,-21],drive:[6,-12,-103,-1,-1,0],
+    hit:[15,10,23,5,7,30],settle:[14,8,18,6,6,28]},
+  {load:[-8,11,166,-4,7,15],drive:[3,14,55,-1,6,18],
+    hit:[16,1,-29,5,3,22],settle:[8,-8,-109,4,0,9]},
+  {load:[-9,6,-13,-6,6,-13],drive:[7,7,-4,1,7,15],
+    hit:[20,5,0,7,6,32],settle:[17,6,-4,6,5,22]},
+  {load:[-6,-6,-137,-3,1,-8],drive:[6,-10,-89,0,-2,-5],
+    hit:[14,5,8,2,2,15],settle:[12,11,38,2,4,10]},
+];
+
+function charged(pose:Pose,a:Figure,guard:Key,spread:number) {
+  const {load,drive,hit,settle}=releases[a.sub];
+  const holding=a.st===C.ST_CHARGE;
+  const t=a.t-C.RELEASE_HIT;
+  const extend=!holding && t>=0 && t<9;
+  if (holding) {
+    pose.charge=Math.min(1,a.t/C.CHARGE_TICKS);
+    pose.key=mix(guard,load,Math.min(1,a.t/8));
+    pose.nod=pose.charge===1 ? -1 : 1;
+    if (Math.abs(a.vx)+Math.abs(a.vy)>.1) {
+      const step=walk[(a.t>>1)%8];
+      pose.front=[spread+Math.round(step[0]/3),step[1]];
+      pose.rear=[-spread-Math.round(step[0]/3),walk[((a.t>>1)+4)%8][1]];
+    }
+  } else {
+    pose.key=t<0 ? mix(load,drive,a.t/(C.RELEASE_HIT-1)) : t<3 ? hit :
+      t<8 ? mix(hit,settle,(t-3)/4) : mix(settle,guard,(t-8)/(C.RELEASE_TICKS-C.RELEASE_HIT-9));
+    pose.contact=t>=0 && t<3;
+    pose.profile=extend || t===-1;
+    pose.front=[spread+(extend ? 7 : 0),t<0 ? 5 : 0];
+    pose.rear=[-spread-(extend ? 3 : 0),0];
+    if (extend) {
+      pose.trail=a.sub===C.CLS_SPEAR ? 'pierce' : a.sub===C.CLS_RIME ? 'spin' : 'cut';
+      pose.arc=t<3 ? drive[2] : hit[2];
+      pose.power=t<3 ? 1 : (9-t)/7;
+    }
+  }
+  pose.off=a.sub===C.CLS_DANCER ? (extend ? [15,11,36] : [-12,-6,-152])
+    : a.sub===C.CLS_SPEAR ? [pose.key[0]-12,pose.key[1]+1,3] : extend ? [-13,4,198] : [9,9,55];
+}
+
 // The actor's own clock stops during hitstop and freeze, and survives a
 // snapshot replay. A pose never depends on which frames the browser displayed.
 export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, player?: Player, salute = 1): Pose {
@@ -213,6 +256,10 @@ export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, 
       }
       break;
     }
+    case C.ST_CHARGE:
+    case C.ST_RELEASE:
+      charged(pose,a,guard,spread);
+      break;
     case C.ST_WINDUP:
     case C.ST_ATTACK:
       attack(pose, a, weapon, guard, spread, player);
@@ -307,7 +354,8 @@ export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, 
     pose.rear = [-2, 0];
     const [x, y, angle, , , tilt] = moving && st === C.ST_FREE ? guard : pose.key;
     pose.key = [x, y, angle, 0, look.leg - 4, tilt];
-  } else if (floating && (st === C.ST_FREE || st === C.ST_CAST || st === C.ST_ATTACK || st === C.ST_WINDUP)) {
+  } else if (floating && (st === C.ST_FREE || st === C.ST_CAST || st === C.ST_ATTACK || st === C.ST_WINDUP ||
+    st === C.ST_CHARGE || st === C.ST_RELEASE)) {
     pose.hover = 4 + breath;
     pose.front = moving ? [-4, 1] : [4, 0];
     pose.rear = moving ? [-13, 6] : [-6, 5];

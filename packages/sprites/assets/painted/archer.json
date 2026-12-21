@@ -3,9 +3,9 @@
   "sub": 0,
   "sheet": {
     "width": 77,
-    "height": 57,
+    "height": 58,
     "pivotX": 38,
-    "pivotY": 49
+    "pivotY": 50
   },
   "moves": [
     {"action":"guard","combo":0,"frames":[[0,9],[1,7],[2,10],[3,6],[4,6],[5,3],[6,7],[7,8]]},

@@ -1,5 +1,6 @@
 import * as C from '../shared/constants.ts';
 import { pairedPylon, sawOffset, traps } from '../shared/encounters.ts';
+import { MARGIN, type RoadCamera } from './camera.ts';
 import type { Actor, State } from '../shared/types.ts';
 import { drawWeapon, WEAPON_SPRITE } from '@cindercrown/sprites';
 import { INK, line, oval, pixels, rect, type Ctx } from '@cindercrown/sprites/pixels';
@@ -104,7 +105,7 @@ function ring(g: Ctx, w: number, h: number, color: string, tick: number) {
 // Warning footprints live on the road, underneath boots and loose gear.
 export function trapFloors(g: Ctx, s: State, cam: number) {
   for (const a of s.actors) {
-    if (a.kind !== C.K_PROP || !traps[a.sub] || a.x > cam+C.VIEW_W+8) continue;
+    if (a.kind !== C.K_PROP || !traps[a.sub] || a.x > cam+C.VIEW_W+MARGIN) continue;
     const { live, warning } = traps[a.sub];
     const armed = a.t <= live+warning;
     const hot = a.t <= live;
@@ -143,19 +144,31 @@ export function trapFloors(g: Ctx, s: State, cam: number) {
           rect(g,INK,dir*8,0,3,len);
           for (let j=1; j<len; j+=5) rect(g,armed ? color : '#7b6790',dir*8+1,j,1,3);
         }
-        if (armed) {
-          const jitter = hot ? 6 : 2;
-          let last = 0;
-          for (let j=0; j<len; j+=4) {
-            const next = Math.round(jitter*Math.sin(j*8 + (a.t>>1)*12));
-            line(g, hot ? '#ae3ff3' : '#faa650',last-1,j-17,next-1,j-13, hot ? 4 : 2);
-            line(g, hot ? '#fff1fd' : '#ffdb66',last,j-17,next,j-13, hot ? 2 : 1);
-            last = next;
-          }
-        }
       }
     }
     g.restore();
+  }
+}
+
+// The rails lie on the road, but the electric arc joins two raised sockets.
+export function pylonArcs(g: Ctx, s: State, cam: number, lens: RoadCamera) {
+  const {live, warning} = traps[C.PROP_PYLON];
+  for (const a of s.actors) {
+    if (a.kind !== C.K_PROP || a.sub !== C.PROP_PYLON || a.t > live+warning) continue;
+    const pair = pairedPylon(s.actors,a);
+    if (!pair || pair.y <= a.y) continue;
+    const hot = a.t <= live;
+    const steps = Math.ceil((pair.y-a.y)/4);
+    let x = Math.round(lens.x(a.x-cam,a.y)), y = Math.round(lens.y(a.y)-18*lens.height(a.y));
+    for (let i=1; i<=steps; i++) {
+      const lane = a.y + (pair.y-a.y)*i/steps;
+      const jitter = i===steps ? 0 : (hot ? 6 : 2)*Math.sin(i*32+(a.t>>1)*12);
+      const u = Math.round(lens.x(a.x-cam+(pair.x-a.x)*i/steps,lane)+jitter);
+      const v = Math.round(lens.y(lane)-18*lens.height(lane));
+      line(g,hot ? '#ae3ff3' : '#faa650',x-1,y,u-1,v,hot ? 4 : 2);
+      line(g,hot ? '#fff1fd' : '#ffdb66',x,y,u,v,hot ? 2 : 1);
+      x=u; y=v;
+    }
   }
 }
 

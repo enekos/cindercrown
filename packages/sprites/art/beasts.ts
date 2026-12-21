@@ -1,5 +1,6 @@
 import * as C from '../../../shared/constants.ts';
 import { drawCrab, drawMount } from '../src/creatures.ts';
+import { wispFace } from '../src/details.ts';
 import { INK, line, oval, pixels, rect, type Ctx } from '../src/pixels.ts';
 import { fill, path } from './ink.ts';
 
@@ -231,5 +232,6 @@ export function wisp(g: Ctx, tint: number, n: number, hurt: boolean, dir = 0) {
       rect(g,glow,12*sign,tip-dir*3);
     }
   }
+  wispFace(g,tint,n,h-6,dir<0 || hurt && n<3);
   rect(g,'#fff9ce',-9+n,h-11-(n%3));
 }

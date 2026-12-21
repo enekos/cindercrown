@@ -1,6 +1,7 @@
 import * as C from '../shared/constants.ts';
 import { makeCanvas, mulberry } from '@cindercrown/sprites/pixels';
 import { paintTerrain } from './terrain.ts';
+import { MARGIN } from './camera.ts';
 import { paintRoadside } from './roadside.ts';
 
 /** Procedural scenery: every stage is painted once into parallax layers, then animated with weather and light. */
@@ -131,7 +132,7 @@ export function buildBackdrop(stage: number): Backdrop {
   const [far, fa] = makeCanvas(def.len * FAR + C.VIEW_W, HORIZON);
   const [mid, mi] = makeCanvas(def.len * MID + C.VIEW_W, HORIZON);
   const [near, ne] = makeCanvas(def.len * NEAR + C.VIEW_W, HORIZON);
-  const [ground, gr] = makeCanvas(def.len, C.VIEW_H - HORIZON);
+  const [ground, gr] = makeCanvas(def.len + 2*MARGIN, C.VIEW_H - HORIZON);
   const [fore, fo] = makeCanvas(def.len * FORE + C.VIEW_W, C.VIEW_H);
 
   if (stage === 0) {

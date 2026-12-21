@@ -1,6 +1,7 @@
+import { drawHead } from './expressions.ts';
 import * as C from '../../../shared/constants.ts';
 import type { Player } from '../../../shared/types.ts';
-import { BACK_HEADS, GUARD_HEADS, LEAD_HEADS, HERO_TORSOS, LEAD_COATS, FEATHER, MANE, MANTLE, OAK, OWL, PAULDRON, ROBIN, SPROUT, WRAITH } from './heroes.ts';
+import { BACK_HEADS, GUARD_HEADS, LEAD_HEADS, HERO_TORSOS, LEAD_COATS, FEATHER, MANE, MANTLE, OAK, OWL, PAULDRON, ROBIN, SPROUT } from './heroes.ts';
 import { BOSS_HEADS, FOE_HEADS, BOSS_COATS, FOE_COATS } from './foes.ts';
 import { INK, makeCanvas, rect, type Ctx } from './pixels.ts';
 import { lookOf, type Look, type Weapon } from './costumes.ts';
@@ -198,23 +199,14 @@ function paint(g: Ctx, a: Figure, look: Look, pose: Pose, mounted: boolean, weap
   const hx = -Math.floor(head.width / 2) + (kind === C.K_HUSK ? 4 : 1) + Math.round(tilt / 9);
   const hy = -look.head + pose.nod;
   rect(g, look.shade, Math.round(tilt / 10) - 3, -4, 7, 9);
-  g.drawImage(head, hx, hy);
+  const hurt = st === C.ST_HURT || st === C.ST_DOWN || st === C.ST_DEAD;
+  const blink = !pose.profile && ((tick + a.id * 47) % 211 < 5 || sub === C.CLS_DANCER && flourish > .72);
+  const channel = st === C.ST_CAST || st === C.ST_CHARGE && tick >= C.CHARGE_TICKS;
+  const expression = hurt ? 'recoil' : channel ? 'channel' : pose.contact ? 'cry' : blink ? 'blink' : 'rest';
+  drawHead(g,head,hx,hy,kind,sub,expression,tick>>2,pose.back);
   if (isHero) {
     if (sub === C.CLS_SPEAR && !pose.tuck) g.drawImage(FEATHER, hx - 6, hy + 1);
-    const eye = [9, 8, 9, 10][sub] + hy;
-    const left = hx + [7, 6, 9, 6][sub];
-    if (pose.back) {
-      cape(g, look.legs, look.shade, look.trim, sway, true);
-    } else if (kind === C.K_REVENANT) {
-      g.drawImage(WRAITH, left - 3, eye - 6);
-    } else if (st === C.ST_HURT || st === C.ST_DOWN || st === C.ST_DEAD ||
-      !pose.profile && ((tick + a.id * 47) % 211 < 5 || sub === C.CLS_DANCER && flourish > 0.72)) {
-      rect(g, INK, left, eye, 4, 2);
-      rect(g, INK, left + 5, eye, 3, 2);
-    } else if (st === C.ST_CAST) {
-      glint(g, left + 1, eye, color, 3);
-      glint(g, left + 6, eye, color, 3);
-    }
+    if (pose.back) cape(g, look.legs, look.shade, look.trim, sway, true);
     if (sub === C.CLS_WARDEN) {
       const sy = pose.tuck ? 0 : offY - 9;
       const sx = pose.tuck ? -12 : offX - 10;
