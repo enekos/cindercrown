@@ -9,7 +9,6 @@ export function botInput(s: State, slot: number): number {
   const me = p && byId(s, p.actor);
   if (!p || !me) return 0;
   if (s.phase === C.PH_DUEL) return C.IN_USE;
-  if (!p.wpn && s.tick % 8 < 2 && s.items.some((it) => it.kind === C.IT_WEAPON && Math.abs(it.x - me.x) < 14 && Math.abs(it.y - me.y) < 10)) return C.IN_USE;
   let best = null;
   for (const a of s.actors) {
     if (!isFoe(a.kind) || a.hp <= 0) continue;

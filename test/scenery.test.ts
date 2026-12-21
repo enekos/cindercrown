@@ -92,7 +92,7 @@ test('barriers stop walking and arrows, allow jumping and break after three hits
   assert.equal(byId(s, wall.id), undefined);
 });
 
-test('a rescued smith gives one weapon and escapes', () => {
+test('a rescued smith drops one weapon that equips automatically before he escapes', () => {
   const { s, hero, prop } = setup();
   const cage = prop(C.PROP_CAGE);
   hero.x = cage.x - 23;
@@ -102,8 +102,9 @@ test('a rescued smith gives one weapon and escapes', () => {
     advance(s, 20);
   }
   assert.equal(cage.hp, 0);
-  assert.equal(s.items.filter(it => it.kind === C.IT_WEAPON).length, 1);
-  assert.equal(s.players[0].score, 300);
+  assert.equal(s.items.filter(it => it.kind === C.IT_WEAPON).length, 0);
+  assert.ok(s.players[0].wpn > 0);
+  assert.equal(s.players[0].score, 350); // rescue and one pickup
   advance(s, 120);
   assert.equal(byId(s, cage.id), undefined);
 });

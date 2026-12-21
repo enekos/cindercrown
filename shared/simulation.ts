@@ -2,6 +2,7 @@ import * as C from './constants.ts';
 import type { Actor, Item, Player, State } from './types.ts';
 import { boonLevel, isMount, swingOf } from './combat.ts';
 import { crosses, inRadius, pairedPylon, sawOffset, traps } from './encounters.ts';
+import { collectNearby, equip, nearestGear } from './pickups.ts';
 export { boonLevel, isMount, swingOf, type Swing } from './combat.ts';
 
 export function rnd(s: State): number {
@@ -565,11 +566,13 @@ function doMagic(s: State, a: Actor, p: Player): void {
 // Keep the prompt and the authoritative action in the same priority order.
 export function useTarget(s: State, a: Actor): Item | Actor | undefined {
   if (a.mount || s.phase === C.PH_DUEL) return;
-  return s.items.find(it => it.kind === C.IT_WEAPON && it.z <= 6 && Math.abs(it.x - a.x) < 16 && Math.abs(it.y - a.y) < 11)
-    ?? s.actors.find(m => isMount(m.kind) && !m.rider && Math.abs(m.x - a.x) < 28 && Math.abs(m.y - a.y) < 14)
+  // Nearby loot should not steal the Use button from a mount or mechanism.
+  const p = playerOf(s, a.slot);
+  return s.actors.find(m => isMount(m.kind) && !m.rider && Math.abs(m.x - a.x) < 28 && Math.abs(m.y - a.y) < 14)
     ?? s.actors.find(v => v.kind === C.K_PROP && v.hp > 0 && Math.abs(v.x - a.x) < 26 && Math.abs(v.y - a.y) < 14 &&
       (v.sub === C.PROP_CANNON || v.sub === C.PROP_BELL || v.sub === C.PROP_KEG ||
-       v.sub === C.PROP_RACK || (v.sub === C.PROP_SENTRY && v.face < 0)));
+       (v.sub === C.PROP_SENTRY && v.face < 0)))
+    ?? (p && nearestGear(s, a, p));
 }
 
 function useAction(s: State, a: Actor, p: Player): void {
@@ -582,11 +585,8 @@ function useAction(s: State, a: Actor, p: Player): void {
   }
   const target = useTarget(s, a);
   if (!target) return;
-  if ('own' in target) {
-    p.wpn = target.a;
-    p.uses = C.WEAPONS[target.a].uses;
-    p.score += 50;
-    target.kind = 0;
+  if ('own' in target || target.sub === C.PROP_RACK) {
+    equip(s, p, target);
   } else if (isMount(target.kind)) {
     target.rider = a.id;
     target.aiT = 0;
@@ -597,11 +597,6 @@ function useAction(s: State, a: Actor, p: Player): void {
     target.face = 1;
     target.lastHit = p.slot;
     target.t = traps[target.sub].live + 12;
-  } else if (target.sub === C.PROP_RACK) {
-    p.wpn = C.RACK_WEAPON[s.stage];
-    p.uses = C.WEAPONS[p.wpn].uses;
-    p.flasks = Math.min(C.MAX_FLASKS, p.flasks + 1);
-    target.hp = 0;
   } else {
     target.hp = 0;
     target.lastHit = p.slot;
@@ -744,7 +739,7 @@ function updateHero(s: State, a: Actor, p: Player): void {
             for (const v of s.actors) {
               if (!isFoe(v.kind) || v.kind === C.K_BOSS || v.kind === C.K_BRUTE || v.mount) continue;
               const d = (v.x - a.x) * a.face;
-              if (d < -6 || d > sw.reach || Math.abs(v.y - a.y) > 12 || v.z > 26) continue;
+              if (d < -6 || d > sw.reach || Math.abs(v.y - a.y) > sw.depth || v.z > 26) continue;
               if (damage(s, v, sw.dmg[2], 2, -a.face, a, p.slot)) {
                 v.thrown = 1;
                 v.atkN = (v.atkN + 1) & 255;
@@ -785,7 +780,7 @@ function updateHero(s: State, a: Actor, p: Player): void {
     case C.ST_TACKLE:
       a.vx = a.face * st.run * 1.25;
       a.vy = 0;
-      strike(s, a, st.dmg[1] + 3, 20, 2, p.slot);
+      strike(s, a, st.dmg[1] + 3, 28, 2, p.slot, { depth: 16 });
       if (a.t >= 22) {
         a.st = C.ST_FREE;
         a.run = 0;
@@ -809,8 +804,8 @@ function updateHero(s: State, a: Actor, p: Player): void {
       }
       if (a.st === C.ST_AIRATK && a.t < 18) {
         // A running leap turns the air slash into a downward cleave.
-        if (a.run) strike(s, a, st.dmg[2] + 5, st.reach - 4, 2, p.slot);
-        else strike(s, a, st.dmg[1] + 1, st.reach - 6, 1, p.slot);
+        if (a.run) strike(s, a, st.dmg[2] + 5, st.reach - 4, 2, p.slot, { depth: st.depth });
+        else strike(s, a, st.dmg[1] + 1, st.reach - 6, 1, p.slot, { depth: st.depth });
       }
       if (a.z <= 0 && a.vz === 0 && a.t > 1) {
         a.st = C.ST_FREE;
@@ -821,7 +816,7 @@ function updateHero(s: State, a: Actor, p: Player): void {
     case C.ST_SPIN:
       a.vx = a.vy = 0;
       if (a.t >= 6 && a.t <= 18) {
-        strike(s, a, st.dmg[1], 34, 2, p.slot, { back: 34, depth: 16 });
+        strike(s, a, st.dmg[1], 44, 2, p.slot, { back: 44, depth: 21 });
         if (a.t % 6 === 0) a.face = -a.face;
       }
       if (a.t >= 28) a.st = C.ST_FREE;
@@ -834,18 +829,18 @@ function updateHero(s: State, a: Actor, p: Player): void {
       a.vy = 0;
       if (mount.kind === C.K_RAM) {
         a.vx = a.face * 4;
-        strike(s, a, 16, 30, 2, p.slot);
+        strike(s, a, 16, 38, 2, p.slot, { depth: 16 });
         if (a.t >= 30) a.st = C.ST_FREE;
       } else if (mount.kind === C.K_HOUND) {
         a.vx = 0;
         if (a.t === 6 || a.t === 14 || a.t === 22) {
           a.atkN = (a.atkN + 1) & 255;
-          strike(s, a, 7, 66, a.t === 22 ? 2 : 1, p.slot, { depth: 14, burn: 150 });
+          strike(s, a, 7, 76, a.t === 22 ? 2 : 1, p.slot, { depth: 18, burn: 150 });
         }
         if (a.t >= 30) a.st = C.ST_FREE;
       } else {
         a.vx = 0;
-        if (a.t === 9) strike(s, a, 13, 92, 2, p.slot);
+        if (a.t === 9) strike(s, a, 13, 102, 2, p.slot, { depth: 17 });
         if (a.t >= 24) a.st = C.ST_FREE;
       }
       break;
@@ -863,7 +858,6 @@ function updateHero(s: State, a: Actor, p: Player): void {
       return;
   }
   physics(s, a);
-  if (a.z <= 0 && a.st !== C.ST_FALL) collect(s, a, p);
 }
 
 function startSpin(a: Actor, p: Player): void {
@@ -875,28 +869,6 @@ function startSpin(a: Actor, p: Player): void {
   a.run = 0;
   if (a.hp > 4) a.hp -= 4;
   p.attacks++;
-}
-
-function collect(s: State, a: Actor, p: Player): void {
-  for (const it of s.items) {
-    if (it.kind === 0 || it.t < 20 || it.z > 6) continue;
-    if (it.kind > C.IT_SHARD && it.kind !== C.IT_RUNE) continue;
-    if (Math.abs(it.x - a.x) > 14 || Math.abs(it.y - a.y) > 10) continue;
-    if (it.kind === C.IT_FLASK) {
-      if (p.flasks >= C.MAX_FLASKS) continue;
-      p.flasks++;
-    } else if (it.kind === C.IT_BREAD) {
-      if (a.hp >= a.maxHp) continue;
-      a.hp = Math.min(a.maxHp, a.hp + 35);
-    } else if (it.kind === C.IT_RUNE) {
-      if ((p.rune | (1 << p.cls)) & it.a) continue; // already carries that element
-      p.rune |= it.a;
-    } else {
-      p.shards = Math.min(9, p.shards + 1);
-    }
-    p.score += 50;
-    it.kind = 0;
-  }
 }
 
 /** States every actor shares: hurt, knocked down, getting up, dying, falling. */
@@ -1052,7 +1024,7 @@ function updateFoe(s: State, a: Actor): void {
   let reach = base.reach;
   let burn = 0;
   if (rev) {
-    reach = C.HERO[a.sub].reach;
+    reach = C.REVENANT_REACH[a.sub];
     if (rev.style === C.STYLE_BERSERKER) { dmg += 4; cooldown *= 0.5; }
     if (rev.style === C.STYLE_POISONER) { burn = 240; cooldown *= 1.6; }
   }
@@ -1488,14 +1460,14 @@ function updateProjectile(s: State, it: Item, origins: Origins): void {
     it.vz -= C.GRAVITY * 0.6;
     it.z += it.vz;
     if (it.z <= 0) {
-      blast(s, it.x, it.y, 44, it.b, it.c === 0 ? 0 : 1, it.own);
+      blast(s, it.x, it.y, it.c === 0 ? 56 : 44, it.b, it.c === 0 ? 0 : 1, it.own);
       it.kind = 0;
     }
     return;
   }
   if (it.a === C.PR_FEATHER) {
     it.y += it.vz;
-    if (it.y < 0 || it.y > C.DEPTH || it.t > 42) { it.kind = 0; return; }
+    if (it.y < 0 || it.y > C.DEPTH || it.t > 52) { it.kind = 0; return; }
   }
   if ((it.a === C.PR_ARROW || it.a === C.PR_ICICLE) && it.c === 1) {
     if (warded(s, it)) { it.kind = 0; return; }
@@ -1507,30 +1479,36 @@ function updateProjectile(s: State, it: Item, origins: Origins): void {
     }
   }
   const ts = targetsOf(s, it.c, true);
+  // Shots start 12 pixels out at the hand. Cover the space from the
+  // hero's body to the first simulated position, even when facing left.
+  const heroShot = it.c === 0 && it.a !== C.PR_ICICLE && it.a !== C.PR_SHOT;
+  const sweep = it.vx + (heroShot && it.t === 1 ? dir * 16 : 0);
   if (it.a === C.PR_SHOT || it.a === C.PR_DRILL) {
     // Sweep the lane once, independent of how many actors overlap one another.
     const drill = it.a === C.PR_DRILL;
     for (const v of ts) {
-      if (!crosses(it.x, it.vx, v.x, origins?.get(v)) || Math.abs(v.y - it.y) > (drill ? 10 : 19) || v.z > 34) continue;
+      if (!crosses(it.x, sweep, v.x, origins?.get(v)) || Math.abs(v.y - it.y) > (drill ? 15 : 19) || v.z > 34) continue;
       if (damage(s, v, it.b, drill ? 1 : 2, dir, null, it.own) && drill) freeze(v, 38);
     }
     if (it.x < s.camX - 30 || it.x > s.camX + C.VIEW_W + 30) it.kind = 0;
     return;
   }
   if (it.a === C.PR_CHAKRAM) {
-    if (it.t === 26) it.vx = -it.vx;
-    if (it.t % 6 === 0) {
+    if (it.t === 30) it.vx = -it.vx;
+    if (it.t === 1 || it.t % 6 === 0) {
       for (const v of ts) {
-        if (Math.abs(v.x - it.x) < 16 && Math.abs(v.y - it.y) < 12 && Math.abs(v.z + 16 - it.z) < 30) {
+        const contact = it.t === 1 ? crosses(it.x + dir*5, sweep + dir*5, v.x) : Math.abs(v.x - it.x) < 18;
+        if (contact && Math.abs(v.y - it.y) < 16 && Math.abs(v.z + 16 - it.z) < 30) {
           if (damage(s, v, it.b, 1, dir, null, it.own)) freeze(v, 35);
         }
       }
     }
-    if (it.t > 52) it.kind = 0;
+    if (it.t > 60) it.kind = 0;
     return;
   }
   for (const v of ts) {
-    if (Math.abs(v.x - it.x) < 9 && Math.abs(v.y - it.y) < 9 && Math.abs(v.z + 16 - it.z) < 28) {
+    const contact = Math.abs(v.x - it.x) < 9 || (heroShot && it.t === 1 && crosses(it.x, sweep, v.x));
+    if (contact && Math.abs(v.y - it.y) < (heroShot ? 14 : 9) && Math.abs(v.z + 16 - it.z) < 28) {
       if (damage(s, v, it.b, 1, dir, null, it.own)) {
         if (it.a === C.PR_FEATHER) v.burn = Math.max(v.burn, 60);
         if (it.a === C.PR_ICICLE) freeze(v, 24);
@@ -1540,7 +1518,7 @@ function updateProjectile(s: State, it: Item, origins: Origins): void {
       }
     }
   }
-  if (it.t > 80 || it.x < s.camX - 40 || it.x > s.camX + C.VIEW_W + 40) it.kind = 0;
+  if (it.t > (heroShot ? 96 : 80) || it.x < s.camX - 40 || it.x > s.camX + C.VIEW_W + 40) it.kind = 0;
 }
 
 function updateItems(s: State, origins: Origins): void {
@@ -1912,6 +1890,7 @@ export function step(s: State): void {
     }
   }
 
+  collectNearby(s);
   updateItems(s, origins);
   director(s);
 

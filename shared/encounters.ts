@@ -21,9 +21,13 @@ export function pairedPylon(actors: Actor[], a: Actor): Actor | undefined {
   return actors.find(v => v.kind === C.K_PROP && v.sub === C.PROP_PYLON && v.x === a.x && v !== a && v.hp > 0);
 }
 
-export function inRadius(a: {x: number; y: number}, b: {x: number; y: number}, radius: number): boolean {
+export function distanceSquared(a: {x: number; y: number}, b: {x: number; y: number}): number {
   const dx = a.x - b.x, dy = (a.y - b.y) * 2;
-  return dx * dx + dy * dy <= radius * radius;
+  return dx * dx + dy * dy;
+}
+
+export function inRadius(a: {x: number; y: number}, b: {x: number; y: number}, radius: number): boolean {
+  return distanceSquared(a,b) <= radius * radius;
 }
 
 // A moving line hits once on crossing, including left-facing attacks.

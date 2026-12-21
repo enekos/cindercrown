@@ -107,7 +107,8 @@ export const IT_RITUAL = 4;
 export const IT_SPELL = 5;
 export const IT_MAGMA = 6;
 export const IT_RUNE = 7; // a = element bit; lets one hero bring a second element to a ritual
-export const IT_WEAPON = 8; // a = weapon id; picked up with USE
+export const IT_WEAPON = 8; // a = weapon id. Use swaps different pickup weapons.
+export const PICKUP_RADIUS = 44; // 44 pixels along the road, 22 across lanes
 export const IT_PROJ = 9; // a = projectile type, b = damage, c = team
 export const IT_HAZARD = 10; // telegraphed strike: a = look, b = damage, c = 1 heroes only, 2 everyone
 export const IT_ARC = 11; // short-lived lightning segment, vx/vz store the other end in world coordinates
@@ -154,14 +155,14 @@ export interface WeaponDef {
 }
 export const WEAPONS: WeaponDef[] = [
   { name: '', uses: 0, dmg: 0, reach: 0, ticks: 0, depth: 0, kind: 'melee', burn: 0, heavy: false },
-  { name: 'Emberbrand', uses: 45, dmg: 4, reach: 38, ticks: 12, depth: 12, kind: 'melee', burn: 120, heavy: false },
-  { name: 'Skylance', uses: 45, dmg: 3, reach: 62, ticks: 15, depth: 10, kind: 'melee', burn: 0, heavy: false },
-  { name: 'Titan Maul', uses: 30, dmg: 11, reach: 40, ticks: 24, depth: 20, kind: 'melee', burn: 0, heavy: true },
+  { name: 'Emberbrand', uses: 45, dmg: 4, reach: 50, ticks: 12, depth: 17, kind: 'melee', burn: 120, heavy: false },
+  { name: 'Skylance', uses: 45, dmg: 3, reach: 72, ticks: 15, depth: 15, kind: 'melee', burn: 0, heavy: false },
+  { name: 'Titan Maul', uses: 30, dmg: 11, reach: 54, ticks: 24, depth: 24, kind: 'melee', burn: 0, heavy: true },
   { name: "Hunter's Bow", uses: 36, dmg: 2, reach: 0, ticks: 16, depth: 0, kind: 'bow', burn: 0, heavy: false },
   { name: 'Rime Chakram', uses: 24, dmg: 0, reach: 0, ticks: 18, depth: 0, kind: 'chakram', burn: 0, heavy: false },
   { name: 'Bomb Satchel', uses: 10, dmg: 14, reach: 0, ticks: 20, depth: 0, kind: 'bomb', burn: 0, heavy: false },
   { name: 'Sun Fan', uses: 18, dmg: 1, reach: 0, ticks: 18, depth: 0, kind: 'fan', burn: 0, heavy: false },
-  { name: 'Briar Hook', uses: 28, dmg: 2, reach: 78, ticks: 16, depth: 12, kind: 'hook', burn: 0, heavy: false },
+  { name: 'Briar Hook', uses: 28, dmg: 2, reach: 88, ticks: 16, depth: 17, kind: 'hook', burn: 0, heavy: false },
   { name: 'Arc Rod', uses: 16, dmg: 4, reach: 0, ticks: 21, depth: 0, kind: 'rod', burn: 0, heavy: false },
   { name: 'Hail Drill', uses: 18, dmg: 3, reach: 0, ticks: 20, depth: 0, kind: 'drill', burn: 0, heavy: false },
 ];
@@ -224,11 +225,13 @@ export interface HeroStats {
 }
 
 export const HERO: HeroStats[] = [
-  { hp: 120, walk: 1.1, run: 2.2, dmg: [9, 10, 19], reach: 34, depth: 12, atkTicks: 17, jump: 5.6 },
-  { hp: 90, walk: 1.5, run: 2.9, dmg: [6, 6, 13], reach: 28, depth: 12, atkTicks: 11, jump: 6.4 },
-  { hp: 100, walk: 1.3, run: 2.5, dmg: [7, 8, 15], reach: 44, depth: 10, atkTicks: 14, jump: 6.0 },
-  { hp: 95, walk: 1.35, run: 2.6, dmg: [7, 7, 14], reach: 38, depth: 18, atkTicks: 13, jump: 6.1 },
+  { hp: 120, walk: 1.1, run: 2.2, dmg: [9, 10, 19], reach: 50, depth: 17, atkTicks: 17, jump: 5.6 },
+  { hp: 90, walk: 1.5, run: 2.9, dmg: [6, 6, 13], reach: 44, depth: 17, atkTicks: 11, jump: 6.4 },
+  { hp: 100, walk: 1.3, run: 2.5, dmg: [7, 8, 15], reach: 60, depth: 15, atkTicks: 14, jump: 6.0 },
+  { hp: 95, walk: 1.35, run: 2.6, dmg: [7, 7, 14], reach: 54, depth: 23, atkTicks: 13, jump: 6.1 },
 ];
+// Mirrored enemies retain their original approach and striking distances.
+export const REVENANT_REACH = [34, 28, 44, 38];
 
 export interface FoeStats {
   hp: number;

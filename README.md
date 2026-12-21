@@ -20,8 +20,13 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
 - Ten limited-use weapons drop from breakable objects. The Sun Fan spreads three burning feathers,
   the Briar Hook pulls enemies close, the Arc Rod chains lightning between targets and the Hail Drill
   freezes a whole line. You can also find Emberbrand, Skylance, Titan Maul, Hunter's Bow, Rime Chakram
-  and Bomb Satchel. Press **Use** at the rack near each stage entrance for a weapon and a flask.
-  Each party can claim the rack once.
+  and Bomb Satchel. The rack near each stage entrance grants a weapon and a flask once per party.
+- Walk near loot to collect it. Food heals, flasks refill magic and runes add missing elements.
+  Weapons and racks equip automatically if you have your starting weapon or refill a matching
+  weapon. Press **Use** to swap to different gear. The closest eligible teammate gets each pickup.
+  Cursed shards still require close contact.
+- Regular strikes reach 50 pixels for the Warden, 44 for the Ashdancer, 60 for the Stormspear
+  and 54 for the Rimeweaver. Longarm adds six pixels per level.
 - Break cage locks to free a smith for 300 points and a weapon. Smash frost crystals to freeze nearby enemies.
   Fences stop arrows and slow pursuers. Vault or break them. Jump the spikes when they flash, or strike to disarm.
 - Press **U** (Use on touch, Y on a controller) to kick a powder keg, fire a cannon down its lane or ring a bell

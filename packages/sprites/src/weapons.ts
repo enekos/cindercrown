@@ -165,7 +165,7 @@ export function drawWeapon(g: Ctx, weapon: string, a: Pick<Actor, 'kind' | 'st' 
       return 22;
     }
     case 'hook': {
-      const count = 3 + Math.round(8 * extension);
+      const count = 3 + Math.round(11 * extension);
       for (let i = 0; i < count; i++) {
         const x = 6 + i * 4;
         const y = Math.round(Math.sin(Math.PI * i / count) * (1 - extension) * 6);

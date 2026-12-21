@@ -1,5 +1,5 @@
 import * as C from '../shared/constants.ts';
-import { useTarget } from '../shared/simulation.ts';
+import { swingOf, useTarget } from '../shared/simulation.ts';
 import { traps } from '../shared/encounters.ts';
 import { paintMachine } from './machines.ts';
 import type { Actor, State } from '../shared/types.ts';
@@ -544,14 +544,18 @@ export function interactionHint(s: State, hero: Actor): { x: number; y: number; 
   if (hero.st !== C.ST_FREE || hero.mount || hero.frz || s.phase === C.PH_DUEL) return;
   const target = useTarget(s, hero);
   if (target) {
-    const action = 'own' in target ? 'Take ' + C.WEAPONS[target.a].name : target.kind !== C.K_PROP ? 'Ride'
-      : target.sub === C.PROP_RACK ? C.WEAPONS[C.RACK_WEAPON[s.stage]].name + ' + flask'
+    const action = 'own' in target ? 'Swap to ' + C.WEAPONS[target.a].name : target.kind !== C.K_PROP ? 'Ride'
+      : target.sub === C.PROP_RACK ? 'Take ' + C.WEAPONS[C.RACK_WEAPON[s.stage]].name + ' + flask'
       : target.sub === C.PROP_SENTRY ? 'Turn sentry'
       : target.sub === C.PROP_CANNON ? 'Fire cannon' : target.sub === C.PROP_BELL ? 'Heal party' : 'Kick keg';
     return { x: target.x, y: target.y, action, use: true };
   }
+  const p = s.players.find(player => player.actor === hero.id);
+  if (!p) return;
+  const swing = swingOf(p);
   for (const v of s.actors) {
-    if (v.kind !== C.K_PROP || v.hp <= 0 || Math.abs(v.y - hero.y) > 10 || Math.abs(v.x - hero.x) > 28) continue;
+    const dx = (v.x - hero.x) * hero.face;
+    if (v.kind !== C.K_PROP || v.hp <= 0 || Math.abs(v.y - hero.y) > swing.depth || dx < -6 || dx > swing.reach) continue;
     if (v.sub === C.PROP_SENTRY && v.face > 0) continue;
     const action = traps[v.sub]?.hint ?? (v.sub === C.PROP_BARRIER ? 'Break fence' : v.sub === C.PROP_CAGE ? 'Free smith'
       : v.sub === C.PROP_CRYSTAL ? 'Freeze' : v.sub === C.PROP_SPIKES ? 'Disarm' : '');
