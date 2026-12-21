@@ -1,9 +1,13 @@
 # Cindercrown sheet credits
 
 `painted/` contains Cindercrown's original roster. Its pixel drawings, poses and
-costume layers live in `../art/` and `../src/`. The four heroes and their
-revenants use costume concepts made with Gemini from the original Cindercrown
-sprites. Run `npm run paint` from the repository root to rebuild the sheets.
+costume layers live in `../art/` and `../src/`. Run `npm run paint` from the
+repository root to rebuild the baked sheets.
+
+`wardrobe.png` contains articulated parts for the four heroes and their
+revenants. The front views come from the Gemini design sheet made from the
+original Cindercrown sprites. The back views were drawn for the game.
+`../src/wardrobe.ts` registers the pieces for `../src/dress.ts`.
 
 The following three packs carry the [CC0 1.0 dedication](CC0.txt).
 Their PNG files are unmodified. The folder and file names below are local.

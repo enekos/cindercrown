@@ -1,5 +1,7 @@
 import * as C from '../../../shared/constants.ts';
 import { ELEMENT_COLORS, FRONT_HEADS, HERO_HEADS, LEAD_HEADS, WRAITH } from './heroes.ts';
+import { portrait } from './dress.ts';
+import { costumeTexture } from './sheets.ts';
 import type { Actor } from '../../../shared/types.ts';
 import { INK, pixels, rect, type Ctx } from './pixels.ts';
 
@@ -142,6 +144,11 @@ export function partyFace(g:Ctx, sub:number, x:number, y:number, a:Actor|undefin
   const casting=a && (a.st===C.ST_CAST || a.st===C.ST_CHARGE && a.t>=C.CHARGE_TICKS);
   const shout=a?.st===C.ST_RELEASE || a?.st===C.ST_SPIN;
   const blink=(tick+sub*41)%193<5;
+  const texture=costumeTexture();
+  if (texture) {
+    portrait(g,texture,sub,x,y,blink || pain,casting || shout ? ELEMENT_COLORS[sub] : undefined);
+    return;
+  }
   g.save();
   g.translate(x-Math.ceil(head.width/2),y-Math.floor(head.height/2));
   g.drawImage(head,0,0);

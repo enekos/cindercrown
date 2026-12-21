@@ -57,6 +57,9 @@ const FLASK = pixels({ h: '#fff5c3', r: '#ff5b24', o: '#ffa326' }, `
   rhoor
   rrrrr
   .rrr.`);
+// The world stays in 480 × 270 units. A separate dense scratch pair keeps
+// the heroes' fine pixel grid intact through outlines, lighting and depth.
+const DETAIL = 3;
 const SPR_W = 280;
 const SPR_H = 236;
 const OX = 140;
@@ -72,10 +75,13 @@ export class Renderer {
   private main: CanvasRenderingContext2D;
   private g: CanvasRenderingContext2D;
   private h: CanvasRenderingContext2D;
-  private spr: HTMLCanvasElement;
-  private sp: CanvasRenderingContext2D;
-  private sil: HTMLCanvasElement;
-  private sl: CanvasRenderingContext2D;
+  private standard = [makeCanvas(SPR_W, SPR_H), makeCanvas(SPR_W, SPR_H)];
+  private detailed = [makeCanvas(SPR_W * DETAIL, SPR_H * DETAIL), makeCanvas(SPR_W * DETAIL, SPR_H * DETAIL)];
+  private spr = this.standard[0][0];
+  private sp = this.standard[0][1];
+  private sil = this.standard[1][0];
+  private sl = this.standard[1][1];
+  private density = 1;
   private amb = new Ambience();
   private lens = new RoadCamera();
   private magic = new Magic();
@@ -107,13 +113,11 @@ export class Renderer {
     this.game = game;
     this.hud = hud;
     this.audio = audio;
-    game.width = C.VIEW_W;
-    game.height = C.VIEW_H;
+    game.width = C.VIEW_W * DETAIL;
+    game.height = C.VIEW_H * DETAIL;
     this.main = game.getContext('2d')!;
     this.g = this.main;
     this.h = hud.getContext('2d')!;
-    [this.spr, this.sp] = makeCanvas(SPR_W, SPR_H);
-    [this.sil, this.sl] = makeCanvas(SPR_W, SPR_H);
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -482,7 +486,7 @@ export class Renderer {
     const lens=this.lens;
     lens.follow(s.stage,cam,hero?.y ?? C.DEPTH/2,s.tick,this.still.matches);
     const tilt=lens.horizon-C.GROUND_TOP;
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.setTransform(DETAIL, 0, 0, DETAIL, 0, 0);
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     g.imageSmoothingEnabled = false;
@@ -574,7 +578,7 @@ export class Renderer {
     this.particles = this.particles.filter((p) => p.life < p.max);
     if (this.particles.length > 700) this.particles.splice(0, this.particles.length - 700);
 
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.setTransform(DETAIL, 0, 0, DETAIL, 0, 0);
     this.amb.weather(g, s.stage, this.frame, cam, b.fore);
     this.drawMarker(sx, sy);
     if (this.flashScreen > 0) {
@@ -649,10 +653,14 @@ export class Renderer {
   }
 
   /** Paint into the scratch sprite, then stamp it with a one-pixel outline (and optional tint). */
-  private begin(): void {
-    this.sp.setTransform(1, 0, 0, 1, 0, 0);
+  private begin(dense = false): void {
+    const pair = dense ? this.detailed : this.standard;
+    [this.spr, this.sp] = pair[0];
+    [this.sil, this.sl] = pair[1];
+    const d = this.density = dense ? DETAIL : 1;
+    this.sp.setTransform(d, 0, 0, d, 0, 0);
     this.sp.clearRect(0, 0, SPR_W, SPR_H);
-    this.sp.setTransform(1, 0, 0, 1, OX, OY);
+    this.sp.translate(OX, OY);
     this.sp.imageSmoothingEnabled = false;
     this.g = this.sp;
   }
@@ -669,7 +677,7 @@ export class Renderer {
     sl.drawImage(this.spr, 0, 0);
     sl.globalCompositeOperation = 'source-in';
     sl.fillStyle = color;
-    sl.fillRect(0, 0, SPR_W, SPR_H);
+    sl.fillRect(0, 0, this.sil.width, this.sil.height);
     sl.globalCompositeOperation = 'source-over';
   }
 
@@ -687,34 +695,34 @@ export class Renderer {
       g.globalAlpha = .38 * alpha * Math.max(.25,1-altitude/105);
       g.translate(-altitude*.29,altitude/scale);
       g.transform(1,0,.37,.24,0,0);
-      g.drawImage(this.sil,-OX,-OY);
+      g.drawImage(this.sil,-OX,-OY,SPR_W,SPR_H);
       g.restore();
     }
     g.globalAlpha = alpha;
-    outline(g, this.sil, -OX, -OY);
+    outline(g, this.sil, -OX, -OY, this.density);
     if (altitude !== undefined && !frozen) {
       // Pick out the top edges facing the stage lights.
       this.tint(scale < 1 ? '#abc3ff' : '#ffcc74');
       g.globalAlpha = .29 * alpha;
-      g.drawImage(this.sil,1-OX,-1-OY);
+      g.drawImage(this.sil,1-OX,-1-OY,SPR_W,SPR_H);
       g.globalAlpha = alpha;
     }
     const spill=this.still.matches ? undefined : this.magic.light(x,y-17*scale);
     if(spill) {
       this.tint(spill.color);
       g.globalAlpha=spill.alpha*alpha;
-      g.drawImage(this.sil,spill.x*2-OX,spill.y*2-OY);
+      g.drawImage(this.sil,spill.x*2-OX,spill.y*2-OY,SPR_W,SPR_H);
       g.globalAlpha=alpha;
     }
-    g.drawImage(this.spr, -OX, -OY);
+    g.drawImage(this.spr, -OX, -OY,SPR_W,SPR_H);
     if(spill && !frozen) {
       g.globalAlpha=.16*spill.alpha*alpha;
-      g.drawImage(this.sil,-OX,-OY);
+      g.drawImage(this.sil,-OX,-OY,SPR_W,SPR_H);
     }
     if (frozen) {
       this.tint('#aee4ff');
       g.globalAlpha = 0.6 * alpha;
-      g.drawImage(this.sil, -OX, -OY);
+      g.drawImage(this.sil, -OX, -OY,SPR_W,SPR_H);
     }
     g.restore();
   }
@@ -792,7 +800,7 @@ export class Renderer {
       const color = CLASS_COLORS[a.sub];
       for (const lag of [6, Math.min(3, a.t + 1)]) {
         if (lag > a.t + 1) continue;
-        this.begin();
+        this.begin(true);
         drawFigure(this.sp, { ...a, t: Math.max(0, a.t - lag) }, look, 0, look.weapon, color, p);
         this.tint(color);
         g.globalAlpha = lag === 6 ? 0.18 : 0.4;
@@ -800,12 +808,12 @@ export class Renderer {
         g.save();
         g.translate(Math.round(this.lens.x(wx-cam-a.vx*lag,wy-a.vy*lag)), Math.round(this.lens.y(wy-a.vy*lag)-wz));
         g.scale(trail,trail);
-        g.drawImage(this.sil,-OX,-OY);
+        g.drawImage(this.sil,-OX,-OY,SPR_W,SPR_H);
         g.restore();
       }
       g.globalAlpha = 1;
     }
-    this.begin();
+    this.begin(a.kind === C.K_HERO || a.kind === C.K_REVENANT);
     const angle = this.seen.get(a.id)!.angle;
     const pose = a.st === C.ST_FREE && angle !== travelAngle(a)
       ? { ...a, vx: Math.abs(angle) === 2 ? 0 : a.face, vy: Math.sign(angle)*.6 } : a;

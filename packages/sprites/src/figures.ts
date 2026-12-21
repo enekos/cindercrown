@@ -10,7 +10,8 @@ import { depthStride, depthRoll } from './turns.ts';
 import { arm, fist, leg } from './limbs.ts';
 import { drawWeapon } from './weapons.ts';
 import { glint, trail } from './trails.ts';
-import { fighterFrame, blit, studyFrame } from './sheets.ts';
+import { dress } from './dress.ts';
+import { costumeTexture, fighterFrame, blit, studyFrame } from './sheets.ts';
 
 const rad = Math.PI / 180;
 const [cel, brush] = makeCanvas(176, 140);
@@ -36,6 +37,14 @@ export function drawFigure(g: Ctx, a: Figure, look: Look, footY: number, weapon:
   // sheet relative to the starting direction instead of flipping twice.
   const turned = a.st === C.ST_SPIN && a.t >= 6 && (a.t < 12 || a.t >= 18);
   g.scale(a.face, 1);
+  // A workshop override still wins. The costume rig also works with picked
+  // up weapons, mounts and other poses which have no baked animation.
+  const art = (a.kind === C.K_HERO || a.kind === C.K_REVENANT) && costumeTexture();
+  if (art && !clip?.[0].sheet.file.startsWith('clips/')) {
+    dress(g, art, a, look, poseOf(a, look, weapon, mounted, player, salute), mounted, weapon, color, salute, clip);
+    g.restore();
+    return;
+  }
   if (clip && turned) g.scale(-1, 1);
   if (clip && blit(g, clip[0], clip[1])) {
     g.restore();

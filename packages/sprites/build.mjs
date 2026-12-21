@@ -29,11 +29,11 @@ export function spriteSheets(dir, folder = 'clips') {
     const base = file.slice(0, -5);
     const data = JSON.parse(readFileSync(dir + '/' + file, 'utf8'));
     const { kind, sub, sheet = {}, moves = [data] } = data;
-    const { width, height, pivotX, pivotY } = sheet;
+    const { width, height, pivotX, pivotY, density = 1 } = sheet;
     const png = readFileSync(dir + '/' + base + '.png');
     const cols = png.readUInt32BE(16) / width;
     const rows = png.readUInt32BE(20) / height;
-    if (!positive(kind) || ![sub, pivotX, pivotY].every(index) || pivotX > width || pivotY > height
+    if (!positive(kind) || !positive(density) || ![sub, pivotX, pivotY].every(index) || pivotX > width || pivotY > height
       || png.readUInt32BE(0) !== 0x89504e47 || ![width, height, cols, rows].every(positive)
       || !Array.isArray(moves) || !moves.length) throw new Error('Invalid sheet in ' + file);
     for (const { action, combo = 0, hit, frames } of moves) {
@@ -44,7 +44,7 @@ export function spriteSheets(dir, folder = 'clips') {
         || (action === 'attack' || action === 'release' || hit !== undefined) && (!positive(hit) || hit >= frames.reduce((sum, [, hold]) => sum + hold, 0))) {
         throw new Error('Invalid or duplicate sprite clip in ' + file + ' (' + id + ')');
       }
-      clips[id] = { sheet: { file: folder + '/' + base, width, height, pivotX, pivotY }, frames, hit, loop: cycles.has(action) };
+      clips[id] = { sheet: { file: folder + '/' + base, width, height, pivotX, pivotY, density }, frames, hit, loop: cycles.has(action) };
     }
   }
   return clips;

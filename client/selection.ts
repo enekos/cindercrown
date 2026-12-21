@@ -169,13 +169,18 @@ function vignette(cls: number): HTMLCanvasElement {
 
 export function selectionScene() {
   const background = valley();
+  const density = 3;
+  const panel = () => makeCanvas(68 * density, 66 * density);
   const views = CLASS_COLORS.map((_, cls) => {
-    const [canvas, g] = makeCanvas(68, 66);
+    const [canvas, g] = panel();
+    g.imageSmoothingEnabled = false;
+    g.scale(density, density);
     canvas.setAttribute('aria-hidden', 'true');
     return { canvas, g, scene: vignette(cls) };
   });
-  const [sprite, brush] = makeCanvas(68, 66);
-  const [mask, stencil] = makeCanvas(68, 66);
+  const [sprite, brush] = panel();
+  const [mask, stencil] = panel();
+  brush.scale(density, density);
   brush.imageSmoothingEnabled = false;
   function paintValley(g: Ctx, tick: number): void {
     g.drawImage(background, 0, 0);
@@ -203,20 +208,20 @@ export function selectionScene() {
           rect(g, '#fff3b1', x - 1, y, 3); rect(g, '#fff3b1', x, y - 1, 1, 3);
         }
       }
-      const x = [33, 33, 30, 39][cls];
+      const x = [34, 36, 34, 37][cls];
       rect(g, '#1309199c', x - 13, 58, 26, 3);
       brush.clearRect(0, 0, 68, 66);
       brush.save();
-      brush.translate(x, 59);
+      brush.translate(x, cls === 3 ? 61 : 59);
       const salute = cls === selected && tick > 0 ? Math.min(1, (tick - changed) / 42) : 1;
       drawIdle(brush, cls, tick, salute);
       brush.restore();
       stencil.globalCompositeOperation = 'copy';
       stencil.drawImage(sprite, 0, 0);
       stencil.globalCompositeOperation = 'source-in';
-      rect(stencil, INK, 0, 0, 68, 66);
-      outline(g, mask, 0, 0);
-      g.drawImage(sprite, 0, 0);
+      rect(stencil, INK, 0, 0, mask.width, mask.height);
+      outline(g, mask, 0, 0, density);
+      g.drawImage(sprite, 0, 0, 68, 66);
     });
   }
   return { cards: views.map(v => v.canvas), paint, background };

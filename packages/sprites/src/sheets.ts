@@ -11,6 +11,7 @@ export interface Sheet {
   height: number;
   pivotX: number;
   pivotY: number;
+  density?: number;
 }
 
 export interface Clip {
@@ -88,7 +89,12 @@ export function fighterFrame(a: Figure, p?: Player): [Clip, number] | undefined 
 }
 
 const images = new Map<string, HTMLImageElement>();
-function load(sheet: Sheet, embedded?: Record<string, string>): HTMLImageElement {
+export function costumeTexture(): HTMLImageElement | undefined {
+  const image = images.get('wardrobe');
+  return image?.complete && image.naturalWidth ? image : undefined;
+}
+
+function load(sheet: Pick<Sheet, 'file'>, embedded?: Record<string, string>): HTMLImageElement {
   let image = images.get(sheet.file);
   if (!image) {
     image = new Image();
@@ -106,7 +112,9 @@ export function blit(g: Ctx, clip: Clip, tick: number, x = 0, y = 0): boolean {
   const columns = image.naturalWidth / sheet.width;
   const sx = cell % columns * sheet.width;
   const sy = Math.floor(cell / columns) * sheet.height;
-  g.drawImage(image, sx, sy, sheet.width, sheet.height, x - sheet.pivotX, y - sheet.pivotY, sheet.width, sheet.height);
+  const d = sheet.density ?? 1;
+  g.drawImage(image, sx, sy, sheet.width, sheet.height,
+    x - sheet.pivotX/d, y - sheet.pivotY/d, sheet.width/d, sheet.height/d);
   return true;
 }
 
@@ -170,6 +178,7 @@ const studies: Record<number, FighterSheets> = {
 };
 
 export function preloadSheets(study: boolean, embedded?: Record<string, string>): void {
+  load({file:'wardrobe'}, embedded);
   load(arcs, embedded);
   // The workshop embeds all art. In a match fetch the other sheets on
   // first appearance, with the live costume available during decoding.

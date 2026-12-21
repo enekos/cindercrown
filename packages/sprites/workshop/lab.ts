@@ -23,6 +23,7 @@ const [cel, g] = makeCanvas(256, 160);
 const [mask, stencil] = makeCanvas(256, 160);
 const pivotX = 128;
 let pivotY = 132;
+let density = 1;
 g.imageSmoothingEnabled = false;
 
 interface Entry { name: string; kind: number; sub: number; study?: boolean }
@@ -111,6 +112,7 @@ function paint(i: number, flip = mirror): void {
   };
   g.clearRect(0, 0, cel.width, cel.height);
   g.save();
+  g.scale(density, density);
   g.translate(pivotX, pivotY);
   if (flip) g.scale(-1, 1);
   if (!paintStrip(g, i)) paintActor(a);
@@ -135,26 +137,28 @@ function paintActor(a: Figure): void {
 
 function show(): void {
   const i = Math.floor(frame);
-  const center = stage.width / 2;
-  screen.setTransform(1, 0, 0, 1, 0, Math.floor(stage.height * 0.83) - pivotY);
-  rect(screen, '#241e34', 0, 0, stage.width, cel.height);
-  for (let x = center % 16; x < stage.width; x += 16) rect(screen, '#302841', x, 0, 1, cel.height);
-  for (let y = pivotY; y >= 0; y -= 16) rect(screen, '#302841', 0, y, stage.width);
-  rect(screen, '#392c42', 0, pivotY, stage.width, stage.height);
-  rect(screen, '#86606c', 0, pivotY, stage.width);
+  const w = stage.width/density, h = stage.height/density;
+  const center = w/2;
+  screen.setTransform(density, 0, 0, density, 0, density*(Math.floor(h*.83) - pivotY));
+  screen.imageSmoothingEnabled = false;
+  rect(screen, '#241e34', 0, 0, w, cel.height/density);
+  for (let x = center % 16; x < w; x += 16) rect(screen, '#302841', x, 0, 1, cel.height/density);
+  for (let y = pivotY; y >= 0; y -= 16) rect(screen, '#302841', 0, y, w);
+  rect(screen, '#392c42', 0, pivotY, w, h);
+  rect(screen, '#86606c', 0, pivotY, w);
   oval(screen, '#140f20', center, pivotY + 1, 20, 3);
   if (ghosts) {
     screen.globalAlpha = 0.25;
     for (const n of [i - 2, i + 2]) {
       if (n < 0 || n >= take.length) continue;
       paint(n);
-      screen.drawImage(cel, center - pivotX, 0);
+      screen.drawImage(cel, center - pivotX, 0, cel.width/density, cel.height/density);
     }
     screen.globalAlpha = 1;
   }
   paint(i);
-  outline(screen, mask, center - pivotX, 0);
-  screen.drawImage(cel, center - pivotX, 0);
+  outline(screen, mask, center - pivotX, 0, density);
+  screen.drawImage(cel, center - pivotX, 0, cel.width/density, cel.height/density);
   // Effects are separate from the exportable pose, as they are in combat.
   if (take.state === C.ST_CHARGE || take.state === C.ST_RELEASE) {
     screen.save();
@@ -166,7 +170,7 @@ function show(): void {
   }
   if (entry.kind === C.K_REVENANT) {
     screen.globalAlpha = 0.28;
-    screen.drawImage(mask, center - pivotX, 0);
+    screen.drawImage(mask, center - pivotX, 0, mask.width/density, mask.height/density);
     screen.globalAlpha = 1;
   }
   document.querySelector('#action')!.textContent = i === take.hit ? 'Contact' : take.name;
@@ -177,7 +181,7 @@ function show(): void {
 function select(): void {
   resetStrip();
   take = takes(entry)[move.selectedIndex];
-  stage.width = take.state===C.ST_RELEASE ? Math.max(2*stage.height,2*(C.CHARGED[entry.sub].reach+20)) : 2*stage.height;
+  stage.width = take.state===C.ST_RELEASE ? Math.max(2*stage.height,2*density*(C.CHARGED[entry.sub].reach+20)) : 2*stage.height;
   if (!entry.study) take.length = cycleTicks(entry.kind, entry.sub, take.name.toLowerCase().replaceAll(' ', '-')) ?? take.length;
   frame = playing ? 0 : take.hit ?? 0;
   scrub.max = String(take.length - 1);
@@ -188,9 +192,11 @@ function choose(): void {
   entry = roster[who.selectedIndex];
   const boss = entry.kind === C.K_BOSS;
   pivotY = boss ? 172 : 132;
-  cel.height = mask.height = pivotY + 28;
+  density = entry.kind===C.K_HERO || entry.kind===C.K_REVENANT ? 3 : 1;
+  cel.width = mask.width = pivotX * 2 * density;
+  cel.height = mask.height = (pivotY + 28) * density;
   g.imageSmoothingEnabled = false;
-  stage.height = boss ? 204 : entry.kind === C.K_REVENANT ? 142 : 114;
+  stage.height = density * (boss ? 204 : entry.kind === C.K_REVENANT ? 142 : 114);
   move.replaceChildren(...takes(entry).map(a => new Option(a.name)));
   select();
 }
@@ -223,7 +229,7 @@ function exportTake(png: boolean): void {
     link.href = atlas.toDataURL();
   } else {
     const action = take.state === C.ST_ATTACK ? 'attack' : take.name.toLowerCase().replaceAll(' ', '-');
-    const data = { sheet: { width, height, pivotX, pivotY, ...custom?.sheet, file },
+    const data = { sheet: { width, height, pivotX: pivotX*density, pivotY: pivotY*density, density: custom ? 1 : density, ...custom?.sheet, file },
       kind: entry.kind, sub: entry.sub, action, combo: action === 'attack' ? take.combo : 0, hit: take.hit,
       frames: custom?.frames ?? Array.from({ length: take.length }, (_, i) => [i, 1]) };
     link.href = 'data:application/json,' + encodeURIComponent(JSON.stringify(data));
@@ -253,7 +259,9 @@ window.onkeydown = e => {
 let previous = performance.now();
 function animate(now: number): void {
   if (playing) {
-    const next = (frame + (now - previous) / C.TICK_MS * Number(speed.value)) % take.length;
+    // The first rAF timestamp can precede script initialization. Negative
+    // frames would send a playable character into a foe-only windup.
+    const next = (frame + Math.max(0, now - previous) / C.TICK_MS * Number(speed.value)) % take.length;
     const changed = Math.floor(next) !== Math.floor(frame);
     frame = next;
     if (changed) show();

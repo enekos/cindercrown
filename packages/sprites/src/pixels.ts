@@ -23,9 +23,10 @@ export function rect(g: Ctx, color: string, x: number, y: number, w = 1, h = 1):
 }
 
 /** Stamp a solid silhouette below an alpha sprite, including holes between limbs. */
-export function outline(g: Ctx, mask: HTMLCanvasElement, x: number, y: number): void {
-  g.drawImage(mask, x - 1, y); g.drawImage(mask, x + 1, y);
-  g.drawImage(mask, x, y - 1); g.drawImage(mask, x, y + 1);
+export function outline(g: Ctx, mask: HTMLCanvasElement, x: number, y: number, density = 1): void {
+  const w = mask.width / density, h = mask.height / density, d = 1 / density;
+  g.drawImage(mask, x - d, y, w, h); g.drawImage(mask, x + d, y, w, h);
+  g.drawImage(mask, x, y - d, w, h); g.drawImage(mask, x, y + d, w, h);
 }
 
 export function mulberry(seed: number): () => number {

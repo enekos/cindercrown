@@ -9,7 +9,21 @@ import { encodeState, decodeState } from '../shared/protocol.ts';
 import { lookOf, WEAPON_SPRITE } from '@cindercrown/sprites/costumes';
 import { depthView, depthViews, gaitAction, laneScale, poseOf, strideTicks, travelAngle, turnStep } from '@cindercrown/sprites/motion';
 import { attackTick, cellAt, spark, spin, studyFrame, type Clip } from '@cindercrown/sprites/sheets';
+import { wardrobe } from '../packages/sprites/src/wardrobe.ts';
 import { assets, spriteSheets } from '@cindercrown/sprites/build';
+
+test('the hero wardrobe contains every registered part within its texture', () => {
+  const png = readFileSync(join(assets, 'wardrobe.png'));
+  const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+  for (const [part, [x, y, w, h]] of Object.entries(wardrobe)) {
+    assert.ok(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= width && y + h <= height, part);
+  }
+  for (const id of ['b', 's', 'o', 'y']) {
+    for (const part of ['Head', 'Back', 'Body', 'Weapon', 'ThighL', 'LegL', 'ThighR', 'LegR']) {
+      assert.ok(id + part in wardrobe);
+    }
+  }
+});
 
 function actor(cls: number) {
   const s = createState(42);
@@ -292,13 +306,16 @@ test('workshop clips use their own grids, loop only cycles and reject invalid re
     writeFileSync(join(dir, name + '.json'), JSON.stringify(data));
   };
   save(sword);
-  save({ ...sword, action: 'guard', combo: 0, hit: undefined }, 'idle');
+  save({ ...sword, action: 'guard', combo: 0, hit: undefined, sheet: { ...sword.sheet, density: 3 } }, 'idle');
   const clips = spriteSheets(dir);
   const prefix = C.K_RAIDER + '/0/';
   assert.equal(clips[prefix + 'attack/1'].sheet.file, 'clips/sword');
   assert.equal(cellAt(clips[prefix + 'attack/1'], 13), 6);
   assert.equal(cellAt(clips[prefix + 'guard/0'], 13), 0);
+  assert.equal(clips[prefix + 'guard/0'].sheet.density, 3);
+  assert.equal(clips[prefix + 'attack/1'].sheet.density, 1);
   for (const bad of [{ frames: [] }, { frames: [[7, 9]] }, { frames: [[1, 0]] }, { hit: 13 },
+    { sheet: { ...sword.sheet, density: 0 } }, { sheet: { ...sword.sheet, density: 1.5 } },
     { hit: undefined }, { combo: 3 }, { sheet: { ...sword.sheet, width: 161 } }]) {
     save({ ...sword, ...bad });
     assert.throws(() => spriteSheets(dir), /sword.json/);
