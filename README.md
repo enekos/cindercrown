@@ -23,13 +23,13 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
   and Bomb Satchel. The rack near each stage entrance grants a weapon and a flask once per party.
 - Walk near loot to collect it. Food heals, flasks refill magic and runes add missing elements.
   Weapons and racks equip automatically if you have your starting weapon or refill a matching
-  weapon. Press **Use** to swap to different gear. The closest eligible teammate gets each pickup.
+  weapon. Press **J** at a swap prompt to take different gear. The closest eligible teammate gets each pickup.
   Cursed shards still require close contact.
 - Regular strikes reach 50 pixels for the Warden, 44 for the Ashdancer, 60 for the Stormspear
   and 54 for the Rimeweaver. Longarm adds six pixels per level.
 - Break cage locks to free a smith for 300 points and a weapon. Smash frost crystals to freeze nearby enemies.
   Fences stop arrows and slow pursuers. Vault or break them. Jump the spikes when they flash, or strike to disarm.
-- Press **U** (Use on touch, Y on a controller) to kick a powder keg, fire a cannon down its lane or ring a bell
+- Press **J** (Use on touch, Y on a controller) to kick a powder keg, fire a cannon down its lane or ring a bell
   to heal the party by 25 HP. Each cannon and bell works once per party. You can also hit kegs to light the fuse.
   Explosions from kegs can ignite more kegs and hurt foes without hurting allies.
 - Boons: after each stage every player picks one of three upgrades (ten boons, three levels each).
@@ -43,6 +43,33 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
   (one call per wipe, with a deterministic fallback). The next party on that stage is ambushed by it.
 - **The crown's whisper.** Slain revenants drop cursed shards (faster attacks). If two or more shard-bearers
   reach the end, they get 20 seconds to duel for the crown, or kneel together to break the curse.
+
+## Solo Hearth
+
+Open **Solo Hearth** under the hero cards. Start with one spark. Pick **Vigor** for more health or
+**Might** for more damage, then press **Solo run**. All four heroes share this browser's save.
+The fire in the middle of the map shows your starting stats, best score, stages cleared and wins.
+
+- **Levels.** Solo starts with 15 extra HP, two flasks and 15% damage reduction. Score points, clear
+  stages and finish runs to earn XP. Even a scoreless defeat earns your first level. Each level up to 40
+  grants 3 HP, 1% more damage and a spark. Health and damage increases apply during the run.
+- **Paths.** Spend a spark on a star connected to the fire or another lit star. Follow the four
+  routes and their shortcuts to stack permanent boons and unlock the four spells at the corners.
+  The boons you pick between stages last for the current run.
+- **Armory.** Anything you pick up joins your collection of ten weapons. Equip one to receive
+  it with full charges every life. Find gear in the field or forge it for six ore. Temper it up
+  to rank four for one extra damage and 20% more charges per upgrade.
+- **Spells.** Earn a garden day with a hero to teach their quick spell to everyone. Light stars
+  to unlock Springwell (healing and cleansing), Wildfire (four bursts), Storm Kite (a lightning
+  companion) and Moon Snare (freeze and shatter). Choose a quick spell before the run.
+  Hold Down and tap Magic on foot to cast it for one flask. Rituals still use your hero's element.
+- **Garden.** Earn one day and one ore when you reach 300 points or finish a run, once per run.
+  Score and stage clears also earn ore. Harvest Honeyroot after one day for XP, Ironberry after two
+  for ore or Starbloom after three for sparks. Replant for free. More plots open at levels 3 and 6.
+
+The game saves rewards as you earn them in local storage under `cc.hearth.v1`. Leaving keeps banked
+progress and ends the current fight. Clearing site data removes the save. Online rooms, the demo and
+autoplay run independently of the Hearth.
 
 ## Stage traps
 
@@ -59,14 +86,15 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
 | Action | Keyboard | Gamepad | Touch |
 | --- | --- | --- | --- |
 | Move | Arrows or WASD | Left stick or D-pad | Slide the left stick |
-| Attack | J or Z | A | Attack |
+| Attack | J (Z always strikes) | A | Attack |
 | Jump | K, X or Space | B | Jump |
 | Ritual | L or C | X | Magic |
 | Quick spell | Hold ↓ or S and tap L or C | Down + X | Stick down + Magic |
-| Use | U, V or Shift | Y | Use |
+| Use | J at a prompt, or U, V or Shift | Y | Use |
 | Evade | I | Right bumper | Roll |
 
-Use moved from E to U. Right Shift also works beside the arrow keys.
+Press J to attack or use the object shown in the prompt. Down + J dismounts.
+Hold Down + J in a duel to kneel. Press J alone to strike while mounted or in a duel.
 Hold a direction while pressing Evade to roll that way. Leave movement neutral to retreat.
 On a phone, keep your left thumb on the stick while tapping actions with your right thumb.
 Play in landscape on a touchscreen. The stick and buttons sit over the game and fade when your
@@ -193,6 +221,7 @@ npm test           # simulation, protocol and animation tests
 npm run typecheck
 node --experimental-strip-types scripts/e2e.ts http://localhost:8787   # needs `npm run dev` running
 node scripts/touch.mjs http://localhost:8787   # check rotation and multitouch in Chrome
+node scripts/hearth.mjs http://localhost:8787  # check a full solo save and harvest across reloads
 npm run deploy     # build, apply remote migration, wrangler deploy
 ```
 

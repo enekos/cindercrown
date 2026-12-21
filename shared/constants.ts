@@ -133,14 +133,20 @@ export const OAK_WARD = 16;
 export const SUNBIRD = 17;
 export const CYCLONE = 18;
 export const RIME_ORBIT = 19;
+export const SPRINGWELL = 20;
+export const WILDFIRE = 21;
+export const STORM_KITE = 22;
+export const MOON_SNARE = 23;
 export const QUICK_SPELL = [OAK_WARD, SUNBIRD, CYCLONE, RIME_ORBIT];
 export const SPELL_NAMES = [
   '', 'Quake', 'Flame Tide', 'Magma Fissure', 'Thunder Lash', 'Gravity Well', 'Plasma Storm', 'Cataclysm',
   'Glacier Spikes', 'Avalanche', 'Steamburst', 'Obsidian Rain', 'Stormfrost', 'Shatterfield', 'Aurora Tempest', 'Worldsunder',
   'Oak Ward', 'Sunbird', 'Cyclone', 'Rime Orbit',
+  'Springwell', 'Wildfire', 'Storm Kite', 'Moon Snare',
 ];
 // A spell with frost in it runs its three-element base and freezes what it hits.
-export const SPELL_TICKS = [0, 50, 60, 40, 60, 180, 180, 200, 60, 50, 60, 40, 60, 180, 180, 200, 300, 68, 105, 180];
+export const SPELL_TICKS = [0, 50, 60, 40, 60, 180, 180, 200, 60, 50, 60, 40, 60, 180, 180, 200, 300, 68, 105, 180,
+  156, 68, 145, 84];
 
 export interface WeaponDef {
   name: string;

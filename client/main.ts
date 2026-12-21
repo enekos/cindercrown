@@ -5,6 +5,8 @@ import { addPlayer, byId, createState, step } from '../shared/simulation.ts';
 import type { ClientMsg, RevenantInfo, RosterEntry, ServerMsg, State } from '../shared/types.ts';
 import { Audio } from './audio.ts';
 import { Input } from './input.ts';
+import { hearth } from './hearth.ts';
+import { Journey, loadout } from './progression.ts';
 import { crown, elementIcon, gamepad, selectionScene, trophy } from './selection.ts';
 import { CLASS_COLORS, HEROES, HERO_HEADS } from '@cindercrown/sprites';
 import { Renderer, type View } from './renderer.ts';
@@ -34,8 +36,16 @@ type Mode = 'menu' | 'lobby' | 'game';
 let mode: Mode = 'menu';
 let online = false;
 let autoplay = false;
-const savedClass = Number(localStorage.getItem('cc.cls'));
+function preference(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function remember(key: string, value: string): void {
+  try { localStorage.setItem(key,value); } catch { /* Optional display preferences. */ }
+}
+const savedClass = Number(preference('cc.cls'));
 let cls = C.CLASS_NAMES[savedClass] ? savedClass : 0;
+const camp = hearth(audio, () => cls);
+let run: Journey | undefined;
 let you = 0;
 let roster: RosterEntry[] = [];
 let revs: RevenantInfo[] = [];
@@ -91,7 +101,7 @@ function enterGame(s: State): void {
 
 function playerName(): string {
   const name = nameInput.value.replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 12) || 'Nameless';
-  localStorage.setItem('cc.name', name);
+  remember('cc.name', name);
   return name;
 }
 
@@ -132,6 +142,7 @@ const classBox = $('classes');
 C.CLASS_NAMES.forEach((label, i) => {
   const b = document.createElement('button');
   b.className = 'cls';
+  b.title = HEROES[i].name+' — “'+HEROES[i].line+'”';
   b.style.setProperty('--c', CLASS_COLORS[i]);
   const title = document.createElement('b');
   title.textContent = label;
@@ -144,7 +155,7 @@ C.CLASS_NAMES.forEach((label, i) => {
   b.append(scene.cards[i], element, title, sub);
   b.addEventListener('click', () => {
     cls = i;
-    localStorage.setItem('cc.cls', String(i));
+    remember('cc.cls', String(i));
     paintClasses();
   });
   classBox.append(b);
@@ -162,26 +173,36 @@ classBox.addEventListener('keydown', (event) => {
 });
 function paintClasses(): void {
   lastPaint = -Infinity;
-  $('speaker').style.setProperty('--c', CLASS_COLORS[cls]);
-  $('speaker').textContent = HEROES[cls].name;
-  $('line').textContent = `“${HEROES[cls].line}”`;
   [...classBox.children].forEach((el, i) => el.setAttribute('aria-pressed', String(i === cls)));
 }
 paintClasses();
-nameInput.value = localStorage.getItem('cc.name') ?? '';
+nameInput.value = preference('cc.name') ?? '';
 codeInput.value = (params.get('room') ?? '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 if (codeInput.value) note.textContent = `Invited to room ${codeInput.value}. Pick a hero and join.`;
 
 $('solo').addEventListener('click', () => {
+  if (ws) disconnect('');
   audio.unlock();
+  autoplay = false;
   online = false;
   you = 0;
   roster = [{ slot: 0, name: playerName(), cls }];
   revs = [];
   const s = createState((Math.random() * 0xffffffff) >>> 0);
-  addPlayer(s, 0, cls);
+  run = new Journey();
+  addPlayer(s, 0, cls, loadout(camp.home,cls));
   enterGame(s);
 });
+
+function finishSolo(): void {
+  const completed = state.phase === C.PH_WIPE || state.phase === C.PH_END;
+  const recap = run ? camp.report(run) : '';
+  run = undefined;
+  autoplay = false;
+  setMode('menu');
+  note.textContent = recap;
+  if (completed && recap && !touchPortrait.matches) camp.open();
+}
 
 $('create').addEventListener('click', async () => {
   audio.unlock();
@@ -212,7 +233,7 @@ $('start').addEventListener('click', () => send({ t: 'start' }));
 $('leave').addEventListener('click', () => disconnect(''));
 quitBtn.addEventListener('click', () => {
   if (online) disconnect('');
-  else setMode('menu');
+  else finishSolo();
 });
 $('copy').addEventListener('click', async () => {
   const link = `${location.origin}/?room=${$('codeBig').textContent}`;
@@ -226,9 +247,9 @@ $('copy').addEventListener('click', async () => {
 $('crtBtn').addEventListener('click', () => {
   const on = screen.classList.toggle('crt');
   $('crtBtn').setAttribute('aria-pressed', String(on));
-  localStorage.setItem('cc.crt', on ? '1' : '0');
+  remember('cc.crt', on ? '1' : '0');
 });
-if (localStorage.getItem('cc.crt') !== '0') screen.classList.add('crt');
+if (preference('cc.crt') !== '0') screen.classList.add('crt');
 $('crtBtn').setAttribute('aria-pressed', String(screen.classList.contains('crt')));
 $('muteBtn').setAttribute('aria-pressed', String(!audio.muted));
 $('muteBtn').addEventListener('click', () => {
@@ -422,9 +443,9 @@ function tick(): void {
     if (batch.length >= C.NET_TICKS) flush();
   }
   step(state);
-  if (!online && (state.phase === C.PH_WIPE || state.phase === C.PH_END) && state.phaseT > 9 * C.TICK_HZ) {
-    setMode('menu');
-    note.textContent = state.phase === C.PH_END ? 'The road is finished. Solo runs are not recorded - open a room for the leaderboard.' : 'You fell. Solo runs leave no revenant behind.';
+  if (!online && run?.observe(camp.home,state)) camp.save();
+  if (!online && (state.phase === C.PH_WIPE || state.phase === C.PH_END) && state.phaseT > (run ? 4 : 9) * C.TICK_HZ) {
+    finishSolo();
   }
 }
 
@@ -468,7 +489,8 @@ function frame(now: number): void {
     const hero = byId(state, state.players.find(p => p.slot === you)?.actor ?? 0);
     input.touch.reveal(hero ? hero.x - state.camX : C.VIEW_W / 2);
   }
-  renderer.draw({ state, you, roster, revs, offsets, over, attract: mode !== 'game' });
+  renderer.draw({ state, you, roster, revs, offsets, over, attract: mode !== 'game',
+    progress: run && !online ? { home: camp.home, run } : undefined });
   requestAnimationFrame(frame);
 }
 

@@ -12,10 +12,12 @@ import { animateRifts } from './rifts.ts';
 import { slag } from './roadside.ts';
 import { dangerZone, paintProp, interactionHint, plume } from './scenery.ts';
 import { BOON_ICONS } from './details.ts';
+import { LAST_LEVEL, levelOf, xpAt, type Home, type Journey } from './progression.ts';
 import type { Audio, Sfx } from './audio.ts';
 import { Ambience, FAR, MID, NEAR, buildBackdrop, type Backdrop } from './backdrop.ts';
 
 export interface View {
+  progress?: { home: Home; run: Journey };
   state: State;
   you: number;
   roster: RosterEntry[];
@@ -81,6 +83,8 @@ export class Renderer {
   private flashScreen = 0;
   private frame = 0;
   private banner: { title: string; sub: string; until: number; color: string } | null = null;
+  private lastLevel = 0;
+  private levelUntil = 0;
   private marker: { x: number; y: number; color: string } | null = null;
   private hudScale = 1;
   private study = new URLSearchParams(location.search).get('sprites') === 'cc0';
@@ -119,6 +123,7 @@ export class Renderer {
     this.lastStage = -1;
     this.lastPhase = -1;
     this.banner = null;
+    this.lastLevel = this.levelUntil = 0;
   }
 
   private spark(x: number, y: number, z: number, n: number, color: string, speed = 2, size = 1.5, grav = 0.15): void {
@@ -142,6 +147,19 @@ export class Renderer {
     const s = view.state;
     const quiet = view.attract;
     const play = (name: Sfx): void => { if (!quiet) this.audio.play(name); };
+    if (view.progress) {
+      const level = levelOf(view.progress.home);
+      if (this.lastLevel && level > this.lastLevel) {
+        this.levelUntil = s.tick + 130;
+        const hero = byId(s,s.players[0].actor);
+        if (hero) {
+          this.spark(hero.x,hero.y,18,36,'#ffec82',4,2,.02);
+          this.bursts.push({kind:'ring',x:hero.x,y:hero.y,life:0,max:32,color:'#ffd95c',r:43});
+        }
+        play('boon');
+      }
+      this.lastLevel = level;
+    }
     if (s.stage !== this.lastStage) {
       this.lastStage = s.stage;
       this.seen.clear();
@@ -351,7 +369,7 @@ export class Renderer {
   private castFx(it: Item, play: (n: Sfx) => void): void {
     const mask = it.a;
     if (mask >= C.OAK_WARD) {
-      const cls = C.QUICK_SPELL.indexOf(mask);
+      const cls = (mask - C.OAK_WARD) % C.CLASS_COUNT;
       play((['bell', 'flame', 'storm', 'freeze'] as const)[cls]);
       this.spark(it.x, it.y, 26, 22, ELEMENT_COLORS[cls], 3, 1.5, .04);
       this.floaters.push({ x: it.x, y: C.GROUND_TOP+it.y-68, text: C.SPELL_NAMES[mask].toUpperCase(),
@@ -1083,10 +1101,27 @@ export class Renderer {
       }
       let boons = 0;
       for (let b = 0; b < C.BOON_COUNT; b++) boons += boonLevel(p, b);
-      for (let k = 0; k < boons; k++) rect(h, '#ffd24a', x + 3 + k * 4, 30, 3, 2);
+      for (let k = 0; k < boons; k++) rect(h, '#ffd24a', x + 3 + k * 4, bottom-2, 3, 2);
     });
 
     const me = s.players.find((p) => p.slot === view.you);
+    if (view.progress && me?.solo) {
+      const { home, run } = view.progress;
+      const level = levelOf(home);
+      const xp = home.xp - xpAt(level);
+      const need = xpAt(level+1) - xpAt(level);
+      rect(h,'#110c1fe8',365,4,111,30);
+      this.text('LV '+level,370,7,8,'#ffdb7d','left',false);
+      this.text(level===LAST_LEVEL ? 'MAX' : xp+' / '+need+' XP',471,7,7,'#ffebc5','right',false);
+      rect(h,'#573341',370,17,101,3);
+      rect(h,'#ffb34e',370,17,level===LAST_LEVEL ? 101 : Math.round(101*xp/need),3);
+      this.text(C.SPELL_NAMES[me.solo.spell].toUpperCase(),370,23,6,'#acddff','left',false);
+      this.text('+'+run.ore+' ORE',471,23,6,'#ffd9a0','right',false);
+      if (s.tick < this.levelUntil) {
+        rect(h,'#54212cf2',365,34,111,14);
+        this.text('LEVEL UP   +1 SPARK',420,37,8,'#ffdf76','center',false);
+      }
+    }
     if (me && me.chain >= 3 && s.phase <= C.PH_CLEAR) {
       const pulse = me.chainT > 140 ? 2 : 0;
       this.text(`${me.chain}`, 14, 44, 16 + pulse, me.chain >= 30 ? '#ff7be8' : me.chain >= 15 ? '#ffd24a' : '#f4e8d8', 'left');
@@ -1114,20 +1149,20 @@ export class Renderer {
       this.text('GO >>', C.VIEW_W - 12, 120, 14, '#ffd24a', 'right');
     }
     if (s.stage === 0 && s.wave === 0 && s.phase === C.PH_PLAY && s.tick < 750 && !this.touch.matches) {
-      this.text('WASD move   J attack   K jump   L ritual   Down + L quick spell   U use   I evade', C.VIEW_W / 2, 259, 6, '#ffe5ae', 'center');
+      this.text('WASD move   J attack / use   K jump   L ritual   Down + L quick spell   I evade', C.VIEW_W / 2, 259, 6, '#ffe5ae', 'center');
     }
     const mine = me ? byId(s, me.actor) : undefined;
     const hint = mine && s.phase <= C.PH_CLEAR && interactionHint(s, mine);
     if (me && mine && !mine.mount && !hint && s.phase === C.PH_PLAY && me.flasks && me.inp & C.IN_DOWN && mine.st === C.ST_FREE) {
       const key = this.touch.matches ? 'MAGIC' : navigator.getGamepads?.().some(Boolean) ? 'X' : 'L';
-      const spell = C.QUICK_SPELL[me.cls];
+      const spell = me.solo?.spell ?? C.QUICK_SPELL[me.cls];
       if (!s.items.some(it => it.kind === C.IT_SPELL && it.a === spell && it.own === me.slot)) {
         this.text(key + '  ' + C.SPELL_NAMES[spell].toUpperCase() + '   /   1 FLASK', C.VIEW_W / 2, 49, 7, '#fff3b6', 'center');
       }
     }
     if (hint && mine) {
       const pad = navigator.getGamepads?.().some(Boolean);
-      const key = pad ? (hint.use ? 'Y' : 'A') : this.touch.matches ? (hint.use ? 'Use' : 'Atk') : (hint.use ? 'U' : 'J');
+      const key = pad ? (hint.use ? 'Y' : 'A') : this.touch.matches ? (hint.use ? 'Use' : 'Atk') : 'J';
       const label = key + '  ' + hint.action;
       const w = 6 + Math.ceil(label.length * 2.6);
       const x = Math.round(Math.max(w + 2, Math.min(C.VIEW_W - w - 2, hint.x - cam)));
@@ -1185,7 +1220,7 @@ export class Renderer {
       this.drawBoons(view, me);
     } else if (s.phase === C.PH_DUEL) {
       const secs = Math.max(0, Math.ceil((C.DUEL_TICKS - s.phaseT) / C.TICK_HZ));
-      overlay('THE CROWN WHISPERS', '#ff7be8', [`Shard-bearers: strike for the throne, or hold ${this.touch.matches ? 'USE' : 'USE (U)'} together to break the curse.  ${secs}s`]);
+      overlay('THE CROWN WHISPERS', '#ff7be8', [`Strike for the throne or hold ${this.touch.matches ? 'USE' : 'Down + J'} together to break the curse.  ${secs}s`]);
       s.players.filter((p) => p.conn && p.shards > 0).forEach((p, i) => {
         h.fillStyle = '#120a14'; h.fillRect(150 + i * 50, 140, 40, 4);
         h.fillStyle = CLASS_COLORS[p.cls]; h.fillRect(150 + i * 50, 140, 40 * Math.min(1, p.kneel / C.KNEEL_TICKS), 4);
@@ -1194,6 +1229,7 @@ export class Renderer {
       const f = view.over?.fallen;
       overlay('THE BLOODLINE FALLS', '#ff5a4a', f
         ? [`${f.name} will rise again as`, f.title.toUpperCase(), `"${f.taunt}"`]
+        : view.progress ? ['+'+view.progress.run.xp+' XP    +'+view.progress.run.ore+' ORE', 'Returning to your hearth...']
         : ['Somewhere, the crown is learning a new name...']);
     } else if (s.phase === C.PH_END) {
       const total = s.players.reduce((sum, p) => sum + p.score, 0);

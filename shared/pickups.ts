@@ -1,5 +1,6 @@
 import * as C from './constants.ts';
 import { distanceSquared } from './encounters.ts';
+import { weaponUses } from './combat.ts';
 import type { Actor, Item, Player, State } from './types.ts';
 
 type Loot = Item | Actor; // loose drop or a stage rack
@@ -16,7 +17,7 @@ function ready(it: Item): boolean {
 
 export function equip(s: State, p: Player, loot: Loot): void {
   p.wpn = weapon(s, loot);
-  p.uses = C.WEAPONS[p.wpn].uses;
+  p.uses = weaponUses(p);
   if ('own' in loot) {
     p.score += 50;
     loot.kind = 0;
@@ -33,7 +34,7 @@ export function nearestGear(s: State, hero: Actor, p: Player): Loot | undefined 
   function consider(loot: Loot): void {
     const d = distanceSquared(hero, loot);
     if (d > distance || (d === distance && best && best.id < loot.id)) return;
-    if (p.wpn === weapon(s, loot) && p.uses >= C.WEAPONS[p.wpn].uses &&
+    if (p.wpn === weapon(s, loot) && p.uses >= weaponUses(p) &&
       ('own' in loot || p.flasks >= C.MAX_FLASKS)) return;
     best = loot;
     distance = d;
@@ -74,7 +75,7 @@ export function collectNearby(s: State): void {
     if (!('own' in loot) || loot.kind === C.IT_WEAPON) {
       // Changing equipment midway through a combo would move its hit tick.
       if (s.phase === C.PH_DUEL || (hero.st !== C.ST_FREE && hero.st !== C.ST_ROLL)) continue;
-      if (p.wpn && (p.wpn !== weapon(s, loot) || p.uses >= C.WEAPONS[p.wpn].uses)) continue;
+      if (p.wpn && (p.wpn !== weapon(s, loot) || p.uses >= weaponUses(p))) continue;
       equip(s, p, loot);
       continue;
     }

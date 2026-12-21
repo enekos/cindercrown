@@ -1,0 +1,314 @@
+import * as C from '../shared/constants.ts';
+import { CLASS_COLORS, HERO_HEADS, HEROES } from '@cindercrown/sprites';
+import { BOON_ICONS } from './details.ts';
+import type { Audio, Sfx } from './audio.ts';
+import {
+  CROPS, DAY_SCORE, FORGE_COST, LAST_LEVEL, MAX_RANK, PLOT_LEVELS, SAVE_KEY, STARS, canCast, forge,
+  harvest, levelOf, light, linked, loadout, newHome, plant, readHome, ready, xpAt, type Home, type Journey,
+} from './progression.ts';
+import { garden, hearthFire, sigil, starChart, weaponIcon } from './hearth-art.ts';
+
+const tabs = ['Paths', 'Armory', 'Spells', 'Garden'];
+const permanent: Record<number,string> = {
+  [C.BOON_VIGOR]: '+20 maximum HP on every life.',
+  [C.BOON_ALCHEMY]: '+1 starting flask and one more each stage. Stronger rituals.',
+  [C.BOON_LIFE]: '+1 life at the start of every run.',
+  [C.BOON_LEECH]: 'Heal 1 HP on each melee hit.',
+  [C.BOON_EMBER]: 'Melee hits burn foes for one extra second per rank.',
+};
+const spells = [
+  'Raise a grove that stops arrows and halves incoming damage.',
+  'Launch a burning bird through an entire lane.',
+  'Pull enemies into a whirlwind and fling them away.',
+  'Ring yourself with ice crystals that freeze nearby foes.',
+  'Stand in the flowers to heal up to 42 HP and clear burns and frost.',
+  'Send four bursts of fire across the ground, burning foes in their path.',
+  'Call a familiar that tracks you and chains lightning between enemies.',
+  'Freeze enemies in a wide circle, then shatter the ice for heavy damage.',
+];
+const weapons = [
+  'Start with your hero’s own weapon. Nearby loot equips automatically.',
+  'Set enemies ablaze with a flaming sword.', 'Pierce a lane with a long thrust.',
+  'Break guards and knock enemies down.', 'Fire a spread of arrows on the third shot.',
+  'Throw a freezing disc that returns to your hand.', 'Lob explosives over the front line.',
+  'Scatter three burning feathers across lanes.', 'Pull foes into your next strike.',
+  'Chain lightning through a group of foes.', 'Drill through a lane and freeze every target.',
+];
+
+const el = (id: string) => document.getElementById(id)!;
+const span = (text: string, style = '') => {
+  const node = document.createElement('span');
+  node.className = style;
+  node.textContent = text;
+  return node;
+};
+function button(label: string, click: () => void, style = '') {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.className = style;
+  b.onclick = click;
+  return b;
+}
+function copy(icon: HTMLCanvasElement) {
+  const c = icon.cloneNode() as HTMLCanvasElement;
+  c.getContext('2d')!.drawImage(icon,0,0);
+  return c;
+}
+function meter(h: Home) {
+  const lv = levelOf(h);
+  const portion = lv === LAST_LEVEL ? 1 : (h.xp-xpAt(lv))/(xpAt(lv+1)-xpAt(lv));
+  const box = span('', 'xpBar');
+  const fill = span('');
+  fill.style.width = portion*100+'%';
+  box.append(fill);
+  return box;
+}
+
+export function hearth(audio: Audio, hero: () => number) {
+  let home = newHome();
+  let saved: string | null = null;
+  let warning = '';
+  try {
+    saved = localStorage.getItem(SAVE_KEY);
+    home = readHome(saved);
+  } catch {
+    warning = 'Session only. Browser save unavailable.';
+  }
+  const dialog = el('hearth') as HTMLDialogElement;
+  const entry = el('hearthBtn');
+  const art = el('homeArt');
+  const info = el('homeInfo');
+  const status = el('homeStatus');
+  let tab = 0, star = 1, weapon = 0, spell = 0, plot = 0;
+  let result = '';
+
+  function save() {
+    if (warning) return;
+    try {
+      if (localStorage.getItem(SAVE_KEY) !== saved) {
+        warning = 'Save changed in another tab. Reload to use that save.';
+        return;
+      }
+      const raw = JSON.stringify(home);
+      localStorage.setItem(SAVE_KEY, raw);
+      saved = raw;
+    } catch { warning = 'Session only. Browser save unavailable.'; }
+  }
+
+  function refresh() {
+    const lv = levelOf(home);
+    const crops = home.plots.filter((_,i) => ready(home,i)).length;
+    entry.replaceChildren(copy(hearthFire), span('Solo Hearth'), span('Lv '+lv), meter(home),
+      span(home.sparks+' '+(home.sparks===1 ? 'spark' : 'sparks'),'gold'),
+      span(warning || (crops ? crops+' ready to harvest' : 'Upgrades & gear')+' ›','goHome'));
+    entry.classList.toggle('unsaved', !!warning);
+    const xp = lv === LAST_LEVEL ? 'MAX' : (home.xp-xpAt(lv))+' / '+(xpAt(lv+1)-xpAt(lv))+' XP';
+    el('homeStats').replaceChildren(copy(hearthFire), span('Solo Hearth','homeTitle'),span('Lv '+lv),meter(home),
+      span(xp,'homeXP'),span('Day '+home.day),span(home.sparks+(home.sparks===1?' Spark':' Sparks'),'gold'),span(home.ore+' Ore','iron'));
+  }
+
+  function change(sound: Sfx, message: string) {
+    save();
+    audio.play(sound);
+    result = message;
+    paint();
+  }
+
+  function detail(tag: string, title: string, text: string, help = '') {
+    info.replaceChildren(span(tag,'homeTag'),span(title,'homeName'),span(text,'homeText'));
+    if (help) info.append(span(help,'homeHelp'));
+  }
+
+  function choice(label: string, fn: () => void, enabled = true, primary = false) {
+    const b = button(label,fn,primary ? 'primary' : '');
+    b.disabled = !enabled;
+    info.append(b);
+  }
+
+  function paths() {
+    art.append(starChart(home));
+    const hub = button('',()=>{ star=0; paint(); },'chartHub');
+    hub.append(copy(hearthFire));
+    hub.title = 'Solo stats';
+    hub.setAttribute('aria-label',hub.title);
+    hub.setAttribute('aria-pressed',String(star===0));
+    art.append(hub);
+    for (const n of STARS) {
+      const owned = home.stars.includes(n.id);
+      const b = button('', () => { star = n.id; paint(); },'star '+(owned ? 'lit' : linked(home,n.id) ? 'next' : 'far'));
+      b.style.left = n.x+'%';
+      b.style.top = n.y+'%';
+      b.style.setProperty('--route',CLASS_COLORS[n.branch]);
+      b.dataset.star = String(n.id);
+      b.title = n.name;
+      b.setAttribute('aria-label',C.CLASS_ELEMENT[n.branch]+' '+n.name+(owned ? ' lit' : ''));
+      b.setAttribute('aria-pressed',String(star===n.id));
+      b.append(n.effect >= C.SPRINGWELL ? sigil(n.effect) : copy(BOON_ICONS[n.effect]));
+      if (n.effect >= C.SPRINGWELL) b.classList.add('rare');
+      art.append(b);
+    }
+    if (star===0) {
+      const kit = loadout(home,hero());
+      const boon = (id: number) => (kit.boons >> (id*2)) & 3;
+      const hp = C.HERO[hero()].hp + kit.hp + 20*boon(C.BOON_VIGOR);
+      detail('Level '+levelOf(home)+'  •  '+(home.stars.length-1)+' / '+STARS.length+' lit',
+        HEROES[hero()].name, hp+' HP  ·  '+(C.START_LIVES+boon(C.BOON_LIFE))+' lives  ·  '+(2+boon(C.BOON_ALCHEMY))+' flasks',
+        'Each level grants 3 HP, 1% damage and 1 spark. Score points or finish runs to earn XP.');
+      info.append(span('Best '+home.best+'  ·  Cleared '+home.stages+'/5  ·  Wins '+home.wins,'homeText'));
+      return;
+    }
+    const n = STARS[star-1], owned = home.stars.includes(star);
+    const magic = n.effect >= C.SPRINGWELL;
+    const desc = magic ? spells[n.effect-C.OAK_WARD] : permanent[n.effect] ?? C.BOONS[n.effect].text+'.';
+    detail(C.CLASS_ELEMENT[n.branch]+' path  •  '+(magic ? 'Spell' : 'Passive'),n.name,desc,
+      owned ? 'Lit for all four heroes.' : !linked(home,star) ? 'Light a neighboring star to reach this one.'
+      : 'Light a connected star for 1 spark. Earn a spark each level.');
+    choice('View solo stats',()=>{ star=0; paint(); });
+    if (owned && magic) choice('View spell',()=>{ spell=n.effect; tab=2; paint(); });
+    else choice(owned ? 'Already lit' : 'Light for 1 spark', () => {
+      if (light(home,star)) change('boon', n.name+(magic ? ' unlocked. Equip it in Spells.' : ' active for every hero.'));
+    }, !owned && linked(home,star) && home.sparks>0, true);
+  }
+
+  function tile(label: string, icon: HTMLCanvasElement, sub: string, current: boolean, locked: boolean, select: () => void) {
+    const b = button('',select,'homeTile'+(locked ? ' far' : ''));
+    b.setAttribute('aria-pressed',String(current));
+    b.append(icon,span(label),span(sub,'tileSub'));
+    art.append(b);
+  }
+
+  function armory() {
+    for (let id=0; id<C.WEAPONS.length; id++) {
+      const rank = home.ranks[id];
+      tile(id ? C.WEAPONS[id].name : 'Class gear',id ? weaponIcon(id) : copy(HERO_HEADS[hero()]),
+        id===home.weapon ? 'Equipped' : rank ? 'Rank '+rank : 'Find or forge',
+        id===weapon, !!id && !rank, () => { weapon=id; paint(); });
+    }
+    const rank = home.ranks[weapon];
+    const cost = FORGE_COST[rank];
+    const gear = C.WEAPONS[weapon];
+    const found = !weapon || rank>0;
+    detail(!weapon ? HEROES[hero()].name : rank ? 'Rank '+rank+' / '+MAX_RANK : 'Undiscovered',
+      weapon ? gear.name : C.CLASS_WEAPON[hero()], weapons[weapon],
+      !found ? 'Keep any weapon you pick up, or forge it with ore.'
+        : !weapon ? 'Discover weapons in racks, crates and enemy drops.'
+        : 'Starts each life with '+Math.round(gear.uses*(1+.2*(rank-1)))+' uses.'+
+          (rank < MAX_RANK ? ' Each rank adds 1 damage and 20% more uses.' : ' Fully tempered.'));
+    if (found) choice(home.weapon===weapon ? 'Equipped' : 'Equip',()=>{
+      home.weapon=weapon;
+      change('equip','Starting weapon saved.');
+    },home.weapon!==weapon,true);
+    if (weapon && rank < MAX_RANK) choice((rank ? 'Temper' : 'Forge')+' · '+cost+' ore',()=>{
+      if (forge(home,weapon)) change('clang',gear.name+' reached rank '+home.ranks[weapon]+'.');
+    },home.ore>=cost,!found);
+    const trade = button('Trade 1 spark',()=>{
+      if (!home.sparks) return;
+      home.sparks--; home.ore+=3; change('pickup','Traded 1 spark for 3 ore.');
+    },'homeTile');
+    trade.append(span('+3 ore','tileSub'));
+    trade.disabled = !home.sparks;
+    art.append(trade);
+  }
+
+  function magic() {
+    const active = loadout(home,hero()).spell;
+    for (let id=C.OAK_WARD;id<=C.MOON_SNARE;id++) {
+      const available = canCast(home,id,hero());
+      tile(C.SPELL_NAMES[id],sigil(id), id===active ? 'Equipped' : available ? 'Learned' :
+        id<C.SPRINGWELL ? HEROES[id-C.OAK_WARD].name : 'Paths', spell===id,!available,()=>{ spell=id; paint(); });
+    }
+    const available = canCast(home,spell,hero());
+    const starId = STARS.find(n=>n.effect===spell)?.id;
+    detail('Quick spell  •  1 flask', C.SPELL_NAMES[spell], spells[spell-C.OAK_WARD],
+      available ? 'Hold Down and tap Magic on foot. Tap Magic alone for your usual ritual.'
+      : starId ? 'Light the matching star to learn this spell.'
+      : 'Earn a garden day as '+HEROES[spell-C.OAK_WARD].name+' to teach every hero.');
+    if (available) choice(spell===active ? 'Equipped' : 'Equip spell',()=>{
+      home.spell=spell;
+      change('rune',C.SPELL_NAMES[spell]+' equipped.');
+    },spell!==active,true);
+    else if (starId) choice('Find on map',()=>{ star=starId; tab=0; paint(); });
+    if (home.spell) choice('Use class spell',()=>{ home.spell=0; change('rune','Each hero will use their own spell.'); });
+  }
+
+  function plots() {
+    art.append(garden(home));
+    home.plots.forEach((p,i)=>{
+      const locked = levelOf(home)<PLOT_LEVELS[i];
+      const b = button(locked ? 'Lv '+PLOT_LEVELS[i] : p.crop<0 ? 'Plant' : ready(home,i) ? 'Harvest' : CROPS[p.crop].name,
+        ()=>{ plot=i; paint(); },'bed');
+      b.style.left=(1.8+i*32.2)+'%';
+      b.setAttribute('aria-pressed',String(plot===i));
+      art.append(b);
+    });
+    const p = home.plots[plot];
+    const crop = CROPS[p.crop];
+    const hint = 'Earn a day and 1 ore at '+DAY_SCORE+' points or when a run ends in victory or defeat.';
+    const tag = 'Plot '+(plot+1)+'  •  Day '+home.day;
+    if (levelOf(home)<PLOT_LEVELS[plot]) {
+      detail(tag,'New soil','Reach level '+PLOT_LEVELS[plot]+' to open this plot.',hint);
+    } else if (crop) {
+      const ripe = ready(home,plot);
+      const left = p.planted+crop.days-home.day;
+      detail(tag,crop.name,ripe ? 'Ready to harvest for '+crop.reward+'.' :
+        'Grows in '+left+' more '+(left===1 ? 'day' : 'days')+'. Yields '+crop.reward+'.',hint);
+      if (ripe) choice('Harvest',()=>{
+        if (harvest(home,plot)) change('pickup',crop.name+' yielded '+crop.reward+'.');
+      },true,true);
+    } else {
+      detail(tag,'Choose seeds','Plant for free. Each crop gives a different reward.');
+      CROPS.forEach((c,i)=>choice(c.name+' · '+c.days+'d · '+c.reward,()=>{
+        if (plant(home,plot,i)) change('rune',c.name+' planted.');
+      }));
+    }
+  }
+
+  function paint() {
+    const focus = document.activeElement;
+    const prev = focus instanceof HTMLButtonElement && dialog.contains(focus) ? focus : null;
+    const focusIndex = prev && prev.parentElement===art ? [...art.children].indexOf(prev) : -1;
+    refresh();
+    el('homeTabs').replaceChildren(...tabs.map((label,i)=>{
+      const b = button(label,()=>{ tab=i; paint(); });
+      b.setAttribute('aria-label',label);
+      b.setAttribute('aria-pressed', String(i===tab));
+      if (i===3 && home.plots.some((_,k)=>ready(home,k))) b.className='harvestable';
+      return b;
+    }));
+    art.replaceChildren();
+    art.className = tabs[tab].toLowerCase();
+    [paths,armory,magic,plots][tab]();
+    info.scrollTop = 0;
+    const kit = loadout(home,hero());
+    status.textContent = warning || result || (HEROES[hero()].name+'  ·  '+
+      (home.weapon ? C.WEAPONS[home.weapon].name : C.CLASS_WEAPON[hero()])+'  ·  '+C.SPELL_NAMES[kit.spell]+'  ·  Saved on device');
+    if (prev && !prev.isConnected) {
+      const target = art.children[focusIndex] ?? el('homeTabs').children[tab];
+      if (target instanceof HTMLButtonElement) target.focus({preventScroll:true});
+    }
+  }
+
+  function open() {
+    audio.unlock();
+    weapon = home.weapon;
+    spell = loadout(home,hero()).spell;
+    plot = Math.max(0,home.plots.findIndex((_,i)=>ready(home,i)));
+    if (home.stars.includes(star)) star = STARS.find(n=>!home.stars.includes(n.id) && linked(home,n.id))?.id ?? 1;
+    paint();
+    dialog.showModal();
+  }
+  entry.onclick = open;
+  el('homeBack').onclick = () => dialog.close();
+  el('homeStart').onclick = () => { dialog.close(); el('solo').click(); };
+  dialog.addEventListener('close',()=>{ result=''; });
+  refresh();
+  return {
+    home, save, open,
+    report(run: Journey) {
+      const names = run.finds.map(id => C.WEAPONS[id].name).join(', ');
+      result = '+'+run.xp+' XP  ·  +'+run.ore+' ore'+(names ? '  ·  Found '+names : run.dayEarned ? '  ·  Day '+home.day : '');
+      refresh();
+      return warning || result;
+    },
+  };
+}

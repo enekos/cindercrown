@@ -92,7 +92,72 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
   const age = C.SPELL_TICKS[id] - left;
   const t = Math.max(0,age-6);
   const grow = Math.min(1, age/8, left/10);
-  if (id === C.OAK_WARD || id === C.RIME_ORBIT) {
+  if (id === C.SPRINGWELL) {
+    if (back) {
+      oval(g,'#37f6bb2b',0,0,62,31);
+      orbit(g,t,62,44,'#88f9bd');
+      orbit(g,-t,Math.round(62*((age+25)%30)/30),28,'#fff7a4');
+    }
+    for (let i=0;i<18;i++) {
+      const angle = i*2.4 + t*.02;
+      const height = (age+i*9)%42;
+      const x = Math.round(Math.cos(angle)*(24+2*i));
+      const y = Math.round(Math.sin(angle)*(12+i));
+      if ((y<0)!==back) continue;
+      const c = i%2 ? '#faffab' : '#92ffcc';
+      line(g,c,x-2,y-height,x+2,y-height);
+      line(g,c,x,y-height-2,x,y-height+2);
+      oval(g,'#7cda57',x,y,4,1);
+      oval(g,'#ffadd2',x+2,y-2,2,2);
+      rect(g,'#ffef9a',x+2,y-3,2,2);
+    }
+  } else if (id === C.WILDFIRE) {
+    const phase = (age + 8)%16;
+    if (age < 8) { if (!back) glint(g,facing*24,-5,'#ffaf3f',age); return; }
+    if (back) {
+      oval(g,'#ff3e293a',0,0,48,24);
+      orbit(g,t,48,38,'#ffad38');
+    }
+    for (let i=-5;i<=5;i++) {
+      if ((i%2===0)!==back) continue;
+      const x = i*8, y = back ? -4 : 4;
+      const h = Math.round((23+(5-Math.abs(i))*9)*Math.sin((phase+1)*Math.PI/17));
+      const tip = x+Math.round(Math.sin(t+i)*6);
+      line(g,'#dc2644',x,y,tip,y-h,5);
+      line(g,'#ff8129',x,y,tip-1,y-h*.78,4);
+      line(g,'#fff28d',x,y,x+1,y-h*.53,3);
+      rect(g,'#fff4cd',tip,y-h-phase,2,3);
+    }
+  } else if (id === C.STORM_KITE && !back) {
+    const y = -62 + Math.round(4*Math.sin(t*.14));
+    for (let i=0;i<3;i++) {
+      const span = 15-i*4, lift = Math.round(6*Math.cos(t*.32))+i*3;
+      for (const sign of [-1,1]) {
+        line(g,'#9266fd',0,y+3+i*3,sign*span,y+lift-3,3);
+        line(g,'#e2ecff',0,y+2+i*3,sign*span,y+lift-4);
+      }
+    }
+    g.drawImage(gem,-4,y-5);
+    if ((age+28)%36 < 10) glint(g,0,y,'#ffffff',9);
+    for (let i=1;i<=5;i++) rect(g,'#b2a1ff',Math.round(3*Math.sin(t*.2-i)),y+7+i*3,2,2);
+  } else if (id === C.MOON_SNARE) {
+    const radius = Math.round(91*grow);
+    if (back) {
+      oval(g,'#5274e936',0,0,radius,radius>>1);
+      orbit(g,-t,radius,52,'#75ebff');
+      orbit(g,t,Math.round(radius*.8),29,'#c9b0ff');
+    }
+    for (let i=0;i<16;i++) {
+      const angle = i*Math.PI/8+t*.012;
+      const x = Math.round(Math.cos(angle)*radius), y = Math.round(Math.sin(angle)*radius*.5);
+      if ((y<0)!==back) continue;
+      const h = Math.round((9+5*Math.sin(i+t*.1)+(age>=64 ? (left/20)*50 : 0))*grow);
+      line(g,'#237abf',x,y,x,y-h,3);
+      line(g,'#94eaff',x+1,y,x,y-h);
+      g.drawImage(gem,x-4,y-h-5);
+      if (age>=64) glint(g,x,y-h,'#ffffff',5);
+    }
+  } else if (id === C.OAK_WARD || id === C.RIME_ORBIT) {
     const stone = id === C.OAK_WARD;
     const radius = stone ? 62 : 47;
     const color = stone ? '#acfc59' : '#71faff';

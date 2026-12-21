@@ -1,7 +1,7 @@
 import * as C from './constants.ts';
 import type { Actor, Item, Player, State } from './types.ts';
-import { boonLevel, isMount, swingOf } from './combat.ts';
-import { crosses, inRadius, pairedPylon, sawOffset, traps } from './encounters.ts';
+import { boonLevel, isMount, swingOf, weaponUses } from './combat.ts';
+import { crosses, distanceSquared, inRadius, pairedPylon, sawOffset, traps } from './encounters.ts';
 import { collectNearby, equip, nearestGear } from './pickups.ts';
 export { boonLevel, isMount, swingOf, type Swing } from './combat.ts';
 
@@ -96,7 +96,12 @@ function spawnHero(s: State, p: Player): void {
   const a = newActor(s, C.K_HERO, s.camX + 70 + p.slot * 26, 18 + p.slot * 17);
   a.sub = p.cls;
   a.slot = p.slot;
-  a.hp = a.maxHp = C.HERO[p.cls].hp + 20 * boonLevel(p, C.BOON_VIGOR);
+  a.hp = a.maxHp = C.HERO[p.cls].hp + 20 * boonLevel(p, C.BOON_VIGOR) + (p.solo?.hp ?? 0);
+  if (p.solo) {
+    p.wpn = p.solo.weapon;
+    p.uses = weaponUses(p);
+    p.flasks = Math.max(2, p.flasks);
+  }
   a.z = 130;
   a.st = C.ST_AIR;
   a.inv = 120;
@@ -104,7 +109,7 @@ function spawnHero(s: State, p: Player): void {
   p.respawn = 0;
 }
 
-export function addPlayer(s: State, slot: number, cls: number): void {
+export function addPlayer(s: State, slot: number, cls: number, solo?: Player['solo']): void {
   let p = s.players.find((q) => q.slot === slot);
   if (!p) {
     p = {
@@ -112,6 +117,12 @@ export function addPlayer(s: State, slot: number, cls: number): void {
       inp: 0, prev: 0, ack: 0, respawn: 0, jumps: 0, attacks: 0, mountKills: 0, kneel: 0, duelDmg: 0,
       wpn: 0, uses: 0, rune: 0, boons: 0, opt: 0, pick: 1, picked: 1, chain: 0, chainT: 0,
     };
+    if (solo) {
+      p.solo = solo;
+      p.boons = solo.boons;
+      p.lives += boonLevel(p, C.BOON_LIFE);
+      p.flasks = 2 + boonLevel(p, C.BOON_ALCHEMY);
+    }
     s.players.push(p);
     s.players.sort((a, b) => a.slot - b.slot);
   }
@@ -342,6 +353,8 @@ function damage(s: State, v: Actor, dmg: number, kb: number, dir: number, src: A
   }
   const p = playerOf(s, slot);
   if (p && src && src.kind === C.K_HERO) dmg *= 1 + 0.15 * boonLevel(p, C.BOON_MIGHT);
+  if (p?.solo && isFoe(v.kind)) dmg *= p.solo.power;
+  if (v.kind === C.K_HERO && playerOf(s, v.slot)?.solo) dmg *= .85;
   if (v.kind === C.K_HERO && warded(s, v)) dmg *= .5;
   if (v.frz > 0) {
     dmg *= 1.5;
@@ -520,7 +533,7 @@ function startAttackHero(a: Actor, p: Player): void {
 function doMagic(s: State, a: Actor, p: Player): void {
   if (p.flasks < 1) return;
   if (p.inp & C.IN_DOWN && !a.mount && s.phase !== C.PH_DUEL) {
-    const spell = C.QUICK_SPELL[p.cls];
+    const spell = p.solo?.spell ?? C.QUICK_SPELL[p.cls];
     if (s.items.some(it => it.kind === C.IT_SPELL && it.a === spell && it.own === p.slot)) return;
     const it = newItem(s, C.IT_SPELL, a.x, a.y);
     it.a = spell;
@@ -647,6 +660,9 @@ function updateHero(s: State, a: Actor, p: Player): void {
   a.t++;
   if (a.st !== C.ST_KNEEL) p.kneel = 0;
   const roll = wantsRoll(a, pressed);
+  // J sends both bits through the existing input protocol. Preserve attack
+  // combos and mounted strikes. Down + J deliberately dismounts or kneels.
+  const useHeld = (inp & C.IN_USE) && (!(inp & C.IN_ATTACK) || (inp & C.IN_DOWN));
   if (a.tapT > 0) a.tapT--;
 
   switch (a.st) {
@@ -674,7 +690,7 @@ function updateHero(s: State, a: Actor, p: Player): void {
         a.vy = dy * 2.7 * scale;
         a.tapT = 0;
         a.run = 0;
-      } else if (s.phase === C.PH_DUEL && inp & C.IN_USE && !mount) {
+      } else if (s.phase === C.PH_DUEL && useHeld && !mount) {
         a.st = C.ST_KNEEL; a.t = 0; a.vx = a.vy = 0;
       } else if (pressed & C.IN_ATTACK && pressed & C.IN_JUMP && !mount) {
         startSpin(a, p);
@@ -684,13 +700,14 @@ function updateHero(s: State, a: Actor, p: Player): void {
         a.st = C.ST_AIR;
         a.t = 0;
         p.jumps++;
+      } else if (pressed & C.IN_USE && s.phase !== C.PH_DUEL &&
+        (!(inp & C.IN_ATTACK) || (mount ? useHeld : useTarget(s, a)))) {
+        useAction(s, a, p);
       } else if (pressed & C.IN_ATTACK) {
         startAttackHero(a, p);
         if ((a.st as number) === C.ST_ATTACK) a.vx = a.vy = 0;
       } else if (pressed & C.IN_MAGIC) {
         doMagic(s, a, p);
-      } else if (pressed & C.IN_USE && s.phase !== C.PH_DUEL) {
-        useAction(s, a, p);
       }
       break;
     }
@@ -850,7 +867,7 @@ function updateHero(s: State, a: Actor, p: Player): void {
       break;
     case C.ST_KNEEL:
       a.vx = a.vy = 0;
-      if (s.phase === C.PH_DUEL && inp & C.IN_USE) p.kneel = Math.min(60000, p.kneel + 1);
+      if (s.phase === C.PH_DUEL && useHeld) p.kneel = Math.min(60000, p.kneel + 1);
       else a.st = C.ST_FREE;
       break;
     default:
@@ -1290,6 +1307,56 @@ type Origins = ReadonlyMap<Actor, number> | undefined;
 
 function quickSpell(s: State, it: Item, elapsed: number, origins: Origins): void {
   if (it.a === C.OAK_WARD) return;
+  if (it.a === C.SPRINGWELL) {
+    if (elapsed % 30 === 5) {
+      for (const a of s.actors) {
+        if (a.kind !== C.K_HERO || a.hp <= 0 || !inRadius(it, a, 62)) continue;
+        a.hp = Math.min(a.maxHp, a.hp + 7);
+        a.burn = a.frz = 0;
+      }
+    }
+    return;
+  }
+  if (it.a === C.WILDFIRE) {
+    if (elapsed % 16 === 8) {
+      it.x += it.vx * (elapsed === 8 ? 24 : 54);
+      for (const v of targetsOf(s, 0)) {
+        if (inRadius(it, v, 48) && damage(s, v, 16, 1, it.vx, null, it.own)) v.burn = 150;
+      }
+    }
+    return;
+  }
+  if (it.a === C.STORM_KITE) {
+    const caster = byId(s, playerOf(s, it.own)?.actor ?? 0);
+    if (!caster || !caster.hp) { it.kind = 0; return; }
+    it.x = caster.x;
+    it.y = caster.y;
+    if (elapsed % 36 === 8) {
+      const nearest = targetsOf(s, 0).filter(v => inRadius(it, v, 152))
+        .sort((a,b) => distanceSquared(it,a) - distanceSquared(it,b))[0];
+      if (nearest) {
+        const arc = newItem(s, C.IT_ARC, it.x, it.y - 44);
+        arc.vx = nearest.x;
+        arc.vz = nearest.y - nearest.z;
+        arc.t = 12;
+        it.b = 8;
+        if (damage(s, nearest, it.b, 1, nearest.x < it.x ? -1 : 1, null, it.own)) arcChain(s, it, nearest);
+      }
+    }
+    return;
+  }
+  if (it.a === C.MOON_SNARE) {
+    if (elapsed === 6 || elapsed === 64) {
+      for (const v of targetsOf(s, 0)) {
+        if (!inRadius(it, v, 91)) continue;
+        const dir = v.x < it.x ? -1 : 1;
+        if (elapsed === 6) {
+          if (damage(s, v, 4, 0, dir, null, it.own)) freeze(v, 72);
+        } else damage(s, v, 16, 2, dir, null, it.own);
+      }
+    }
+    return;
+  }
   if (it.a === C.RIME_ORBIT) {
     const caster = byId(s, playerOf(s, it.own)?.actor ?? 0);
     if (!caster || !caster.hp) { it.kind = 0; return; }

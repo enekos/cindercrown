@@ -6,7 +6,7 @@ const KEYS: Record<string, number> = {
   ArrowDown: IN_DOWN, KeyS: IN_DOWN,
   ArrowLeft: IN_LEFT, KeyA: IN_LEFT,
   ArrowRight: IN_RIGHT, KeyD: IN_RIGHT,
-  KeyJ: IN_ATTACK, KeyZ: IN_ATTACK,
+  KeyJ: IN_ATTACK | IN_USE, KeyZ: IN_ATTACK,
   KeyK: IN_JUMP, KeyX: IN_JUMP, Space: IN_JUMP,
   KeyL: IN_MAGIC, KeyC: IN_MAGIC,
   KeyI: IN_EVADE,
@@ -20,7 +20,7 @@ const PAD_BUTTONS: [number, number][] = [
 ];
 
 export class Input {
-  private keys = 0;
+  private keys = new Set<string>();
   readonly touch = new TouchControls();
 
   constructor() {
@@ -30,24 +30,24 @@ export class Input {
       if (e.defaultPrevented || (target?.tagName === 'BUTTON' && e.code === 'Space')) return;
       const bit = KEYS[e.code];
       if (bit) {
-        this.keys |= bit;
+        this.keys.add(e.code);
         e.preventDefault();
       }
     });
     window.addEventListener('keyup', (e) => {
-      const bit = KEYS[e.code];
-      if (bit) this.keys &= ~bit;
+      this.keys.delete(e.code);
     });
     window.addEventListener('blur', () => this.reset());
   }
 
   reset(): void {
-    this.keys = 0;
+    this.keys.clear();
     this.touch.reset();
   }
 
   read(): number {
-    let bits = this.keys | this.touch.read();
+    let bits = this.touch.read();
+    for (const key of this.keys) bits |= KEYS[key];
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const pad of pads) {
       if (!pad) continue;

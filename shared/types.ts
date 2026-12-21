@@ -51,6 +51,8 @@ export const ACTOR_SCHEMA: Schema = [
 ];
 
 export interface Player {
+  // Only the local solo client supplies a loadout. Never read from room traffic.
+  solo?: { hp: number; power: number; spell: number; weapon: number; ranks: readonly number[]; boons: number };
   slot: number;
   cls: number;
   conn: number;
