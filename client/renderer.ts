@@ -1,7 +1,7 @@
 import * as C from '../shared/constants.ts';
 import { boonLevel, boonOption, byId, isFoe, isMount } from '../shared/simulation.ts';
 import type { Actor, Item, Player, RevenantInfo, RosterEntry, State } from '../shared/types.ts';
-import { CLASS_COLORS, ELEMENT_COLORS, partyFace, gather, discharge, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
+import { apparition, field, fork, invite, seal, wake, CLASS_COLORS, ELEMENT_COLORS, partyFace, gather, discharge, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
   bridle, drawWeapon, drawWisp, lookOf, preloadSheets, spark } from '@cindercrown/sprites';
 import { INK, makeCanvas, outline, pixels, rect } from '@cindercrown/sprites/pixels';
 import { strideTicks, travelAngle, turnStep } from '@cindercrown/sprites/motion';
@@ -10,6 +10,9 @@ import { MARGIN, RoadCamera } from './camera.ts';
 import { shimmer } from './inlays.ts';
 import { drawRubble } from './sites.ts';
 import { pylonArcs, trapFloors } from './machines.ts';
+import { crawler, airDrop, magpie } from './convoy.ts';
+import { chapters, epilogue, receiver, debrief, rescueCalls, report } from './radio.ts';
+import * as Ops from '../shared/sorties.ts';
 import { traps } from '../shared/encounters.ts';
 import { animateRifts } from './rifts.ts';
 import { slag } from './roadside.ts';
@@ -82,13 +85,14 @@ export class Renderer {
   private bursts: Burst[] = [];
   private seen = new Map<number, Pick<Actor, 'hp'|'st'|'atkN'|'kind'|'sub'|'x'|'y'|'z'|'frz'|'buf'|'t'|'face'|'vz'>
     & { angle: number; turned: number }>();
-  private seenItems = new Map<number, { kind: number; a: number; c: number; x: number; y: number; z: number }>();
+  private seenItems = new Map<number, { t:number; kind: number; a: number; c: number; x: number; y: number; z: number }>();
   private lastStage = -1;
+  private radio?: { title:string; line:string; color:string; until:number };
   private lastPhase = -1;
   private shake = 0;
   private flashScreen = 0;
   private frame = 0;
-  private banner: { title: string; sub: string; until: number; color: string } | null = null;
+  private banner: { magic?: boolean; title: string; sub: string; until: number; color: string } | null = null;
   private lastLevel = 0;
   private levelUntil = 0;
   private marker: { x: number; y: number; color: string } | null = null;
@@ -134,6 +138,7 @@ export class Renderer {
     this.lastStage = -1;
     this.lastPhase = -1;
     this.banner = null;
+    this.radio = undefined;
     this.lastLevel = this.levelUntil = 0;
   }
 
@@ -177,7 +182,9 @@ export class Renderer {
       this.seenItems.clear();
       this.bursts.length = 0;
       if (!quiet) this.audio.music(s.stage);
-      this.banner = { title: C.STAGES[s.stage].name.toUpperCase(), sub: `STAGE ${s.stage + 1} OF ${C.STAGES.length}`, until: this.frame + 200, color: '#ffd9a0' };
+      this.banner=null;
+      this.radio={title:'0'+(s.stage+1)+'   '+C.STAGES[s.stage].name.toUpperCase(),
+        line:chapters[s.stage].call,color:'#ffdb87',until:s.tick+235};
     }
     if (s.phase !== this.lastPhase) {
       if (this.lastPhase >= 0) {
@@ -208,7 +215,7 @@ export class Renderer {
           this.flashScreen = 10;
         }
         if (a.kind === C.K_BOSS && this.frame > 5) {
-          this.banner = { title: C.STAGES[s.stage].boss.toUpperCase(), sub: 'guards the way', until: this.frame + 180, color: '#ff8a5a' };
+          this.banner = { title: C.STAGES[s.stage].boss.toUpperCase(), sub: chapters[s.stage].boss, until: this.frame + 180, color: '#ff8a5a' };
           play('taunt');
         }
       } else if (onScreen(a.x)) {
@@ -278,8 +285,15 @@ export class Renderer {
             this.shake = Math.max(this.shake, 5);
           } else if (a.sub === C.PROP_CAGE) {
             play('rescue');
+            this.radio={title:'SMITHS ABOARD   '+s.rescued+' / 10',line:rescueCalls[s.rescued-1],
+              color:'#ffe772',until:s.tick+162};
             this.spark(a.x, a.y, 18, 18, '#ddc3a9', 3, 2.5);
             this.floaters.push({ x: a.x, y: a.y, rise: 82, text: a.lastHit < 0 ? 'FREED!' : 'THANKS! +300', life: 0, color: '#fff68a', size: 9 });
+          } else if (a.sub===C.PROP_MORTAR || a.sub===C.PROP_PAYROLL) {
+            const gun=a.sub===C.PROP_MORTAR;
+            play('explode');
+            this.boom(a.x,a.y,gun?'#ff8a42':'#ffce65',gun?73:44);
+            this.floaters.push({x:a.x,y:a.y,rise:45,text:gun?'GUN DOWN +250':'PAYDAY +500',life:0,color:'#fff49a',size:10});
           } else if (a.sub === C.PROP_KEG) play('fuse');
         }
         if (a.kind !== C.K_PROP && a.atkN !== p.atkN && a.st !== C.ST_DOWN) play('swing');
@@ -327,7 +341,7 @@ export class Renderer {
     }
     for (const [id, p] of this.seen) {
       if (now.has(id)) continue;
-      if (p.kind === C.K_PROP && p.sub !== C.PROP_CAGE && onScreen(p.x)) {
+      if (p.kind === C.K_PROP && p.sub !== C.PROP_CAGE && p.sub < C.PROP_MORTAR && onScreen(p.x)) {
         if (p.sub === C.PROP_KEG) {
           play('explode');
           this.boom(p.x, p.y, '#ff8723', 55);
@@ -350,6 +364,10 @@ export class Renderer {
       items.add(it.id);
       const p = this.seenItems.get(it.id);
       if (!p) {
+        if (it.kind===C.IT_SORTIE && it.t<150 && s.wave<C.STAGES[s.stage].waves.length-1) {
+          this.radio={...report(it,s),until:s.tick+160-it.t};
+          play('equip');
+        }
         if (it.kind === C.IT_RITUAL) play('ritual');
         if (it.kind === C.IT_SPELL) this.castFx(it, play);
         if (it.kind === C.IT_PROJ && it.a !== C.PR_SHOT) play(it.a === C.PR_BOMB ? 'jump' : 'arrow');
@@ -357,8 +375,16 @@ export class Renderer {
       } else {
         if (it.kind === C.IT_RITUAL && it.c !== p.c) { play('join'); this.spark(it.x, it.y, 10, 16, '#ffffff', 2.5); }
         if (it.kind === C.IT_SPELL && p.kind === C.IT_RITUAL) this.castFx(it, play);
+        if (it.kind===C.IT_SPELL && it.a<C.OAK_WARD) {
+          const core=it.a&7;
+          const threshold=C.SPELL_TICKS[it.a]-C.RITUAL_IMPACT[core];
+          if (it.t<=threshold && (p.kind===C.IT_RITUAL || p.t>threshold)) {
+            play(core===5 || core===7 ? 'explode' : core===4 || core===6 ? 'clang' : 'heavy');
+            if(!this.still.matches) this.shake=Math.max(this.shake,3);
+          }
+        }
       }
-      this.seenItems.set(it.id, { kind: it.kind, a: it.a, c: it.c, x: it.x, y: it.y, z: it.z });
+      this.seenItems.set(it.id, { t:it.t, kind: it.kind, a: it.a, c: it.c, x: it.x, y: it.y, z: it.z });
     }
     for (const [id, p] of this.seenItems) {
       if (items.has(id)) continue;
@@ -374,6 +400,10 @@ export class Renderer {
       if (p.kind === C.IT_SHARD) { play('shard'); this.spark(p.x, p.y, 8, 24, '#ff7be8', 3); this.flashScreen = 6; }
       if (p.kind === C.IT_PROJ && p.a === C.PR_BOMB) { play('explode'); this.boom(p.x, p.y, '#ff8a2a'); }
       if (p.kind === C.IT_HAZARD) this.hazardFx(p.x, p.y, p.a, play);
+      if (p.kind===C.IT_AIRDROP && !p.a) {
+        play('explode');
+        this.boom(p.x,p.y,'#79eeff',44);
+      }
     }
   }
 
@@ -418,11 +448,13 @@ export class Renderer {
     if (mask & C.EL_STORM) play('storm');
     if (mask & C.EL_FROST) play('freeze');
     if ((mask & 7) === 5 || (mask & 7) === 7) play('well');
-    this.shake = Math.max(this.shake, 4 + it.b);
-    this.flashScreen = 5;
+    if (!this.still.matches) {
+      this.shake = Math.max(this.shake, Math.min(5,2+it.b));
+      this.flashScreen = 3;
+    }
     if (it.c === 0) {
       const single = mask === 1 || mask === 2 || mask === 4 || mask === 8;
-      this.banner = { title: C.SPELL_NAMES[mask].toUpperCase(), sub: single ? `power ${it.b}` : `ritual fusion - power ${it.b}`, until: this.frame + 90, color: mask === 15 || mask === 7 ? '#ffffff' : '#ffd24a' };
+      this.banner = { magic: true, title: C.SPELL_NAMES[mask].toUpperCase(), sub: single ? `power ${it.b}` : `ritual fusion - power ${it.b}`, until: this.frame + 62, color: mask === 15 || mask === 7 ? '#ffffff' : '#ffd24a' };
     }
   }
 
@@ -484,7 +516,31 @@ export class Renderer {
     }
 
     const list: { y: number; draw: () => void }[] = [];
+    const summons=s.items.filter(it=>it.kind===C.IT_SPELL && it.a<C.OAK_WARD);
+    if (summons.length) {
+      rect(g,'#0e092952',0,0,C.VIEW_W,C.VIEW_H);
+      for (const it of summons) {
+        const t=C.SPELL_TICKS[it.a]-it.t;
+        const x=this.spiritX(it,cam);
+        apparition(g,it.a,t,it.t,x,lens.horizon-48,it.c!==0);
+        field(g,it.a,t,lens.horizon);
+      }
+    }
     for (const it of s.items) {
+      if (it.kind===C.IT_SORTIE) {
+        if (it.a===Ops.RAID || it.a===Ops.MAIL) {
+          g.save();
+          g.translate(Math.round(lens.x(it.x-cam,it.y)),Math.round(lens.y(it.y)-it.z));
+          g.scale(it.vx*1.35,1.35);
+          magpie(g,it.t);
+          g.restore();
+        }
+        continue;
+      }
+      if (it.kind===C.IT_AIRDROP) {
+        list.push({y:it.t>10?C.DEPTH+1:it.y, draw:()=>airDrop(g,it,cam,lens)});
+        continue;
+      }
       const flat = it.kind === C.IT_RITUAL || it.kind === C.IT_SPELL || it.kind === C.IT_MAGMA || it.kind === C.IT_HAZARD;
       list.push({ y: flat ? -100 : it.y, draw: () => this.drawItem(s, it, cam) });
     }
@@ -498,7 +554,7 @@ export class Renderer {
     this.g = g;
     for (const it of s.items) {
       if (it.kind === C.IT_SPELL) this.drawSpell(s, it, cam);
-      if (it.kind === C.IT_ARC) this.bolt(lens.x(it.x-cam,it.y),lens.y(it.y)-it.z-19,
+      if (it.kind === C.IT_ARC) fork(g,s.tick,lens.x(it.x-cam,it.y),lens.y(it.y)-it.z-19,
         lens.x(it.vx-cam,it.vz),lens.y(it.vz)-it.b-19,'#ee9aff');
     }
     this.drawBursts(cam);
@@ -558,7 +614,7 @@ export class Renderer {
         g.lineWidth = 3 * (1 - k) + 1;
         g.beginPath(); g.ellipse(x, gy, b.r * (0.3 + k), b.r * (0.3 + k) * 0.5, 0, 0, 7); g.stroke();
       } else if (b.kind === 'bolt') {
-        this.bolt(x + (Math.random() - 0.5) * 30, 0, x, gy, b.color);
+        fork(g,b.life,x + 12, 0, x, gy, b.color);
         this.amb.glow(g, x, gy - 10, 40, 'rgba(200,230,255,0.8)', 1 - k);
       } else {
         const h = 70 * Math.sin(Math.min(1, k * 1.6) * Math.PI * 0.5);
@@ -680,7 +736,8 @@ export class Renderer {
       const propScale = a.sub === C.PROP_SAW ? this.lens.width(wy) : scale;
       this.drawShadow(x, wy, 0, (a.sub >= C.PROP_BARRIER ? 18 : 10)*propScale);
       this.begin();
-      paintProp(this.sp, a, s.tick, s.stage);
+      if (a.sub===C.PROP_PAYROLL || a.sub===C.PROP_MORTAR) crawler(this.sp,a);
+      else paintProp(this.sp, a, s.tick, s.stage);
       if (a.flash > 3 || (!a.hp && (a.sub === C.PROP_KEG || a.sub === C.PROP_CRYSTAL) && (a.t & 4))) this.tone('#ffffffb0');
       if (!a.hp && (a.sub === C.PROP_BELL || a.sub === C.PROP_CANNON) && !a.t) this.tone('#30233977');
       const obscures = a.sub !== C.PROP_SPIKES && !(a.sub === C.PROP_CAGE && !a.hp) && s.actors.some(v => v.kind === C.K_HERO &&
@@ -919,35 +976,15 @@ export class Renderer {
       } else if (this.frame % 3 === 0) {
         this.particles.push({ x: it.x + (Math.random() - 0.5) * 30, y: it.y + (Math.random() - 0.5) * 10, z: 0, vx: 0, vy: 0, vz: 0.8 + Math.random(), life: 0, max: 16, color, size: 1.5, grav: 0 });
       }
-    } else if (it.kind === C.IT_RITUAL) {
-      const gy = this.lens.y(it.y);
-      const left = it.t / C.RITUAL_TICKS;
-      const colors = [0, 1, 2, 3].filter((i) => it.a & (1 << i)).map((i) => ELEMENT_COLORS[i]);
-      this.amb.glow(g, x, gy, 50, colors[0], 0.25);
-      g.lineWidth = 1;
-      g.strokeStyle = 'rgba(255,255,255,0.25)';
-      g.beginPath(); g.ellipse(x, gy, C.RITUAL_RADIUS, C.RITUAL_RADIUS / 2, 0, 0, 7); g.stroke();
-      g.beginPath(); g.ellipse(x, gy, C.RITUAL_RADIUS - 10, C.RITUAL_RADIUS / 2 - 5, 0, 0, 7); g.stroke();
-      g.strokeStyle = colors[Math.floor(this.frame / 6) % colors.length];
-      g.lineWidth = 2;
-      g.beginPath(); g.ellipse(x, gy, C.RITUAL_RADIUS, C.RITUAL_RADIUS / 2, 0, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); g.stroke();
-      for (let i = 0; i < 8; i++) {
-        const ang = this.frame * 0.04 + (i * Math.PI) / 4;
-        g.fillStyle = colors[i % colors.length];
-        g.fillRect(Math.round(x + Math.cos(ang) * (C.RITUAL_RADIUS - 5)), Math.round(gy + Math.sin(ang) * (C.RITUAL_RADIUS / 2 - 3)), 2, 2);
+    } else if (it.kind === C.IT_RITUAL || it.kind === C.IT_SPELL) {
+      g.save();
+      g.translate(x,y);
+      if (it.kind===C.IT_RITUAL) invite(g,it.a,it.t);
+      else {
+        g.globalAlpha=Math.min(.8,it.t/20);
+        seal(g,it.a,C.SPELL_TICKS[it.a]-it.t,50+it.b*4,.45);
       }
-      colors.forEach((color, i) => {
-        const ang = -this.frame * 0.08 + (i * Math.PI * 2) / colors.length;
-        const ox = Math.round(x + Math.cos(ang) * 14);
-        const oy = Math.round(gy - 26 + Math.sin(ang) * 5);
-        this.amb.glow(g, ox, oy, 10, color, 0.8);
-        g.fillStyle = color; g.fillRect(ox - 2, oy - 2, 5, 5);
-        g.fillStyle = '#ffffff'; g.fillRect(ox - 1, oy - 1, 2, 2);
-      });
-      if (this.frame % 2 === 0) {
-        const ang = Math.random() * 7;
-        this.particles.push({ x: it.x + Math.cos(ang) * C.RITUAL_RADIUS, y: it.y + Math.sin(ang) * C.RITUAL_RADIUS / 2, z: 0, vx: 0, vy: 0, vz: 1 + Math.random(), life: 0, max: 24, color: colors[Math.floor(Math.random() * colors.length)], size: 1, grav: 0 });
-      }
+      g.restore();
     } else if (it.kind === C.IT_MAGMA) {
       const gy = this.lens.y(it.y);
       const fade = Math.min(1, it.t / 40);
@@ -961,21 +998,8 @@ export class Renderer {
     }
   }
 
-  private bolt(x0: number, y0: number, x1: number, y1: number, color: string): void {
-    const g = this.main;
-    g.strokeStyle = color;
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(x0, y0);
-    const n = 6;
-    for (let i = 1; i < n; i++) {
-      g.lineTo(x0 + ((x1 - x0) * i) / n + (Math.random() - 0.5) * 14, y0 + ((y1 - y0) * i) / n + (Math.random() - 0.5) * 6);
-    }
-    g.lineTo(x1, y1);
-    g.stroke();
-    g.strokeStyle = '#ffffff';
-    g.lineWidth = 1;
-    g.stroke();
+  private spiritX(it: Item, cam: number) {
+    return Math.round(Math.max(86, Math.min(C.VIEW_W-86,this.lens.x(it.x-cam,it.y))));
   }
 
   private drawSpell(s: State, it: Item, cam: number): void {
@@ -991,71 +1015,19 @@ export class Renderer {
       g.restore();
       return;
     }
-    const frost = (it.a & C.EL_FROST) !== 0;
-    const core = it.a & 7;
-    const struck = s.actors.filter((a) => (it.c === 0 ? isFoe(a.kind) : a.kind === C.K_HERO) && a.flash > 3);
-    if (frost && e < 40) {
-      // ice spikes erupt across the field
-      for (let i = 0; i < 12; i++) {
-        const sx = ((i * 97 + it.id * 31) % C.VIEW_W);
-        const sy = this.lens.y((i * 53 + it.id * 17) % C.DEPTH);
-        const h = Math.max(0, Math.sin(Math.min(1, (e - (i % 4) * 3) / 14) * Math.PI) * (14 + (i % 3) * 6));
-        if (h <= 0) continue;
-        g.fillStyle = '#bfeaff'; g.fillRect(sx - 2, sy - h, 4, h);
-        g.fillStyle = '#ffffff'; g.fillRect(sx - 1, sy - h - 2, 2, h * 0.6);
-        g.fillStyle = '#7fb8e0'; g.fillRect(sx + 1, sy - h * 0.7, 1, h * 0.7);
-      }
-      if (e % 2 === 0) this.particles.push({ x: s.camX + Math.random() * C.VIEW_W, y: Math.random() * C.DEPTH, z: 0, vx: 0, vy: 0, vz: 1 + Math.random() * 2, life: 0, max: 24, color: '#eaf8ff', size: 1.5, grav: 0.05 });
-    }
-    if (core & C.EL_STONE && core !== 5 && e < 40) {
-      for (let i = 0; i < 4; i++) {
-        this.particles.push({ x: s.camX + Math.random() * C.VIEW_W, y: Math.random() * C.DEPTH, z: 0, vx: (Math.random() - 0.5) * 2, vy: 0, vz: 2 + Math.random() * 4, life: 0, max: 30, color: core === 3 ? '#ff6a2a' : frost ? '#eaf2ff' : '#b89a6a', size: 2 + Math.random() * 2, grav: 0.3 });
-      }
-      this.shake = Math.max(this.shake, 3);
-    }
-    if (core === C.EL_FLAME || core === 7) {
-      const wave = s.camX + (e / 40) * (C.VIEW_W + 60) - 30;
-      if (e < 44) {
-        const palette = frost ? ['#ffffff', '#d8f0ff', '#ffb0a0'] : ['#ff6a2a', '#ffd24a', '#c2401a'];
-        for (let i = 0; i < 14; i++) {
-          this.particles.push({ x: wave + (Math.random() - 0.5) * 30, y: Math.random() * C.DEPTH, z: 0, vx: 1.5, vy: 0, vz: 1.5 + Math.random() * 3.5, life: 0, max: 26, color: palette[i % 3], size: 2 + Math.random() * 2, grav: 0 });
-        }
-        this.amb.glow(g, this.lens.x(wave-cam,40), this.lens.y(40), 70, frost ? 'rgba(220,240,255,0.5)' : 'rgba(255,120,40,0.6)', 0.8);
-      }
-    }
-    if (core === C.EL_STORM || core === 6 || core === 7) {
-      for (const a of struck) {
-        const ax = this.lens.x(a.x-cam,a.y);
-        const ay = this.lens.y(a.y)-a.z-14;
-        if (core === C.EL_STORM) this.bolt(ax + (Math.random() - 0.5) * 40, 0, ax, ay, frost ? '#eaf8ff' : '#6fd3ff');
-        else this.bolt(x, gy - 30, ax, ay, core === 6 ? (frost ? '#7dffd0' : '#ff7be8') : '#ffffff');
-        this.amb.glow(g, ax, ay, 22, 'rgba(160,220,255,0.8)', 0.8);
-      }
-      if (core === 6) {
-        this.amb.glow(g, x, gy - 30, 26, frost ? 'rgba(120,255,210,0.8)' : 'rgba(255,120,230,0.8)', 0.9);
-        g.fillStyle = (this.frame >> 1) & 1 ? (frost ? '#7dffd0' : '#ff7be8') : '#6fd3ff';
-        g.beginPath(); g.arc(x, gy - 30, 7 + Math.sin(this.frame * 0.5) * 2, 0, 7); g.fill();
-        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x, gy - 30, 3, 0, 7); g.fill();
-      }
-    }
-    if (core === 5 || core === 7) {
-      const pulling = e < (core === 5 ? 150 : 120);
-      if (pulling) {
-        for (let i = 0; i < 3; i++) {
-          const r = 70 - ((this.frame * 2 + i * 23) % 70);
-          g.strokeStyle = `rgba(${core === 7 ? '255,255,255' : frost ? '150,230,255' : '160,110,255'},${0.2 + (1 - r / 70) * 0.6})`;
-          g.lineWidth = 1;
-          g.beginPath(); g.ellipse(x, gy, r, r / 2, 0, 0, 7); g.stroke();
-        }
-        g.fillStyle = '#12061c'; g.beginPath(); g.ellipse(x, gy, 9, 5, 0, 0, 7); g.fill();
-        const ang = Math.random() * 7;
-        this.particles.push({ x: it.x + Math.cos(ang) * 80, y: it.y + Math.sin(ang) * 30, z: 4, vx: -Math.cos(ang) * 2.5, vy: -Math.sin(ang) * 1, vz: 0, life: 0, max: 30, color: frost ? '#bfeaff' : '#b08aff', size: 1.5, grav: 0 });
-      } else if (e < (core === 5 ? 158 : 130)) {
-        this.spark(it.x, it.y, 8, 10, core === 7 ? '#ffffff' : '#b08aff', 5, 2);
-        if (e === (core === 5 ? 151 : 121)) this.bursts.push({ kind: 'ring', x: it.x, y: it.y, life: 0, max: 20, color: '#ffffff', r: 90 });
-        this.shake = 6;
-        this.flashScreen = Math.max(this.flashScreen, core === 7 ? 10 : 4);
-      }
+    wake(g,it.a,e,it.b,x,gy);
+    const core=it.a&7;
+    const chain=core===6;
+    if (core!==4 && !chain) return;
+    if (e<10 || (!chain && e>=46) || (e-10)%(chain?20:15)>=6) return;
+    const color=(it.a & C.EL_FROST) ? '#80fcff' : chain ? '#ef7aff' : '#5acdff';
+    let u=this.spiritX(it,cam), v=this.lens.horizon-32;
+    const struck=s.actors.filter(a=>(it.c===0?isFoe(a.kind):a.kind===C.K_HERO) && a.flash>0);
+    if (!struck.length) fork(g,e,u,v,x,gy,color);
+    for(const a of struck) {
+      const ax=this.lens.x(a.x-cam,a.y),ay=this.lens.y(a.y)-a.z-20;
+      fork(g,e,u,v,ax,ay,color);
+      if(chain) {u=ax; v=ay;}
     }
   }
 
@@ -1249,7 +1221,9 @@ export class Renderer {
       }
     }
 
-    if (this.banner && this.frame < this.banner.until && s.phase !== C.PH_BOON) {
+    if (this.banner?.magic && this.frame < this.banner.until && s.phase === C.PH_PLAY) {
+      this.text(this.banner.title+'   '+this.banner.sub.toUpperCase(), C.VIEW_W/2, 39, 9, this.banner.color, 'center');
+    } else if (this.banner && this.frame < this.banner.until && s.phase === C.PH_PLAY) {
       const left = this.banner.until - this.frame;
       h.globalAlpha = Math.min(1, left / 20);
       const shade = h.createLinearGradient(64, 0, C.VIEW_W - 64, 0);
@@ -1266,6 +1240,13 @@ export class Renderer {
       this.text(this.banner.title, C.VIEW_W / 2, 55, 17, this.banner.color, 'center');
       this.text(this.banner.sub, C.VIEW_W / 2, 78, 6, '#fff0d6', 'center');
       h.globalAlpha = 1;
+    } else if (this.radio && s.tick<this.radio.until && s.phase===C.PH_PLAY) {
+      const {title,line,color,until}=this.radio;
+      h.globalAlpha=Math.min(1,(until-s.tick)/16);
+      receiver(h,s.tick,91,43,298,color);
+      this.text('PIP  /  '+title,130,46,8,color,'left',false);
+      this.text(line,130,60,7,'#fff2d6','left',false);
+      h.globalAlpha=1;
     }
 
     const overlay = (title: string, color: string, lines: string[]): void => {
@@ -1275,7 +1256,12 @@ export class Renderer {
       lines.forEach((line, i) => this.text(line, C.VIEW_W / 2, 124 + i * 11, 7, '#f4e8d8', 'center'));
     };
     if (s.phase === C.PH_CLEAR && s.phaseT > 20) {
-      overlay('STAGE CLEARED', '#ffd24a', [s.stage < C.STAGES.length - 1 ? 'The road goes deeper.' : 'The Cinder Crown lies unclaimed...']);
+      debrief(h,s.phaseT,s.rescued);
+      const tale=chapters[s.stage];
+      this.text('STAGE 0'+(s.stage+1)+' CLEARED',164,104,12,'#ffc860');
+      this.text(tale.find,164,125,7,'#fff0cf');
+      this.text(tale.next,164,138,7,'#ffd7af');
+      this.text(s.rescued+' / 10  SMITHS ABOARD',274,158,7,'#9bede8');
     } else if (s.phase === C.PH_BOON) {
       this.drawBoons(view, me);
     } else if (s.phase === C.PH_DUEL) {
@@ -1298,6 +1284,7 @@ export class Renderer {
         const name = view.over?.winner || view.roster.find((r) => r.slot === s.winner)?.name || 'A usurper';
         overlay(`${name.toUpperCase()} TAKES THE CROWN`, '#ff7be8', ['One bloodline rules. The rest remember.', `Usurper ending  -  ${total} points`]);
       } else overlay('FELLOWSHIP', '#ffd24a', ['The crown is buried, and no one looks back.', `Fellowship ending  -  ${total} points`]);
+      this.text(epilogue(s),C.VIEW_W/2,158,8,'#ffe7ac','center');
     }
   }
 

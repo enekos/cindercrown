@@ -2,7 +2,7 @@ import { drawHead } from './expressions.ts';
 import * as C from '../../../shared/constants.ts';
 import { lookOf, type Look, type Weapon } from './costumes.ts';
 import { BACK_HEADS, FEATHER, FRONT_HEADS, GUARD_HEADS, HERO_TORSOS, MANTLE, OAK, OWL,
-  PAULDRON, SPROUT } from './heroes.ts';
+  PAULDRON } from './heroes.ts';
 import { BOSS_BACKS, BOSS_COATS, BOSS_HEADS, FOE_BACKS, FOE_COATS, FOE_HEADS } from './foes.ts';
 import { INK, line, oval, pixels, rect, type Ctx } from './pixels.ts';
 import type { DepthView, Figure } from './motion.ts';
@@ -249,10 +249,6 @@ export function depthStride(g: Ctx, a: Model, view: DepthView, n: number, run: b
   g.save();
   g.translate(cx,cy);
   if (!back && panel) train(g,look,hem,drift,swingBack,shoulder);
-  if (hero && sub===0) {
-    g.drawImage(SPROUT,-16,-15+sway);
-    g.drawImage(SPROUT,2,-16-sway);
-  }
   if (hero && sub===1 && !back) locks(g,swingBack,drift-9,false);
   if (hero && sub===3) g.drawImage(MANTLE,-12,-6);
   if (kind===C.K_HUSK || boss && sub===0) {

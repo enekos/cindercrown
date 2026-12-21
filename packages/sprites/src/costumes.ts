@@ -12,7 +12,7 @@ export interface Look {
   shade: string;
 }
 const HERO_LOOKS: Look[] = [
-  { w: 20, torso: 16, leg: 18, head: 15, scale: 1, skin: '#e0a878', body: '#60a24d', shade: '#1c5148', trim: '#ffcb58', legs: '#362033', weapon: 'hammer' },
+  { w: 20, torso: 16, leg: 18, head: 17, scale: 1, skin: '#e0a878', body: '#60a24d', shade: '#1c5148', trim: '#ffcb58', legs: '#362033', weapon: 'hammer' },
   { w: 12, torso: 14, leg: 23, head: 15, scale: 1, skin: '#d99a6c', body: '#ef3735', shade: '#a41d40', trim: '#f2c14e', legs: '#422342', weapon: 'sabres' },
   { w: 15, torso: 16, leg: 23, head: 16, scale: 1, skin: '#c8b8a8', body: '#4868dd', shade: '#2a3185', trim: '#9fe8ff', legs: '#22204d', weapon: 'spear' },
   { w: 14, torso: 15, leg: 20, head: 16, scale: 1, skin: '#e8c8b0', body: '#1ecab9', shade: '#126381', trim: '#f4fbff', legs: '#29315a', weapon: 'glaive' },

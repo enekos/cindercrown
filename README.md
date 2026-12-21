@@ -32,9 +32,17 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
 - Press **J** (Use on touch, Y on a controller) to kick a powder keg, fire a cannon down its lane or ring a bell
   to heal the party by 25 HP. Each cannon and bell works once per party. You can also hit kegs to light the fuse.
   Explosions from kegs can ignite more kegs and hurt foes without hurting allies.
+- Pip pilots the stolen Magpie. Follow her radio calls through five stages to find her sister Kit.
+  There are two smiths in each stage. The first rescue unlocks air support against every remaining
+  boss and a bonus rune on supply flights. Each of the first three rescues adds a bomb to the plane.
+  The crew stays aboard between stages and changes the ending. A new run starts with an empty plane.
+- Each stage shuffles five events across its regular waves. Collect parachute drops, lead enemies
+  into friendly blue bomb circles or ride a stampeding mount. A gold payroll wagon takes three hits
+  to open. Destroy a siege crawler in four hits before it fires its two volleys, or dodge the red marks.
 - Boons: after each stage every player picks one of three upgrades (ten boons, three levels each).
 - **Ritual fusion magic.** Magic opens a 2.5 s circle without pausing the fight. Allies who step in and press
-  magic add their flasks and their element: fifteen spells from four elements.
+  Magic add their flasks and element. Four elements combine into fifteen spells. Watch the seals
+  around the circle light up as allies join, then look for the summoned spirit above the caster.
 - **Quick spells.** On foot, hold down and tap Magic to spend one flask and keep your rune for a ritual.
   The Warden's Oak Ward halves damage and blocks arrows and ice bolts. The Ashdancer's Sunbird burns
   through a lane. The Stormspear's Cyclone gathers and launches foes. The Rimeweaver's Rime Orbit
@@ -187,6 +195,11 @@ Each character in a row is one pixel and a dot is transparent. Edit the art in `
 The workshop previews Charge and Release with their effects. Exports keep the fighter separate
 from the elemental effects in `charges.ts` so they can scale with reach in the game.
 
+`spirits.ts` draws articulated summons. `rituals.ts` handles the invitation, seal, terrain and release.
+The renderer samples remaining spell ticks and uses `RITUAL_IMPACT` for the first strike of each ritual.
+`enchantments.ts` draws the silhouettes behind combatants and `sorcery.ts` splits the quick spells
+into two passes around them. Keep these layers tied to simulation time during hitstop.
+
 `costumes.ts` defines proportions, colors and weapons. `motion.ts` samples the actor's simulation tick so
 hitstop and replays preserve the pose. `strikes.ts` holds the weapon and combo keyframes. `figures.ts`
 combines these with `limbs.ts`, cloth, hair and `trails.ts` on a native pixel grid. `creatures.ts` handles
@@ -218,7 +231,8 @@ Jersey 10 under the [SIL Open Font License](client/fonts/OFL.txt).
 - Clients send a 12-byte packet with their last 4 inputs, and send nothing while input is unchanged
   (the room repeats the last input); a heartbeat goes out every 1.5 s.
 - Each input packet carries four evade flags in a former padding byte. The snapshot stores current and previous
-  inputs as 16-bit masks. Deploy the browser bundle and Worker together when this layout changes.
+  inputs as 16-bit masks. Snapshots also carry a 32-bit route seed and an 8-bit rescue count.
+  Deploy the browser bundle and Worker together when this layout changes.
 - Clients predict with the same simulation: on each snapshot they take the server's world and replay their
   unacknowledged inputs, then smooth the correction.
 
@@ -246,4 +260,5 @@ npm run deploy     # build, apply remote migration, wrangler deploy
 To deploy to another account: `npx wrangler d1 create cindercrown_db`, then put the printed id in `wrangler.jsonc`.
 
 Screenshot hooks: `/?demo=1500` runs a fast-forwarded fight behind character selection; `/?autoplay=900&immortal` starts a bot-driven run
-(`&stage=0..4`, `&wpn=N`, `&boss`, `&boon`, `&flasks&cast=30`, `&rev`).
+(`&stage=0..4`, `&wpn=N`, `&boss`, `&boon`, `&flasks&cast=30`, `&rev`). Add `&seed=N` to repeat a route in autoplay.
+Try `/?autoplay=250&seed=3&immortal` for a bombing run or change the seed to 1 for the siege crawler.

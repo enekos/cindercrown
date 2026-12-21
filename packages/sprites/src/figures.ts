@@ -1,7 +1,7 @@
 import { drawHead } from './expressions.ts';
 import * as C from '../../../shared/constants.ts';
 import type { Player } from '../../../shared/types.ts';
-import { BACK_HEADS, GUARD_HEADS, LEAD_HEADS, HERO_TORSOS, LEAD_COATS, FEATHER, MANE, MANTLE, OAK, OWL, PAULDRON, ROBIN, SPROUT } from './heroes.ts';
+import { BACK_HEADS, GUARD_HEADS, LEAD_HEADS, HERO_TORSOS, LEAD_COATS, FEATHER, MANE, MANTLE, OAK, OWL, PAULDRON, ROBIN } from './heroes.ts';
 import { BOSS_HEADS, FOE_HEADS, BOSS_COATS, FOE_COATS } from './foes.ts';
 import { INK, makeCanvas, rect, type Ctx } from './pixels.ts';
 import { lookOf, type Look, type Weapon } from './costumes.ts';
@@ -108,9 +108,6 @@ function paint(g: Ctx, a: Figure, look: Look, pose: Pose, mounted: boolean, weap
           const rise = (tick + i * 11) % 33;
           rect(g, rise < 16 ? '#ffc03f' : '#f74623', -24 - (rise >> 3), -6 - (rise >> 1), 1, 2);
         }
-      } else if (sub === C.CLS_WARDEN) {
-        g.drawImage(SPROUT, -15, -16 + sway);
-        g.drawImage(SPROUT, 3, -17);
       } else if (sub === C.CLS_RIME) {
         for (let i = 6; i >= 0; i--) {
           const px = -9 - i - Math.round(Math.sin(i * 0.66 + tick * 0.08) * i * 0.42) - (moving ? i : 0);
@@ -203,7 +200,9 @@ function paint(g: Ctx, a: Figure, look: Look, pose: Pose, mounted: boolean, weap
   const blink = !pose.profile && ((tick + a.id * 47) % 211 < 5 || sub === C.CLS_DANCER && flourish > .72);
   const channel = st === C.ST_CAST || st === C.ST_CHARGE && tick >= C.CHARGE_TICKS;
   const expression = hurt ? 'recoil' : channel ? 'channel' : pose.contact ? 'cry' : blink ? 'blink' : 'rest';
-  drawHead(g,head,hx,hy,kind,sub,expression,tick>>2,pose.back);
+  const warden = isHero && sub === C.CLS_WARDEN;
+  if (warden && !overhead) arm(g,look,shoulder,x,y,true);
+  if (!warden) drawHead(g,head,hx,hy,kind,sub,expression,tick>>2,pose.back);
   if (isHero) {
     if (sub === C.CLS_SPEAR && !pose.tuck) g.drawImage(FEATHER, hx - 6, hy + 1);
     if (pose.back) cape(g, look.legs, look.shade, look.trim, sway, true);
@@ -213,8 +212,9 @@ function paint(g: Ctx, a: Figure, look: Look, pose: Pose, mounted: boolean, weap
       g.drawImage(OAK, sx, sy);
       if (kind === C.K_HERO && st === C.ST_FREE && !moving && !mounted) {
         const hop = Math.max(Math.round(5 * flourish), 6 - Math.abs(6 - (tick % 140)));
-        g.drawImage(ROBIN, sx + 2, sy - 8 - hop);
+        g.drawImage(ROBIN, sx + 1, sy - 8 - hop);
       }
+      drawHead(g,head,hx,hy,kind,sub,expression,tick>>2,pose.back);
     } else if (sub === C.CLS_SPEAR) {
       g.drawImage(PAULDRON, -16, -3 + Math.round(sway / 2));
     } else if (sub === C.CLS_RIME && kind === C.K_HERO && !pose.unarmed) {
@@ -236,7 +236,7 @@ function paint(g: Ctx, a: Figure, look: Look, pose: Pose, mounted: boolean, weap
     held(g, a, weapon, offX, offY, offAngle, false);
     fist(g, look, offX, offY, false);
   }
-  if (!overhead) arm(g, look, shoulder, x, y, true);
+  if (!overhead && !warden) arm(g, look, shoulder, x, y, true);
   if (!pose.unarmed && !overhead) {
     const tip = held(g, a, weapon, x, y, angle, pose.drawn, pose.contact ? 1 : pose.trail ? .45 : 0);
     trail(g, pose, tick, tip, color);

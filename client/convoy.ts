@@ -1,0 +1,208 @@
+import * as C from '../shared/constants.ts';
+import * as Ops from '../shared/sorties.ts';
+import type { Actor, Item } from '../shared/types.ts';
+import { INK, oval, pixels, rect, line, type Ctx } from '@cindercrown/sprites/pixels';
+import type { RoadCamera } from './camera.ts';
+
+const steel = {
+  k:INK, d:'#34223f', m:'#59516a', s:'#92869a', S:'#e6c6b0', w:'#fff4c4',
+  b:'#804134',g:'#ed8e2e',G:'#ffce53',r:'#971d3a',R:'#ee4430',h:'#ff9853',
+  v:'#22404f',t:'#287b89',a:'#58c3bc',A:'#a5fbec',p:'#ef9474',
+};
+const hull=pixels(steel,`
+  .kkkkkk
+  krRRRgk....................kkkkkk
+  .krRRgk.................kkkAAwatmk
+  .krRRgGk...............kAAwAtvtvtmk
+  ..krRRgk..............kwwAtvvtvvtmk
+  ..krRrgGkkkkkkkkkkkkkkAAatvvtvvvmkk
+  ..kggGgGgggGGGGGGGGGggggGGGGgggggggkkkk
+  kkhhRRRRRRRRRhhhhhhhhRRRRRRRrrRRRRRhhGGgk
+  .krRRRrrrrRRRRrrrrrRRRrrrkkRRRrrRrRrrrGgGk
+  ..kkkrrrrrrrkkkkkkkrrrrrkwGkrrrrrrrkrkgbgk
+  .....kkkkkkkgbbbbbbgkkrrrkGkrrkwkwkwkkgbbk
+  ...........kgGggGGGGggkrrrkrrrkwkwkkkbgkk
+  ..........kbbggggggbbbbkkbbbrrrkkkbbbkkk
+  .........krRRRRRRRrrrkkkddddddddkkkkk
+  ........krRRrrrkkkkkk..kkkkkkkkk
+  .......krrrkkkk
+  ........kkk`);
+const gun=pixels(steel,`
+  ....kkk......kkk
+  ...ksSmkkkkkksmk
+  ...kmmSSSSSSSmsk
+  ...kmmssmsmsmmdk
+  ....kkgGGGGggkk
+  ...kkmssssssmmkk
+  ..kssmmsmmsmmsmsk
+  .kmmsmmdkddkdmmmsk
+  .kmmmmdkgGGgkdmmdk
+  kdmmdmdkgwwgkdmmmdk
+  kdddmdmdkggkdmddddk
+  krrRRRrrrkkrrRRRrrk
+  kkkkkkkkkkkkkkkkkkk`);
+const crate=pixels(steel,`
+  .kkkkkkkkkkkkk
+  kGGGGggggggGGgk
+  kgbbbbbbbbbbgGk
+  kgGbrrrrrrbgGgk
+  kggbgGGGGGgbbgk
+  kgGbgGwwGGgbbgk
+  kggbgGGwGGgbbgk
+  kggbggGGgggbbgk
+  kgGbrbbbbbrgGgk
+  kgGGGggggggGggk
+  .kkkkkkkkkkkkk`);
+const pilot=pixels(steel,`
+  ...rrRRrr
+  ..rRhRRrrr
+  .rrgGGggggb
+  .kgkwwtkwtk
+  .kkkAatkatk
+  .kppkkppkk
+  ..kgpwwwpk
+  ..krrpppk`);
+
+function smoke(g:Ctx,x:number,y:number,t:number) {
+  for (let i=0;i<5;i++) {
+    const k=(i*5+t)%25;
+    const r=1+(k>>2), u=x-(k>>1), v=y-k;
+    g.globalAlpha=(25-k)/27;
+    oval(g,'#504459',u,v,r+1,r);
+    oval(g,'#bf9887',u+1,v-1,r,r-1);
+  }
+  g.globalAlpha=1;
+}
+
+export function magpie(g:Ctx,t:number) {
+  g.save();
+  g.translate(0,Math.round(1.5*Math.sin(t*.2)));
+  for (let i=0;i<2;i++) {
+    const x=-39+((t+i*6)%12);
+    rect(g,'#e33232',x,-3+i*5,14,2);
+    rect(g,'#ffb83c',x+6,-3+i*5,11);
+  }
+  g.drawImage(hull,-22,-9);
+  g.drawImage(pilot,0,-13);
+  for (let i=0;i<15;i++) {
+    const bob=Math.round(Math.sin(i*.55+t*.33)*2);
+    rect(g,i%6===0?steel.G:steel.R,1-i,-7+bob,2,2);
+  }
+  for(const s of [-1,1]) {
+    const y=s*Math.round(10*Math.cos(t*1.1));
+    line(g,steel.s,20,-1,22,y-1,2);
+    rect(g,steel.w,22,y-1,1,2);
+    line(g,steel.b,4,0,-9,12*s,4);
+    line(g,steel.g,4,-1,-9,12*s-1,3);
+    line(g,steel.G,4,0,-9,12*s);
+    rect(g,steel.R,-10,12*s,6,2);
+  }
+  oval(g,steel.G,21,-1,2,2);
+  rect(g,steel.w,22,-2);
+  g.restore();
+}
+
+export function crawler(g:Ctx,a:Actor) {
+  const t=a.t, mortar=a.sub===C.PROP_MORTAR;
+  g.save();
+  g.scale(a.face,1);
+  if (!a.hp) {
+    for(let i=0;i<12;i++){
+      const x=Math.round(Math.cos(i*13)*t*1.2);
+      const y=Math.round(-13-Math.sin(t*.09)*(21+i*2));
+      rect(g,i%2 ? steel.m : steel.g,x,y,4,3);
+      rect(g,steel.S,x,y,2);
+    }
+    g.restore();
+    return;
+  }
+  oval(g,INK,0,-6,25,7);
+  rect(g,INK,-19,-12,39,13);
+  for(let i=-2;i<=2;i++) {
+    oval(g,steel.m,i*9,-6,4,4);
+    oval(g,steel.d,i*9,-6,3,3);
+    rect(g,steel.g,i*9-1,-7,3,3);
+    rect(g,steel.S,i*9,-7);
+  }
+  const motion=a.vx ? t%5 : 0;
+  for(let i=-4;i<=4;i++) rect(g,steel.s,i*5-motion,-1,3);
+  g.translate(0,a.vx ? (t>>2)&1 : 0);
+  smoke(g,-19,-21,t);
+  rect(g,INK,-20,-22,6,10);
+  rect(g,steel.s,-19,-22,4,8);
+  rect(g,INK,-23,-15,47,7);
+  rect(g,steel.b,-22,-14,45,5);
+  rect(g,steel.G,-22,-14,45,1);
+  rect(g,steel.d,-18,-20,36,9);
+  rect(g,steel.R,-17,-19,34,6);
+  rect(g,steel.h,-16,-19,32);
+  for(let i=-2;i<=2;i++) rect(g,steel.G,7*i-1,-16,2,2);
+  rect(g,steel.G,20,-15,3,3);
+  if(mortar) {
+    const shot=Ops.GUN_TICKS.find(n=>t>=n-24 && t<n+12);
+    const age=shot===undefined ? 99 : t-shot;
+    g.save();
+    g.translate(3,-23);
+    if(age>=0 && age<6) g.translate(-3,2);
+    line(g,INK,0,0,15,-9,9);
+    line(g,steel.m,1,1,16,-8,6);
+    line(g,steel.S,1,1,16,-8,2);
+    rect(g,INK,14,-11,11,11);
+    rect(g,steel.g,15,-10,9,9);
+    rect(g,age<0 && (t&2) ? steel.w : steel.d,18,-9,6,7);
+    if (age>=0 && age<10) {
+      oval(g,steel.R,25+age,-10-age,10-age,10-age);
+      oval(g,steel.w,25+age,-10-age,7-(age>>1),7-(age>>1));
+    }
+    g.restore();
+    g.drawImage(gun,-12,-30);
+    if(a.hp<3) smoke(g,-4,-27,t+9);
+  } else {
+    g.drawImage(crate,-16,-29);
+    g.drawImage(crate,-1,-29);
+    g.drawImage(crate,-8,-39);
+    rect(g,steel.G,-7,-37,13,2);
+  }
+  for(let i=0;i<a.maxHp;i++) rect(g,i<a.hp?steel.G:steel.d,i*5-9,3,4,2);
+  g.restore();
+}
+
+// The moving shell and the stationary landing mark share a destination.
+// Keep the arc in world space until after interpolating both lane and height.
+export function airDrop(g:Ctx,it:Item,cam:number,lens:RoadCamera) {
+  const f=it.t/(it.a ? Ops.AIR_TIME : Ops.SHELL_TIME);
+  const lane=it.y+it.vz*f;
+  const x=Math.round(lens.x(it.x-cam+it.vx*f,lane));
+  const y=Math.round(lens.y(lane)-it.z*f);
+  const dx=Math.round(lens.x(it.x-cam,it.y)), dy=Math.round(lens.y(it.y));
+  g.save();
+  g.translate(dx,dy);
+  for(let i=0;i<20;i++) {
+    const a=it.t*.06+i*.314;
+    const r=(it.a?16:56)*lens.width(it.y);
+    rect(g,it.a ? steel.G : steel.A,Math.round(Math.cos(a)*r),Math.round(Math.sin(a)*r*.45),3);
+  }
+  g.restore();
+  g.save();
+  g.translate(x,y);
+  if (it.a) {
+    const drift=Math.round(5*Math.sin(it.t*.12)*f);
+    for(const i of [-1,0,1]) {
+      const u=i*10+drift;
+      line(g,steel.S,i*4,-6,u,-18);
+      oval(g,INK,u,-21,8,7);
+      oval(g,i ? steel.R : steel.g,u,-21,7,6);
+      oval(g,i ? steel.h : steel.G,u,-23,6,4);
+      rect(g,steel.w,u-3,-26,4,2);
+    }
+    g.drawImage(crate,-7,-11);
+    if (it.a===C.IT_FLASK) rect(g,steel.A,-1,-8,3,6);
+  } else {
+    for(let j=1;j<8;j++) rect(g,j%2 ? steel.G : steel.R,Math.round(it.vx*j/30),-j*3,3,5);
+    oval(g,INK,0,-4,5,7);
+    oval(g,steel.t,0,-5,4,5);
+    rect(g,steel.w,-3,-7,2,5);
+    rect(g,steel.G,-4,-4,9,2);
+  }
+  g.restore();
+}

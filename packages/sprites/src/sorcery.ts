@@ -1,5 +1,6 @@
 import * as C from '../../../shared/constants.ts';
 import { INK, line, oval, pixels, rect, type Ctx } from './pixels.ts';
+import { enchantment } from './enchantments.ts';
 import { glint } from './trails.ts';
 
 const blaze = { r:'#bc1941', R:'#ff3431', o:'#ff721a', y:'#ffb627', G:'#ffe565', w:'#fffde6' };
@@ -92,6 +93,7 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
   const age = C.SPELL_TICKS[id] - left;
   const t = Math.max(0,age-6);
   const grow = Math.min(1, age/8, left/10);
+  if (back) enchantment(g,id,age,facing,grow);
   if (id === C.IRON_HALO) {
     if (back) orbit(g,t,56,36,'#ffe196');
     for (let i=0;i<6;i++) {
@@ -261,7 +263,7 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
       }
     }
   } else if (id === C.SUNBIRD && !back) {
-    g.scale(facing*1.6,1.6);
+    g.scale(facing*1.85,1.85);
     g.imageSmoothingEnabled = false;
     const y = -16+Math.round(3*Math.sin(.28*t));
     if (age < 6) { glint(g,0,y,'#ffb833',age+1); return; }

@@ -4,7 +4,7 @@ import { lookOf } from '../src/costumes.ts';
 import { regalia, shield } from '../src/figures.ts';
 import { BOSS_COATS, BOSS_HEADS, FOE_COATS, FOE_HEADS } from '../src/foes.ts';
 import { ELEMENT_COLORS, FEATHER, GUARD_HEADS, HERO_TORSOS, LEAD_COATS, LEAD_HEADS,
-  MANE, MANTLE, OAK, OWL, PAULDRON, ROBIN, SPROUT } from '../src/heroes.ts';
+  MANE, MANTLE, OAK, OWL, PAULDRON, ROBIN } from '../src/heroes.ts';
 import { INK, line, pixels, rect, type Ctx } from '../src/pixels.ts';
 import { drawWeapon } from '../src/weapons.ts';
 import { combos, guards, type Cut, type Drawing } from './combos.ts';
@@ -125,17 +125,14 @@ export function artist(model: Rival) {
     g.translate(cx,cy);
     if (hero) {
       if (sub > 0) train(g,colors,lift,sub === 1);
-      if (sub === 0) {
-        g.drawImage(SPROUT,-16,-15+breathing);
-        g.drawImage(SPROUT,2,-16);
-      } else if (sub === 1) {
+      if (sub === 1) {
         const mane = idle ? MANE : plume[lift];
         fill(g,'#ae1430',-10,-13,-4,-15,0,-11,-6,-8,-11,-10);
         path(g,'#ffb22b',-8,-14,-7,-13,-8,-10);
         g.drawImage(mane,-mane.width-3,-17 + (idle ? sway[n] : [3,0,-3][lift]));
       } else if (sub === 2) {
         train(g,['#2d1733','#6b1c28','#b43725','#ed7126','#ffcc44','#fff2ab'],lift,true);
-      } else {
+      } else if (sub === 3) {
         g.drawImage(MANTLE,-12,-6);
         path(g,'#90ccff',-3,-7,-13,1,-17-lift*5,12-lift*6,-23-lift*6,16-lift*8);
       }
@@ -195,18 +192,21 @@ export function artist(model: Rival) {
     const head = hero ? (strike || gait === 'run' ? LEAD_HEADS : GUARD_HEADS)[sub] : boss ? BOSS_HEADS[sub] : FOE_HEADS[kind];
     const hx = -Math.floor(head.width/2) + (lean ? 4 : kind === C.K_HUSK ? 5 : 1)
       + (cut === 'recoil' ? [-1,-3,-4,-1,3,2,0][n] : 0);
-    const hy = -look.head + (lean ? 2 : 0) - (idle && n === 2 ? 1 : 0);
+    const hy = -look.head + (lean && !hammer ? 2 : 0) - (idle && n === 2 ? 1 : 0);
     rect(g,look.shade,-3,-4,8,7);
     const expression = cut === 'recoil' && n<5 ? 'recoil' : cut === 'cast' && n>=2 && n<=6 ? 'channel'
       : strike ? 'cry' : idle && n===5 ? 'blink' : 'rest';
+    // The Warden's beard falls over his raised pauldron. Keep the robin
+    // perched on the outer shield rim, clear of the ear even at full hop.
+    if (hammer) {
+      if (!high) arm(g,colors,x,y,true);
+      g.drawImage(OAK,ox-11,oy-9);
+      if (!isGhost && idle) g.drawImage(ROBIN,ox-10,oy-17-(n===2?4:n===3?2:0));
+    }
     drawHead(g,head,hx,hy,kind,sub,expression,n);
     if (hero && sub === 2) {
       g.drawImage(FEATHER,hx-7,hy);
       g.drawImage(PAULDRON,-16,-2);
-    }
-    if (hammer) {
-      g.drawImage(OAK,ox-11,oy-9);
-      if (!isGhost && idle) g.drawImage(ROBIN,ox+1,oy-18-(n===2?4:n===3?2:0));
     }
     if (hero && sub === 3 && !isGhost) {
       const flap = [0,-5,-8,-4,0,3,5,3][n%8];
@@ -219,7 +219,7 @@ export function artist(model: Rival) {
     }
     if (second) { arm(g,colors,ox,oy,false); held(ox,oy,oa); }
     if (!high) {
-      arm(g,colors,x,y,true);
+      if (!hammer) arm(g,colors,x,y,true);
       if (attack && strike) {
         g.save();
         g.translate(x,y);

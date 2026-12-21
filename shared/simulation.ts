@@ -3,6 +3,7 @@ import type { Actor, Item, Player, State } from './types.ts';
 import { boonLevel, hasArt, isMount, swingOf, weaponUses } from './combat.ts';
 import { crosses, distanceSquared, inRadius, pairedPylon, sawOffset, traps } from './encounters.ts';
 import { collectNearby, equip, nearestGear } from './pickups.ts';
+import * as Ops from './sorties.ts';
 export { boonLevel, isMount, swingOf, type Swing } from './combat.ts';
 
 export function rnd(s: State): number {
@@ -16,7 +17,7 @@ export function rnd(s: State): number {
 
 export function createState(seed: number, stage = 0): State {
   const s: State = {
-    tick: 0, rng: (seed >>> 0) || 1, stage, phase: C.PH_PLAY, phaseT: 0, wave: 0, locked: 0,
+    tick: 0, rng: (seed >>> 0) || 1, route: seed>>>0, rescued: 0, stage, phase: C.PH_PLAY, phaseT: 0, wave: 0, locked: 0,
     camX: 0, nextId: 1, ending: C.END_NONE, winner: 255, revSlain: 0, hazT: 0,
     players: [], actors: [], items: [],
     revs: C.STAGES.map(() => ({ cls: 0, style: 0, flasks: 0 })),
@@ -193,6 +194,16 @@ function dropWeapon(s: State, x: number, y: number): void {
 // crystals keep a short fuse so a chain reaction travels across the screen.
 function breakProp(s: State, v: Actor, slot: number): void {
   v.lastHit = slot;
+  if (v.sub === C.PROP_MORTAR || v.sub === C.PROP_PAYROLL) {
+    // Keep the wreck for the explosion and let the next update resolve
+    // its blast, outside the strike that broke the vehicle.
+    v.t = 0;
+    for (const p of s.players) if (p.conn) p.score += v.sub===C.PROP_PAYROLL ? 500 : 250;
+    dropWeapon(s,v.x,v.y);
+    if (v.sub===C.PROP_PAYROLL) dropRune(s,v.x,v.y);
+    else drop(s,C.IT_FLASK,v.x,v.y);
+    return;
+  }
   if (traps[v.sub]) {
     if (v.sub === C.PROP_PYLON) {
       const partner = pairedPylon(s.actors, v);
@@ -209,6 +220,7 @@ function breakProp(s: State, v: Actor, slot: number): void {
     return;
   }
   if (v.sub === C.PROP_CAGE) {
+    s.rescued++;
     v.t = 110;
     dropWeapon(s, v.x, v.y);
     const rescuer = playerOf(s, slot);
@@ -275,6 +287,7 @@ function updateTrap(s: State, a: Actor): void {
 }
 
 function updateProp(s: State, a: Actor): void {
+  if (a.sub===C.PROP_MORTAR || a.sub===C.PROP_PAYROLL) return updateCrawler(s,a);
   // Keep the entire moving blade in play as its drive scrolls off the left edge.
   const margin = a.sub === C.PROP_SAW ? 112 : 80;
   if (a.x < s.camX - margin) { a.kind = 0; return; }
@@ -343,6 +356,7 @@ function damage(s: State, v: Actor, dmg: number, kb: number, dir: number, src: A
     if (v.sub === C.PROP_SENTRY && v.face > 0) return false;
     v.flash = 6;
     if (--v.hp <= 0) breakProp(s, v, slot);
+    else if (v.sub===C.PROP_PAYROLL) drop(s,v.hp===1 ? C.IT_FLASK : C.IT_BREAD,v.x,v.y);
     return true;
   }
   // Shield-bearers (and the Span-Warden) turn aside light blows from the front.
@@ -612,6 +626,7 @@ function useAction(s: State, a: Actor, p: Player): void {
     equip(s, p, target);
   } else if (isMount(target.kind)) {
     target.rider = a.id;
+    target.sp = 0; // Taking the reins ends the stampede, even after dismount.
     target.aiT = 0;
     target.st = C.ST_FREE;
     a.mount = target.id;
@@ -1308,6 +1323,7 @@ function updateMount(s: State, a: Actor): void {
     a.z = 0;
   }
   if (rider && rider.mount === a.id) {
+    a.sp = 0;
     a.x = rider.x;
     a.y = rider.y;
     a.z = rider.z;
@@ -1315,6 +1331,16 @@ function updateMount(s: State, a: Actor): void {
     a.vx = rider.vx;
     a.st = rider.st === C.ST_MOUNTATK || rider.st === C.ST_TACKLE || rider.st === C.ST_ATTACK ? C.ST_MOUNTATK : C.ST_FREE;
     a.flash = rider.flash;
+    return;
+  }
+  if (a.sp>0) {
+    a.sp--;
+    a.vx = 2.5*a.face;
+    a.x += a.vx;
+    for (const v of targetsOf(s,0)) {
+      if (Math.abs(v.x-a.x)<19 && Math.abs(v.y-a.y)<14 && v.z<20)
+        damage(s,v,10,1,a.face,a,-1);
+    }
     return;
   }
   if (a.st === C.ST_LEAVE) {
@@ -1514,12 +1540,13 @@ function updateSpell(s: State, it: Item, origins: Origins): void {
       if ((team === 0 ? a.kind === C.K_HERO : isFoe(a.kind)) && a.hp > 0) a.hp = Math.min(a.maxHp, a.hp + amount);
     }
   };
+  const impact=C.RITUAL_IMPACT[core];
   switch (core) {
     case 0: // pure frost: spikes freeze everything standing
-      if (e === 12) for (const v of ts) if (v.z < 2) hit(v, base * 0.9, 1);
+      if (e === impact) for (const v of ts) if (v.z < 2) hit(v, base * 0.9, 1);
       break;
     case C.EL_STONE:
-      if (e === 10) {
+      if (e === impact) {
         for (const v of ts) {
           // An avalanche also sweeps its victims off the screen edge.
           if (v.z < 2 && hit(v, base, 2) && frost && v.kind !== C.K_BOSS) v.vx = (team === 0 ? 1 : -1) * 4.5;
@@ -1527,7 +1554,7 @@ function updateSpell(s: State, it: Item, origins: Origins): void {
       }
       break;
     case C.EL_FLAME:
-      if (e === 15) {
+      if (e === impact) {
         if (frost) {
           // Steamburst scalds the other side and mends the casters' side.
           for (const v of ts) damage(s, v, base * 1.2, 2, dirOf(v), null, slot);
@@ -1549,7 +1576,7 @@ function updateSpell(s: State, it: Item, origins: Origins): void {
       }
       break;
     case C.EL_STONE | C.EL_FLAME:
-      if (e === 5) {
+      if (e === impact) {
         const n = 2 + Math.min(power, 4);
         for (let i = 0; i < n; i++) {
           const v = ts.length ? ts[i % ts.length] : null;
@@ -1565,8 +1592,8 @@ function updateSpell(s: State, it: Item, origins: Origins): void {
       }
       break;
     case C.EL_STONE | C.EL_STORM:
-      if (e < 150) for (const v of ts) pull(it, v, 1.6);
-      if (e === 150) {
+      if (e < impact) for (const v of ts) pull(it, v, 1.6);
+      if (e === impact) {
         for (const v of ts) {
           const dx = v.x - it.x;
           const dy = (v.y - it.y) * 2;
@@ -1588,8 +1615,8 @@ function updateSpell(s: State, it: Item, origins: Origins): void {
       }
       break;
     default:
-      if (e < 120) for (const v of ts) pull(it, v, 2);
-      if (e === 120) {
+      if (e < impact) for (const v of ts) pull(it, v, 2);
+      if (e === impact) {
         for (const v of ts) if (hit(v, base * 2, 2)) v.burn = 180;
         if (frost) mend(20 + 4 * power);
       }
@@ -1692,9 +1719,99 @@ function updateProjectile(s: State, it: Item, origins: Origins): void {
   if (it.t > (heroShot ? 96 : 80) || it.x < s.camX - 40 || it.x > s.camX + C.VIEW_W + 40) it.kind = 0;
 }
 
+// Flying and rolling encounters never hold the wave gate. The approach
+// direction, cargo and lane all come from the run seed, not the loot RNG.
+function launchSortie(s:State,boss:boolean):void {
+  if (boss && !s.rescued) return;
+  const roll=Ops.routeRoll(s.route,s.stage,10+s.wave);
+  const type=boss ? Ops.RAID : Ops.sortie(s.route,s.stage,s.wave);
+  const dir=roll&1 ? 1 : -1;
+  const lanes=[17,43,69].filter(y=>!C.STAGES[s.stage].pits.some(([l,r,top,bottom])=>
+    r>=s.camX && l<=s.camX+C.VIEW_W && y>=top && y<=bottom));
+  const lane=lanes[(roll>>>1)%lanes.length] ?? 43;
+  const it=newItem(s,C.IT_SORTIE,s.camX+Ops.flightX(0,dir),lane);
+  if (type===Ops.RAID || type===Ops.MAIL) {
+    it.vz=lane;
+    it.y=65;
+  }
+  it.a=type;
+  it.b=type===Ops.STAMPEDE ? [C.K_RAM,C.K_HOUND,C.K_TOAD][(roll>>>8)%3] :
+    1+((roll>>>10)%(C.WEAPONS.length-1));
+  it.c=Math.min(3,s.rescued);
+  it.vx=dir;
+  if (type===Ops.MORTAR || type===Ops.PAYROLL) {
+    const crawler=newActor(s,C.K_PROP,s.camX+(dir>0 ? -48 : C.VIEW_W+48),lane);
+    crawler.sub=type===Ops.MORTAR ? C.PROP_MORTAR : C.PROP_PAYROLL;
+    crawler.hp=crawler.maxHp=type===Ops.MORTAR ? 4 : 3;
+    crawler.face=dir;
+  }
+}
+
+function updateCrawler(s:State,a:Actor) {
+  const gun=a.sub===C.PROP_MORTAR;
+  a.t++;
+  if (a.hp<=0) {
+    if (a.t===1 && gun) {
+      for (const v of targetsOf(s,0)) if (inRadius(a,v,77)) damage(s,v,32,2,v.x<a.x?-1:1,null,a.lastHit);
+    }
+    if (a.t>34) a.kind=0;
+    return;
+  }
+  if (gun && Ops.GUN_TICKS.includes(a.t) && s.locked && s.phase===C.PH_PLAY) {
+    const target=nearestHero(s,a,false);
+    if (target) hazard(s,target.x,target.y,0,7,1,65);
+  }
+  const moving=!gun || a.t<78 || a.t>213;
+  a.vx=moving ? a.face*(gun ? 2.5 : 2) : 0;
+  a.x+=a.vx;
+  if (a.x<s.camX-70 || a.x>s.camX+C.VIEW_W+70 || a.t>420) a.kind=0;
+}
+
+function updateSortie(s:State,it:Item) {
+  const t=++it.t;
+  if (t>Ops.FLY_TICKS) { it.kind=0; return; }
+  if (it.a===Ops.STAMPEDE && (t===30 || t===68 || t===106)) {
+    const m=newActor(s,it.b,s.camX+(it.vx>0 ? -20 : C.VIEW_W+20),it.y);
+    m.sp=t===30 ? 150 : t===68 ? 105 : 60;
+    m.face=it.vx;
+    return;
+  }
+  if (it.a!==Ops.RAID && it.a!==Ops.MAIL) return;
+  it.x=s.camX+Ops.flightX(t,it.vx);
+  it.z=Ops.flightHeight(t);
+  const bombs=it.a===Ops.RAID;
+  const count=bombs ? 2+it.c : 2+Number(it.c>0);
+  const index=(t-51)/Math.floor(92/(count-1));
+  if (!Number.isInteger(index) || index<0 || index>=count) return;
+  const target=bombs ? targetsOf(s,0).sort((a,b)=>Math.abs(a.x-it.x)-Math.abs(b.x-it.x))[0] : undefined;
+  if (bombs && !target) return;
+  const cargo=newItem(s,C.IT_AIRDROP,target?.x ?? it.x,target?.y ?? it.vz);
+  cargo.a=bombs ? 0 : [C.IT_FLASK,C.IT_WEAPON,C.IT_RUNE][index];
+  cargo.b=index===1 ? it.b : 1<<(it.b%4);
+  cargo.t=bombs ? Ops.SHELL_TIME : Ops.AIR_TIME;
+  cargo.z=it.z;
+  cargo.vx=it.x-cargo.x;
+  cargo.vz=it.y-cargo.y;
+}
+
 function updateItems(s: State, origins: Origins): void {
   for (const it of s.items) {
     switch (it.kind) {
+      case C.IT_SORTIE:
+        updateSortie(s,it);
+        break;
+      case C.IT_AIRDROP:
+        if (--it.t<=0) {
+          if (it.a) {
+            // A parachute sets its load down gently, without the random
+            // throw of a broken crate or a second trip through the air.
+            newItem(s,it.a,it.x,it.y).a=it.b;
+          } else {
+            for (const v of targetsOf(s,0)) if (inRadius(it,v,58)) damage(s,v,12,1,v.x<it.x?-1:1,null,-1);
+          }
+          it.kind=0;
+        }
+        break;
       case C.IT_ARC:
         if (--it.t <= 0) it.kind = 0;
         break;
@@ -1871,6 +1988,7 @@ function director(s: State): void {
     if (!s.locked) {
       if (wave && s.camX + C.VIEW_W >= wave.x - 1) {
         s.locked = 1;
+        launchSortie(s,s.wave===stage.waves.length-1);
         wave.foes.forEach(([kind, side, depth, mountKind], i) => spawnFoe(s, kind, side, depth, i, mountKind ?? 0));
         if (wave.flank) {
           const [delay, ...flank] = wave.flank;

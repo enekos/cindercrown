@@ -495,18 +495,6 @@ export const OAK = pixels(bark, `
   ......bbgggggbb
   ........bbbbb`);
 
-export const SPROUT = pixels(bark, `
-  ....j....jLLL
-  .j..L...jLLl
-  .LL.Ll.lllv
-  .lLLll.lvv..j
-  ..vlLLbl..jLl
-  j..vlLb..LLlv
-  LLl..bb.llvv
-  .lLLb.bblv
-  ..vllbbb
-  ....vbb`);
-
 export const ROBIN = pixels(bark, `
   .......RRrr
   ......rhhhrR

@@ -37,7 +37,7 @@ export interface Actor {
   run: number;
   lastHit: number; // slot of the last hero to damage this actor, or -1
   frz: number; // frozen ticks left
-  sp: number; // boss special-attack timer
+  sp: number; // boss special-attack timer or loose mount's stampede timer
 }
 
 export const ACTOR_SCHEMA: Schema = [
@@ -123,6 +123,8 @@ export const REVENANT_SCHEMA: Schema = [['cls', 'u8'], ['style', 'u8'], ['flasks
 export interface State {
   tick: number;
   rng: number;
+  route: number; // original run seed
+  rescued: number; // smiths aboard the Magpie across all stages
   stage: number;
   phase: number;
   phaseT: number;
@@ -144,6 +146,7 @@ export const STATE_SCHEMA: Schema = [
   ['tick', 'u32'], ['rng', 'u32'], ['stage', 'u8'], ['phase', 'u8'], ['phaseT', 'u16'],
   ['wave', 'u8'], ['locked', 'u8'], ['camX', 'f32'], ['nextId', 'u16'], ['ending', 'u8'],
   ['winner', 'u8'], ['revSlain', 'u8'], ['hazT', 'u16'],
+  ['route', 'u32'], ['rescued', 'u8'],
 ];
 
 export interface RosterEntry {

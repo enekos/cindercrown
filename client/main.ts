@@ -62,7 +62,8 @@ let lastSent = 0;
 let sinceSend = 0;
 
 function newAttract(): State {
-  const s = createState((Math.random() * 0xffffffff) >>> 0, Math.min(C.STAGES.length - 1, Number(params.get('stage') ?? 0)));
+  const seed=params.has('seed') ? Number(params.get('seed')) : (Math.random()*0xffffffff)>>>0;
+  const s = createState(seed, Math.min(C.STAGES.length - 1, Number(params.get('stage') ?? 0)));
   [0, 1, 2, 3].forEach((c, slot) => addPlayer(s, slot, c));
   return s;
 }

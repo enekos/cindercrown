@@ -107,6 +107,7 @@ test('a rescued smith drops one weapon that equips automatically before he escap
   assert.equal(s.players[0].score, 350); // rescue and one pickup
   advance(s, 120);
   assert.equal(byId(s, cage.id), undefined);
+  assert.equal(s.rescued, 1);
 });
 
 test('the bell heals the party once and caps health', () => {

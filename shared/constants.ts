@@ -56,6 +56,8 @@ export const PROP_SAW = 13;
 export const PROP_SENTRY = 14;
 export const PROP_PYLON = 15;
 export const PROP_RACK = 16;
+export const PROP_MORTAR = 17;
+export const PROP_PAYROLL = 18;
 export const SPIKE_PERIOD = 150;
 export const SPIKE_WARNING = 42;
 export const SPIKE_ACTIVE = 16;
@@ -126,6 +128,8 @@ export const IT_PROJ = 9; // a = projectile type, b = damage, c = team
 export const IT_HAZARD = 10; // telegraphed strike: a = look, b = damage, c = 1 heroes only, 2 everyone
 export const IT_ARC = 11; // short-lived lightning segment, vx/vz store the other end in world coordinates
 export const IT_FLANK = 12; // scheduled reinforcement, a = foe, b = mount, vx = side
+export const IT_SORTIE = 13; // a = encounter, b = cargo or mount, c = crew strength
+export const IT_AIRDROP = 14; // a = pickup type or 0 for an allied bomb
 export const FLANK_WARNING = 72;
 
 export const PR_ARROW = 0;
@@ -167,6 +171,8 @@ export const SPELL_NAMES = [
   'Iron Halo', 'Starfall', 'Thunder Gate', 'Winter Star',
 ];
 // A spell with frost in it runs its three-element base and freezes what it hits.
+// Indexed by the three low element bits. Frost augments the same impact.
+export const RITUAL_IMPACT = [12, 10, 15, 5, 10, 150, 10, 120];
 export const SPELL_TICKS = [0, 50, 60, 40, 60, 180, 180, 200, 60, 50, 60, 40, 60, 180, 180, 200, 300, 68, 105, 180,
   156, 68, 145, 84, 180, 90, 61, 58];
 

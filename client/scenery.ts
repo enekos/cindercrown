@@ -558,6 +558,7 @@ export function interactionHint(s: State, hero: Actor): { x: number; y: number; 
     if (v.kind !== C.K_PROP || v.hp <= 0 || Math.abs(v.y - hero.y) > swing.depth || dx < -6 || dx > swing.reach) continue;
     if (v.sub === C.PROP_SENTRY && v.face > 0) continue;
     const action = traps[v.sub]?.hint ?? (v.sub === C.PROP_BARRIER ? 'Break fence' : v.sub === C.PROP_CAGE ? 'Free smith'
+      : v.sub === C.PROP_MORTAR ? 'Wreck mortar' : v.sub === C.PROP_PAYROLL ? 'Raid payroll'
       : v.sub === C.PROP_CRYSTAL ? 'Freeze' : v.sub === C.PROP_SPIKES ? 'Disarm' : '');
     if (action) return { x: v.x, y: v.y, action, use: false };
   }
