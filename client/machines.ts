@@ -1,3 +1,4 @@
+import { detail } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
 import { pairedPylon, sawOffset, traps } from '../shared/encounters.ts';
 import { MARGIN, type RoadCamera } from './camera.ts';
@@ -239,14 +240,14 @@ export function paintMachine(g: Ctx, a: Actor, tick: number, stage: number) {
       rect(g,'#cdff63',-2,-14,2,13);
       if (armed && !hot) {
         const gape = 2+Math.floor((live+warning-a.t)/7);
-        g.drawImage(jaw,-10,-22-gape);
-        g.save(); g.scale(1,-1); g.drawImage(jaw,-10,5); g.restore();
+        detail(g, jaw,-10,-22-gape);
+        g.save(); g.scale(1,-1); detail(g, jaw,-10,5); g.restore();
         for (let i=0;i<8;i++) {
           const x = (a.t+i*11)%39 + 10;
           rect(g,'#dcff89',i%2 ? x : -x, -12+Math.round(7*Math.sin(i+phase*.21)),3,1);
         }
       } else {
-        g.drawImage(pod,-11,-22+bob);
+        detail(g, pod,-11,-22+bob);
         if (hot) for (const d of [-1,1]) {
           line(g,'#ff3355',d*5,-10,d*26,-16,2);
           line(g,ivory,d*10,-11,d*27,-20);
@@ -269,7 +270,7 @@ export function paintMachine(g: Ctx, a: Actor, tick: number, stage: number) {
         line(g,armed?'#ff8b38':'#9dafc8',u-1,v-1,Math.round(11*Math.cos(r+.27)),Math.round(11*Math.sin(r+.27)),2);
         rect(g,ivory,u,v,2,2);
       }
-      g.drawImage(rosette,-6,-6);
+      detail(g, rosette,-6,-6);
       if (hot) for (let i=1;i<6;i++) rect(g,i%2?ivory:'#ff9b27',i*(a.t>live/2?-4:4),4+(phase+i*8)%6,3);
       g.restore();
       break;
@@ -280,13 +281,13 @@ export function paintMachine(g: Ctx, a: Actor, tick: number, stage: number) {
       g.scale(a.face,1);
       rect(g,'#225079',-6,-19,12,12);
       rect(g,'#529cd1',-5,-14,10,3);
-      g.drawImage(dragon,-10,-27);
+      detail(g, dragon,-10,-27);
       rect(g,a.face>0?'#64ffa4':'#ff4521',-4,-11,8,3);
       if (armed) glimmer(g,13,-18,flicker?6:3,a.face>0?'#86ff96':'#ff774f');
       g.restore();
       break;
     case C.PROP_PYLON:
-      g.drawImage(tower,-7,-21);
+      detail(g, tower,-7,-21);
       if (armed) glimmer(g,0,-18,flicker?7:4,hot?'#ff92fe':'#ffd261');
       break;
   }

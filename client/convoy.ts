@@ -1,3 +1,4 @@
+import { detail } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
 import * as Ops from '../shared/sorties.ts';
 import type { Actor, Item } from '../shared/types.ts';
@@ -82,8 +83,8 @@ export function magpie(g:Ctx,t:number) {
     rect(g,'#e33232',x,-3+i*5,14,2);
     rect(g,'#ffb83c',x+6,-3+i*5,11);
   }
-  g.drawImage(hull,-22,-9);
-  g.drawImage(pilot,0,-13);
+  detail(g, hull,-22,-9);
+  detail(g, pilot,0,-13);
   for (let i=0;i<15;i++) {
     const bob=Math.round(Math.sin(i*.55+t*.33)*2);
     rect(g,i%6===0?steel.G:steel.R,1-i,-7+bob,2,2);
@@ -155,12 +156,12 @@ export function crawler(g:Ctx,a:Actor) {
       oval(g,steel.w,25+age,-10-age,7-(age>>1),7-(age>>1));
     }
     g.restore();
-    g.drawImage(gun,-12,-30);
+    detail(g, gun,-12,-30);
     if(a.hp<3) smoke(g,-4,-27,t+9);
   } else {
-    g.drawImage(crate,-16,-29);
-    g.drawImage(crate,-1,-29);
-    g.drawImage(crate,-8,-39);
+    detail(g, crate,-16,-29);
+    detail(g, crate,-1,-29);
+    detail(g, crate,-8,-39);
     rect(g,steel.G,-7,-37,13,2);
   }
   for(let i=0;i<a.maxHp;i++) rect(g,i<a.hp?steel.G:steel.d,i*5-9,3,4,2);
@@ -195,7 +196,7 @@ export function airDrop(g:Ctx,it:Item,cam:number,lens:RoadCamera) {
       oval(g,i ? steel.h : steel.G,u,-23,6,4);
       rect(g,steel.w,u-3,-26,4,2);
     }
-    g.drawImage(crate,-7,-11);
+    detail(g, crate,-7,-11);
     if (it.a===C.IT_FLASK) rect(g,steel.A,-1,-8,3,6);
   } else {
     for(let j=1;j<8;j++) rect(g,j%2 ? steel.G : steel.R,Math.round(it.vx*j/30),-j*3,3,5);

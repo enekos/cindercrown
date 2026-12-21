@@ -1,9 +1,13 @@
+export { DETAIL } from './refine.ts';
+export { detail, sceneryLayer } from './detail.ts';
 export { drawIdle, drawFigure } from './figures.ts';
 export { partyFace } from './expressions.ts';
 export { gather, discharge } from './charges.ts';
 export { CLASS_COLORS, ELEMENT_COLORS, HERO_HEADS, HEROES } from './heroes.ts';
 export { drawMount, drawWisp, drawCrab } from './creatures.ts';
 export { bridle } from './saddle.ts';
+export { fixtures, wheel } from './fixtures.ts';
+export { treasure, drop } from './treasure.ts';
 export { drawWeapon } from './weapons.ts';
 export { missile, sorcery } from './sorcery.ts';
 export { SpellFlow } from './spell-flow.ts';

@@ -10,7 +10,7 @@ import { sigil } from '../art/channel.ts';
 import { dyes, ghost } from '../art/silks.ts';
 import { cellAt, type Clip } from './sheets.ts';
 import { swingIndex } from './strikes.ts';
-import type { Ctx } from './pixels.ts';
+import { INK, pixels, type Ctx } from './pixels.ts';
 
 type Part = keyof typeof wardrobe;
 type Point = readonly [number, number];
@@ -19,8 +19,8 @@ const rad = Math.PI / 180;
 const unit = 6;
 const floor = 569;
 
-// These are positions in the artist's drawing. The texture stores one texel
-// per two drawing units. Six drawing units cover one world pixel.
+// Retain the full drawing grid in the atlas. Six source pixels cover
+// one world unit, leaving two samples across each screen pixel.
 interface Pattern {
   id: 'b' | 's' | 'o' | 'y';
   waist: Point;
@@ -70,27 +70,48 @@ function bend([a,b,c]: Joint, root: Point, tip: Point, side: number): Point {
 function piece(g: Ctx, image: HTMLImageElement, part: Part, anchor: Point, position: Point, turn = 0) {
   const [u,v,w,h,x,y] = wardrobe[part];
   g.save();
-  g.translate(Math.round(position[0]/2)*2,Math.round(position[1]/2)*2);
+  g.translate(...position);
   if (turn) g.rotate(turn);
-  g.drawImage(image,u,v,w,h,x-anchor[0],y-anchor[1],w*2,h*2);
+  g.drawImage(image,u,v,w,h,x-anchor[0],y-anchor[1],w,h);
   g.restore();
 }
 
 // On the sheet, the shield, blade and coat cover parts of the limbs.
 // Continue their fabric under the moving joints so a raised arm never opens a hole.
-function seam(g: Ctx, a: Point, b: Point, width: number, shade: string, light?: string) {
+function seam(g: Ctx, a: Point, b: Point, width: number, shade: string, trim?: string) {
+  // Put the fold at the joint. A long highlight across the entire sleeve
+  // would also show through gaps in the bracer when it rotates.
   g.lineCap='round';
   g.beginPath();
   g.moveTo(...a); g.lineTo(...b);
-  g.strokeStyle='#1a1223'; g.lineWidth=width+4; g.stroke();
+  g.strokeStyle='#1a1223'; g.lineWidth=width+3; g.stroke();
   g.strokeStyle=shade; g.lineWidth=width; g.stroke();
-  if (light) {
+  if (trim) {
+    g.fillStyle=trim;
     g.beginPath();
-    g.moveTo(a[0]+width*.22,a[1]-width*.18);
-    g.lineTo(b[0]+width*.22,b[1]-width*.18);
-    g.strokeStyle=light; g.lineWidth=width*.22; g.stroke();
+    g.ellipse(b[0],b[1]-width*.14,width*.32,width*.16,-.5,0,2*Math.PI);
+    g.fill();
   }
 }
+
+// The closed gauntlet covers the same grip on a captured weapon or a
+// casting hand. Leave the thumb on the near side of the haft.
+const gloves = ['#b26839','#c98455','#975136','#f1af98'].map((skin,i)=>pixels({
+  k:INK, d:['#472627','#421a27','#3f1e2b','#673443'][i],
+  m:skin, h:['#ffbb67','#ffc084','#ec9954','#ffe1c1'][i], w:'#ffe4a0',
+  c:patterns[i].cloth, t:patterns[i].trim,
+},`
+  .....kkkkkk...
+  ...kkhwhhmhk..
+  ..kmhhhmmmmhk.
+  .ktmhmmddmdmk.
+  kctmmdmmhmddk.
+  kctddhmhmmmdk.
+  kcttmmdmdmdmk.
+  .kctdmdmdmddk.
+  .kcctdmddmdk..
+  ..kkctddddk...
+  ....kkkkkk....`));
 
 const crests = patterns.map((_, sub) => sigil({kind:C.K_HERO,sub,colors:dyes[sub]}));
 const coldCrests = patterns.map((_, sub) => sigil({kind:C.K_REVENANT,sub,colors:ghost}));
@@ -113,6 +134,7 @@ export function portrait(g: Ctx, image: HTMLImageElement, sub: number, x: number
   const [cx,cy,size] = [[183,330,160],[552,304,98],[875,316,106],[1230,309,111]][sub];
   g.save();
   g.beginPath();
+  g.imageSmoothingEnabled=true;
   g.rect(x-12,y-11,24,23);
   g.clip();
   g.translate(x,y);
@@ -145,10 +167,12 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
   const base = st === C.ST_FREE && !mounted;
   const rest = base && !p.moving;
   const ready = base && weapon === look.weapon;
-  const sway = p.hair;
+  const phase = (t + a.id*5)*.084;
+  const sway = base ? Math.sin(phase*1.35) : p.hair;
   const walkingAway = reverse && !p.tuck;
   const rush = p.moving && a.run;
-  const breathing = rest ? Math.round(3*Math.sin((t+a.id*5)*.11)) : 0;
+  const breathing = rest ? 2.6*Math.sin(phase) : 0;
+  const hover = p.hover ? 4 + .95*Math.sin(phase*.82) : 0;
   const theta = (rest ? 0 : tilt - (base ? [3,9,3,0][sub] : 0)) * rad * (straight ? .25 : .85);
   const prone = st===C.ST_DOWN || st===C.ST_DEAD || st===C.ST_GETUP;
   const hip = add(waist, base ? 0 : shift*unit, mounted ? 45 : rest ? 0 : p.tuck ? 23 : 5*drop);
@@ -159,6 +183,10 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
   const stamp = (part: Part, anchor: Point, at: Point, r=0) => piece(g,image,part,anchor,at,r);
 
   g.save();
+  // Sample each part at its actual joint. Rounding each anchor separately
+  // separates adjacent pieces and makes narrow features wink out on rotation.
+  // The atlas has a transparent texel border around every cut.
+  g.imageSmoothingEnabled=true;
   g.scale(look.scale/unit,look.scale/unit);
   if (p.turn) {
     const center = st===C.ST_ROLL ? 119 : 98;
@@ -166,7 +194,7 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
     g.rotate(p.turn*rad);
     g.translate(0,center);
   }
-  g.translate(-waist[0],-floor-p.hover*unit);
+  g.translate(-waist[0],-floor-hover*unit);
   if (!p.tuck) {
     const wind = (rush ? .62 : p.moving ? .25 : 0)+sway*.026;
     if (id==='s') {
@@ -198,6 +226,7 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
     if (prone && !a.z) foot = add(foot,(waist[0]-foot[0])*.65*Math.abs(Math.sin(p.turn*rad)),0);
     const mid = rest ? knee : bend(joint,start,foot,1);
     seam(g,start,mid,id==='b'?36:25,id==='o'?'#19274d':id==='b'?'#432e29':'#251f2a');
+    if (!rest) seam(g,mid,foot,id==='b'?24:15,id==='o'?'#19274d':id==='b'?'#432e29':'#251f2a');
     stamp(`${id}Thigh${side}`,root,start,angle(start,mid)-angle(root,knee));
     stamp(`${id}Leg${side}`,ankle,foot,angle(foot,mid)-angle(ankle,knee));
   }
@@ -209,7 +238,7 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
     : add(collar,x*unit,y*unit);
   const off: Point = ready ? add(near[2],collar[0]-neck[0]+swing,collar[1]-neck[1]-swing)
     : add(collar,p.off[0]*unit,p.off[1]*unit);
-  const mainAngle = ready ? grip+(rush ? 32 : 0)+swing*.6+breathing-20*flour : degrees;
+  const mainAngle = ready ? grip+(rush ? 32 : 0)+swing*.6+breathing*.35-20*flour : degrees;
   const empty = p.unarmed || (st===C.ST_CAST && p.charge>.42);
   function arm(joint: Joint, target: Point, sleeve: Part) {
     const [shoulder,elbow,wrist] = joint;
@@ -222,7 +251,7 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
     stamp(sleeve,from,to,angle(to,mid)-angle(from,elbow));
   }
   function fist(at: Point) {
-    seam(g,add(at,-6,3),add(at,4,-4),17,look.skin,'#ffdea6');
+    g.drawImage(gloves[sub],at[0]-14,at[1]-11,28,22);
   }
   if (!p.tuck) {
     arm(far,hand,id==='o'?'oArmR':`${id}Arm`);
@@ -232,7 +261,7 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
 
   // The moving breastplate covers both shoulder joints, but the left cuff
   // and the nearer blade are always in front of the belt.
-  seam(g,add(collar,0,10),hip,id==='b'?68:47,cloth);
+  seam(g,add(collar,0,10),hip,id==='b'?68:47,id==='s'?'#401c29':cloth);
   if (!walkingAway) stamp(`${id}Body`,neck,collar,theta);
   if (id!=='s' && !p.tuck) stamp(`${id}Skirt`,waist,hip,theta*.32+sway*.009);
   if (!p.tuck) {
@@ -244,13 +273,13 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
         stamp('bShield',near[2],handle,theta*.5);
         if (rest && a.kind===C.K_HERO) {
           const hop=(t+a.id*4)%132;
-          stamp('bBird',near[2],add(handle,0,hop<16 ? -Math.round(Math.sin(hop*Math.PI/16)*18) : 0));
+          stamp('bBird',near[2],add(handle,0,hop<16 ? -Math.sin(hop*Math.PI/16)*18 : 0));
         }
       }
     } else {
       arm(near,off,id==='s'?'sJacket':id==='o'?'oArmL':'ySleeve');
       if (id==='s' && !empty && weapon==='sabres') {
-        stamp('sSabre',near[2],off,ready ? -(breathing+swing*.54)*rad : (p.off[2]-10)*rad);
+        stamp('sSabre',near[2],off,ready ? -(breathing*.35+swing*.54)*rad : (p.off[2]-10)*rad);
       } else if (id==='s') fist(off);
       if (id==='y') stamp('yFur',neck,collar,theta);
       if (id==='o' && !walkingAway) stamp('oWing',near[0],follow(near[0]),theta+sway*.015);
@@ -266,7 +295,7 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
   if (!walkingAway) {
     g.save();
     g.translate(...head);
-    g.rotate(theta*.54+rad*(rest?sway*.5:p.nod*2));
+    g.rotate(theta*.54+rad*(rest?0:p.nod*2));
     g.translate(-neck[0],-neck[1]);
     stamp(`${id}Head`,neck,neck);
     const bright = st===C.ST_CAST || p.charge>=1 || a.kind===C.K_REVENANT;
@@ -278,7 +307,7 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
     if (id==='o') stamp('oWing',near[0],follow(near[0]),theta+sway*.015);
   }
   if (id==='y' && !p.tuck && a.kind===C.K_HERO) {
-    const flap=Math.sin(t*.28);
+    const flap=Math.sin(t*.2);
     const owl=add(head,-109+4*sway,-33+9*flap);
     stamp('yWingL',[1117,308],add(owl,-7,8),-.57+.55*flap);
     stamp('yWingR',[1147,304],add(owl,23,4),.6-.61*flap);
@@ -297,7 +326,7 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
       g.rotate(mainAngle*rad);
       g.scale(unit,unit);
       g.translate(-6,0);
-      reach = drawWeapon(g,weapon,a,t,p.drawn)-6;
+      reach = drawWeapon(g,weapon,a,t,p.drawn,p.contact ? 1 : p.trail ? .45 : 0)-6;
       g.restore();
       fist(hand);
     }

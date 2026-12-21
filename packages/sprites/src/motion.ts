@@ -36,11 +36,10 @@ export function gaitAction(a: Pick<Figure, 'vx' | 'vy' | 'st' | 'run'>): string 
   return (a.run ? 'run' : 'walk') + (view ? '-' + view : '');
 }
 
-// Project height about the ground mark. Quantizing the lens to roughly
-// one pixel per hero keeps tiny network corrections from flickering.
+// The depth projection is continuous. The renderer samples at screen resolution.
 export function laneScale(y: number): number {
   const depth = Math.max(0, Math.min(1, y / C.DEPTH));
-  return Math.round(48 * (.92 / (1 - .215 * depth))) / 48;
+  return .92 / (1 - .215 * depth);
 }
 
 export type Foot = readonly [x: number, lift: number];
@@ -248,6 +247,14 @@ export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, 
         const [x, y, angle, hip, drop, tilt] = guard;
         const flourish = Math.round(Math.sin(Math.PI * salute) * 5);
         const saluteAngle = sub === C.CLS_DANCER && salute < 1 ? Math.round(salute * 360) : -flourish * 3;
+        // The live rig can interpolate a carried weapon between idle keys.
+        // Leave the original integer keys intact for the baked poses.
+        if (hero && weapon !== look.weapon) {
+          const motion = Math.sin((t+a.id*5)*.084);
+          pose.key = [x, y - flourish, angle + motion*1.4 + saluteAngle, hip, drop, tilt];
+          pose.off = [-11, 11, 153 + motion*3];
+          break;
+        }
         const shift = Math.sign(breath);
         pose.key = [x + shift, y - shift - flourish, angle + breath * (sub === C.CLS_DANCER ? 5 : 2) + saluteAngle,
           hip + shift, drop + breath - Math.floor(flourish / 3), tilt - shift * 3];

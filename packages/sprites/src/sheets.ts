@@ -3,6 +3,7 @@ import type { Player } from '../../../shared/types.ts';
 import { swingOf } from '../../../shared/combat.ts';
 import { depthView, gaitAction, type Figure } from './motion.ts';
 import { swingIndex } from './strikes.ts';
+import { detailedFrame } from './detail.ts';
 import type { Ctx } from './pixels.ts';
 
 export interface Sheet {
@@ -113,6 +114,13 @@ export function blit(g: Ctx, clip: Clip, tick: number, x = 0, y = 0): boolean {
   const sx = cell % columns * sheet.width;
   const sy = Math.floor(cell / columns) * sheet.height;
   const d = sheet.density ?? 1;
+  // Built-in legacy art only. Native dense replacements and artist
+  // overrides from the workshop pass through exactly as supplied.
+  if (d === 1 && (sheet.file.startsWith('painted/') || sheet.file === 'arcs')) {
+    const cel = detailedFrame(sheet.file,image,cell,sx,sy,sheet.width,sheet.height);
+    g.drawImage(cel,x-sheet.pivotX,y-sheet.pivotY,sheet.width,sheet.height);
+    return true;
+  }
   g.drawImage(image, sx, sy, sheet.width, sheet.height,
     x - sheet.pivotX/d, y - sheet.pivotY/d, sheet.width/d, sheet.height/d);
   return true;

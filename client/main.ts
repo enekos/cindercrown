@@ -250,7 +250,7 @@ $('crtBtn').addEventListener('click', () => {
   $('crtBtn').setAttribute('aria-pressed', String(on));
   remember('cc.crt', on ? '1' : '0');
 });
-if (preference('cc.crt') !== '0') screen.classList.add('crt');
+if (preference('cc.crt') === '1') screen.classList.add('crt');
 $('crtBtn').setAttribute('aria-pressed', String(screen.classList.contains('crt')));
 $('muteBtn').setAttribute('aria-pressed', String(!audio.muted));
 $('muteBtn').addEventListener('click', () => {

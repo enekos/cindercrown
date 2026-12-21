@@ -1,6 +1,7 @@
 import * as C from '../../../shared/constants.ts';
 import { isMount } from '../../../shared/combat.ts';
 import { lookOf } from '../src/costumes.ts';
+import { DETAIL } from '../src/refine.ts';
 import { drawCrab, drawMount, drawWisp } from '../src/creatures.ts';
 import { drawFigure } from '../src/figures.ts';
 import { gather, discharge } from '../src/charges.ts';
@@ -23,7 +24,7 @@ const [cel, g] = makeCanvas(256, 160);
 const [mask, stencil] = makeCanvas(256, 160);
 const pivotX = 128;
 let pivotY = 132;
-let density = 1;
+const density = DETAIL;
 g.imageSmoothingEnabled = false;
 
 interface Entry { name: string; kind: number; sub: number; study?: boolean }
@@ -192,7 +193,6 @@ function choose(): void {
   entry = roster[who.selectedIndex];
   const boss = entry.kind === C.K_BOSS;
   pivotY = boss ? 172 : 132;
-  density = entry.kind===C.K_HERO || entry.kind===C.K_REVENANT ? 3 : 1;
   cel.width = mask.width = pivotX * 2 * density;
   cel.height = mask.height = (pivotY + 28) * density;
   g.imageSmoothingEnabled = false;

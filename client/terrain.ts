@@ -1,3 +1,4 @@
+import { sceneryLayer } from '@cindercrown/sprites';
 import { paintSites } from './sites.ts';
 import { line, mulberry, oval, rect, type Ctx } from '@cindercrown/sprites/pixels';
 import { paintRifts } from './rifts.ts';
@@ -222,7 +223,7 @@ function palace(g: Ctx): void {
   }
 }
 
-export function paintTerrain(g: Ctx, stage: number): void {
+export function paintTerrain(g: Ctx, stage: number): HTMLCanvasElement {
   const r = mulberry(600 + stage);
   const w = g.canvas.width, h = g.canvas.height;
   if (stage === 1) mire(g, r);
@@ -249,4 +250,43 @@ export function paintTerrain(g: Ctx, stage: number): void {
   paintSites(g, stage);
   paintRifts(g, stage, r);
   g.restore();
+  const surface = sceneryLayer(g);
+  patina(surface.getContext('2d')!, stage, r);
+  return surface;
+}
+
+// Local scratches are fixed to the paving, including when a camera move
+// reveals the same stone twice. Draw these at the final resolution.
+function patina(g: Ctx, stage: number, r: Rand) {
+  const {width,height}=g.canvas;
+  const [lit,shade]=[
+    ['#ffbd6650','#32152688'], ['#a7f79962','#09243288'],
+    ['#c5e1fc63','#15183788'], ['#f5fffdb0','#5365a088'],
+    ['#ffb45658','#120f2277'],
+  ][stage];
+  for (let i=0;i<width*.65;i++) {
+    const x=int(r,width), y=int(r,height), n=int(r,11)+3;
+    const dy=int(r,3)-1;
+    if (stage===1 && i%4===0) {
+      // Reeds poke through the banks, away from the centre of the trail.
+      if(y>50 && y<height-50) continue;
+      for(let j=-1;j<2;j++) {
+        const h=4+int(r,12);
+        line(g,shade,x,y,x+j*6,y-h,2);
+        line(g,lit,x-1,y-2,x+j*6,y-h);
+      }
+    } else if (stage===3) {
+      line(g,lit,x,y,x+n,y-1);
+      rect(g,lit,x+2,y-2,2);
+      rect(g,shade,x+n,y+1,4);
+    } else if (stage===4 && i%4===0) {
+      line(g,lit,x,y,x+n,y-5);
+      line(g,lit,x+n,y-5,x+n+6,y-5);
+      line(g,shade,x,y+1,x+n,y-4);
+    } else {
+      line(g,shade,x,y,x+n,y+dy);
+      line(g,lit,x,y+1,x+(n>>1),y+1+dy);
+      rect(g,lit,x+n+2,y+dy,2);
+    }
+  }
 }

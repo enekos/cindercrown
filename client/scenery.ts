@@ -1,9 +1,9 @@
+import { detail, fixtures, wheel } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
 import { swingOf, useTarget } from '../shared/simulation.ts';
 import { traps } from '../shared/encounters.ts';
 import { paintMachine } from './machines.ts';
 import type { Actor, State } from '../shared/types.ts';
-import { PROPS } from './details.ts';
 import { INK, line, oval, pixels, rect, type Ctx } from '@cindercrown/sprites/pixels';
 
 const palette = {
@@ -122,23 +122,6 @@ const barrel = pixels(palette, `
   .dddmddabbdddddddddddabbdddabbabb
   ...ddddabbdkkkkkkkkkkabbbbbbbbbbb
   ......kbb.............bb....bbbb`);
-const wheel = pixels(palette, `
-  ....sssssss
-  ..ssSAAGAAAss
-  .sSAaabbbbaAms
-  .sAabdddddbbAs
-  sAabbdmmmdabbAm
-  sAabdsSSSmdbaAm
-  mAaadsSGgsdaaam
-  mAabdmgggsdbbam
-  mabbdmsasmdbbam
-  mabbbdmmmdbbbam
-  mabbaadddaabbam
-  .maabbbbbbbamm
-  .dmmAaaaaaammd
-  ..dmmaaaaammd
-  ....dmmmmmd`);
-
 const bell = pixels(palette, `
   .....gggg
   ....gGGggb
@@ -221,8 +204,8 @@ function howitzer(g: Ctx, a: Actor, tick: number): void {
   oval(g, '#3c293e', -10, -20, 10, 11);
   oval(g, '#a46042', -11, -21, 8, 9);
   oval(g, '#ffcd70', -13, -25, 4, 3);
-  g.drawImage(barrel, -17, -29, 42, 17);
-  g.drawImage(dragon, 4, -34);
+  detail(g, barrel, -17, -29, 42, 17);
+  detail(g, dragon, 4, -34);
   rect(g, '#ffed87', -11, -32, 4, 2);
   rect(g, '#a45a39', -9, -34, 3, 3);
   if (!a.hp && a.t) {
@@ -252,7 +235,7 @@ function rampart(g: Ctx, hp: number, stage: number): void {
     g.save();
     g.translate(x, 0);
     g.transform(1, 0, -i * .11, 1, 0, 0);
-    g.drawImage(stake, -3, -h, 8, h);
+    detail(g, stake, -3, -h, 8, h);
     rect(g, '#352336', -3, -h + 9, 8, 4);
     rect(g, '#897892', -3, -h + 9, 7, 2);
     rect(g, '#ffe2ac', -1, -h + 9, 2, 2);
@@ -271,7 +254,7 @@ function rampart(g: Ctx, hp: number, stage: number): void {
   }
   rect(g, '#4b2531', -18, -7, 36, 7);
   rect(g, '#bb663a', -18, -7, 36, 2);
-  g.drawImage(shield, -7, -23 + (3 - hp) * 2);
+  detail(g, shield, -7, -23 + (3 - hp) * 2);
   if (hp < 3) line(g, INK, 4, -21, 0, -15);
   for (let i = 0; i < 3; i++) rect(g, i < hp ? '#ffda4e' : INK, -5 + i * 4, -5, 3, 3);
 }
@@ -306,7 +289,7 @@ function shrine(g: Ctx, a: Actor, tick: number, stage: number): void {
   g.save();
   g.translate(0, -29);
   g.rotate(a.t * 0.018 * Math.sin(a.t * 0.52));
-  g.drawImage(bell, -9, 0, 19, 22);
+  detail(g, bell, -9, 0, 19, 22);
   g.restore();
   if (a.hp) {
     oval(g, '#17404a', 0, -40, 6, 6);
@@ -347,7 +330,7 @@ function cage(g: Ctx, a: Actor, tick: number): void {
     rect(g, '#267767', dir * 7 - 1, Math.min(-12, hand), 3, 5);
     rect(g, '#ffc366', dir * 8 - 1, hand - 1, 3, 3);
   }
-  g.drawImage(smith, -6, -22);
+  detail(g, smith, -6, -22);
   g.restore();
   if (!a.hp) return;
   for (const x of [-19, -13, -7, 5, 11, 17]) {
@@ -359,7 +342,13 @@ function cage(g: Ctx, a: Actor, tick: number): void {
   for (const y of [-40, -15]) {
     rect(g, '#342d47', -21, y, 43, 6);
     rect(g, '#8e8da4', -21, y, 43, 2);
-    for (let x = -19; x < 21; x += 8) rect(g, '#ffcf68', x, y + 1, 2, 2);
+    rect(g, '#d6c6ab', -20, y, 40, 1/3);
+    rect(g, '#59536d', -20, y+4, 40, 1/3);
+    for (let x = -19; x < 21; x += 8) {
+      rect(g, INK, x-1/3, y+1, 8/3, 3);
+      rect(g, '#ffb34e', x, y+1, 2, 2);
+      rect(g, '#fff3bb', x, y+1, 4/3, 2/3);
+    }
   }
   for (let i = -4; i <= 4; i++) {
     const y = -17 - Math.abs(i) * 2;
@@ -419,7 +408,7 @@ export function paintProp(g: Ctx, a: Actor, tick: number, stage: number): void {
       g.save();
       g.translate(0, -11);
       if (a.vx) g.rotate(a.t * -0.3 * Math.sign(a.vx));
-      g.drawImage(keg, -9, -11);
+      detail(g, keg, -9, -11);
       rect(g, '#ff531c', 2, -14, 5, 4);
       rect(g, tick & 4 ? '#fff7a4' : '#ffb42c', 4, -16, 1, 6);
       rect(g, '#fff7a4', 2, -13, 5);
@@ -430,10 +419,10 @@ export function paintProp(g: Ctx, a: Actor, tick: number, stage: number): void {
         g.save();
         g.translate(dir * 7, -1);
         g.rotate(dir * 0.53);
-        g.drawImage(crystal, -8, -24, 16, 24);
+        detail(g, crystal, -8, -24, 16, 24);
         g.restore();
       }
-      g.drawImage(crystal, -13, -36, 26, 36);
+      detail(g, crystal, -13, -36, 26, 36);
       rect(g, '#fff', -2, -36 + (tick % 42 >> 1), 4);
       rect(g, '#fff', 0, -38 + (tick % 42 >> 1), 1, 5);
       return;
@@ -441,9 +430,9 @@ export function paintProp(g: Ctx, a: Actor, tick: number, stage: number): void {
     case C.PROP_CANNON: return howitzer(g, a, tick);
     case C.PROP_BELL: return shrine(g, a, tick, stage);
     case C.PROP_CRATE:
-      g.drawImage(PROPS[a.sub], -12, -32, 22, 21);
-      g.drawImage(PROPS[a.sub], 0, -20, 20, 20);
-      g.drawImage(PROPS[a.sub], -19, -18, 19, 19);
+      g.drawImage(fixtures[a.sub], -12, -32, 22, 21);
+      g.drawImage(fixtures[a.sub], 0, -20, 20, 20);
+      g.drawImage(fixtures[a.sub], -19, -18, 19, 19);
       for (let x = -14; x < 5; x++) {
         const edge = x < -8;
         rect(g, x % 5 ? '#206265' : '#1a4351', x, -33, 1, edge ? 13 + x % 4 : 5);
@@ -452,12 +441,12 @@ export function paintProp(g: Ctx, a: Actor, tick: number, stage: number): void {
       if (stage === 3) rect(g, '#edffff', -13, -34, 24, 3);
       return;
     case C.PROP_BARREL:
-      g.drawImage(PROPS[a.sub], 1, -25, 20, 23);
-      g.drawImage(PROPS[a.sub], -15, -20, 20, 21);
+      g.drawImage(fixtures[a.sub], 1, -25, 20, 23);
+      g.drawImage(fixtures[a.sub], -15, -20, 20, 21);
       rect(g, '#ffb452', -10, -21, 10, 2);
       return;
     default: {
-      const sprite = PROPS[a.sub];
+      const sprite = fixtures[a.sub];
       const w = a.sub === C.PROP_CHEST ? 32 : 22;
       const h = a.sub === C.PROP_CHEST ? 24 : 30;
       g.drawImage(sprite, -w / 2, -h, w, h);
@@ -535,7 +524,7 @@ export function dangerZone(g: Ctx, x: number, y: number, kind: number, ticks: nu
   rect(g, '#fff4bd', u - 1, v + 3, 3, 3);
   if (kind === 0 || kind === 3) {
     const sprite = kind === 0 ? fallingSlag : icicle;
-    g.drawImage(sprite, u - (sprite.width >> 1), v - ticks * 5 - sprite.height);
+    detail(g, sprite, u - (sprite.width >> 1), v - ticks * 5 - sprite.height);
   }
   return color;
 }

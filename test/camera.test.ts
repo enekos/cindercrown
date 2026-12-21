@@ -38,3 +38,17 @@ test('the camera tracks depth once per tick and stays level with reduced motion'
   lens.follow(2,600,0,40,true);
   assert.deepEqual([lens.x(10,0),lens.y(10)],far);
 });
+
+test('depth changes cannot jump a whole display pixel in a single quarter-lane step',()=>{
+  const lens=new RoadCamera();
+  lens.follow(0,0,0,1);
+  for(let y=.25;y<=DEPTH;y+=.25) {
+    // At 3x a 60-unit hero is 180 pixels tall before projection.
+    assert.ok(180*(lens.height(y)-lens.height(y-.25)) < 1);
+  }
+  for(let tick=2;tick<=24;tick++) {
+    const horizon=lens.horizon;
+    lens.follow(0,0,DEPTH,tick);
+    assert.ok(Math.abs(lens.horizon-horizon)<=2/3+1e-8);
+  }
+});

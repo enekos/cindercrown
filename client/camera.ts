@@ -1,4 +1,5 @@
 import { VIEW_H, VIEW_W, DEPTH, GROUND_TOP } from '../shared/constants.ts';
+import { DETAIL } from '@cindercrown/sprites/pixels';
 import { laneScale } from '@cindercrown/sprites/motion';
 
 // The back of the road exposes a little of the scenery outside the play area.
@@ -26,7 +27,7 @@ export class RoadCamera {
     this.stage=stage;
     const curve=still ? 0 : Math.sin(cam/235+stage*1.7);
     this.focus=VIEW_W/2+38*curve;
-    this.horizon=horizons[stage]+Math.round(4*curve+(this.tracking-.5)*10);
+    this.horizon=horizons[stage]+Math.round((4*curve+(this.tracking-.5)*10)*DETAIL)/DETAIL;
     this.slope=slopes[stage]+curve*.016;
   }
 
@@ -44,7 +45,7 @@ export class RoadCamera {
   }
 
   height(y:number):number {
-    return Math.round(48*laneScale(y)*(.94+.115*Math.min(1,Math.max(0,y/DEPTH))))/48;
+    return laneScale(y)*(.94+.115*Math.min(1,Math.max(0,y/DEPTH)));
   }
 
   // Inverse mapping selects a single source scanline for each display row.
@@ -54,11 +55,15 @@ export class RoadCamera {
   }
 
   floor(g:CanvasRenderingContext2D, road:HTMLCanvasElement):void {
-    for(let row=this.horizon;row<VIEW_H;row++) {
-      const y=this.lane(row);
-      const left=Math.round(this.x(-MARGIN,y));
-      const right=Math.round(this.x(VIEW_W+MARGIN,y));
-      g.drawImage(road,0,Math.round(y),road.width,1,left,row,right-left,1);
+    g.save();
+    g.scale(1/DETAIL,1/DETAIL);
+    g.imageSmoothingEnabled=true;
+    for(let row=Math.round(this.horizon*DETAIL);row<VIEW_H*DETAIL;row++) {
+      const y=this.lane((row+.5)/DETAIL);
+      const left=Math.round(this.x(-MARGIN,y)*DETAIL);
+      const right=Math.round(this.x(VIEW_W+MARGIN,y)*DETAIL);
+      g.drawImage(road,0,Math.floor(y*DETAIL),road.width,1,left,row,right-left,1);
     }
+    g.restore();
   }
 }

@@ -154,8 +154,9 @@ The `@cindercrown/sprites` workspace owns the drawings, player and workshop. Its
 The four playable heroes and their revenants use the pieces in
 `assets/wardrobe.png`. Change a piece in place, or update its source rectangle
 and registration mark in `src/wardrobe.ts`. In `src/dress.ts`, each arm and leg
-has three joint positions measured on the original drawing. Two drawing units
-equal one texture pixel, and six equal one game unit. Keep the sole at y = 569.
+has three joint positions measured on the original drawing. One drawing unit
+equals one texture pixel, and six equal one game unit. Leave two transparent
+pixels around each part for sampling during rotation. Keep the sole at y = 569.
 The same rig draws selection cards, combat and workshop previews. The baked
 sheets supply the exposure timing and serve as a fallback while the texture
 loads. Custom workshop clips take priority.
@@ -193,7 +194,8 @@ The JSON selects the actor by `kind` and `sub`, then the `action` and zero-based
 `frames` entry is a pair of zero-based cell index (row order) and hold time in 60 Hz ticks.
 `sheet.width` and `sheet.height` measure one cell. `pivotX` and `pivotY` are relative to its top left.
 All four values are texture pixels. `sheet.density` gives the number of texture pixels per
-game unit. It defaults to 1 for existing sheets and is 3 for the new hero exports.
+game unit. It defaults to 1 for existing sheets. Workshop exports use 3 across
+the built-in roster. Imported strips retain their own pixels and use 1.
 For ground attacks and charged releases, `hit` is the zero-based **tick** of impact, including enemy windup. The renderer
 retimes startup and recovery separately to preserve contact when attack speed changes. Movement
 and idle loops repeat. Other clips hold the last frame until the actor changes state. Mounted riders
@@ -202,7 +204,17 @@ and heroes holding pickup weapons use the articulated poses so the equipment sta
 ### Renderer
 
 The game uses a 480×270 playfield with a 1440×810 drawing buffer.
-The characters retain their world coordinates and hitboxes. `packages/sprites/src/pixels.ts` turns palette-keyed rows into cached canvases at startup.
+The characters retain their world coordinates and hitboxes. The renderer samples
+each joint at its actual position and snaps the final foot pivot to the display grid.
+Run `node scripts/stability.mjs` to check two seconds of idle motion per hero in Chrome.
+
+`src/treasure.ts` and `src/fixtures.ts` in the sprites package draw pickups,
+weapons and breakables at three pixels per world unit. For older sheets,
+`src/detail.ts` traces contours one cell at a time and caches up to 16 MiB of
+decoded frames. Native dense sheets and custom clips bypass this pass.
+`client/terrain.ts` adds permanent wear to the paving before projection.
+
+`packages/sprites/src/pixels.ts` turns palette-keyed rows into cached canvases at startup.
 Each character in a row is one pixel and a dot is transparent. Edit the art in `heroes.ts`, `foes.ts`,
 `weapons.ts` and `details.ts`. The HUD uses the rig's head and collar. Lobby icons use the small portraits.
 `expressions.ts` places animated eyes, mouths, ornaments and revenant masks on those drawings.

@@ -1,4 +1,4 @@
-import { drawWeapon, WEAPON_SPRITE } from '@cindercrown/sprites';
+import { DETAIL, drawWeapon, WEAPON_SPRITE } from '@cindercrown/sprites';
 import { line, makeCanvas, mulberry, oval, pixels, rect, type Ctx } from '@cindercrown/sprites/pixels';
 import { rune } from './observatory.ts';
 import * as C from '../shared/constants.ts';
@@ -21,13 +21,14 @@ export const hearthFire = pixels({ d:'#a5263b', o:'#fc5b2b', y:'#ffb632', w:'#ff
   odd..ooo..ddo`);
 
 export function weaponIcon(id: number) {
-  const [canvas,g] = makeCanvas(58,42);
+  const [canvas,g] = makeCanvas(58*DETAIL,42*DETAIL);
+  g.scale(DETAIL,DETAIL);
   const scale = [1,1.25,1,1.15,1.4,2.4,2.5,1.48,1.4,1.15,1.4][id];
   g.translate(29,21);
   g.rotate(-.63);
   g.scale(scale,scale);
   g.translate(-[0,12,12,12,7,10,10,13,14,13,12][id],0);
-  drawWeapon(g,id===6 ? 'bomb' : WEAPON_SPRITE[id],{st:C.ST_FREE, t:0, kind:0},20);
+  drawWeapon(g,WEAPON_SPRITE[id],{st:C.ST_FREE, t:0, kind:0},20);
   return canvas;
 }
 

@@ -1,5 +1,6 @@
 import * as C from '../../../shared/constants.ts';
 import type { Actor } from '../../../shared/types.ts';
+import { equipment } from './treasure.ts';
 import { pixels, INK, line, rect, type Ctx } from './pixels.ts';
 
 const alloy = {
@@ -100,99 +101,14 @@ const scimitar = pixels(alloy, `
   .......g
   .......b`);
 
-const fan = pixels({ ...alloy, r: '#dc1631', R: '#8f1339', o: '#ff5522' }, `
-  ...........wG
-  ..........GgrrG
-  .........GorrroG
-  .......GgoorrrroG
-  ......GorrroGGrroG
-  ......grrGGGwororG
-  .....GroGwGoorroGg
-  ....gRoGgggrrGGrrG
-  ...gGRroorGGGrrroG
-  bbbGGGGGGGGrroorrw
-  .BBgGRroorGGGrrroG
-  ....gRoGgggrrGGrrG
-  .....GroGwGoorroGg
-  ......grrGGGwororG
-  ......GorrroGGrroG
-  .......GgoorrrroG
-  .........GorrroG
-  ..........GgrrG
-  ...........wG`);
-const hook = pixels({ ...alloy, v: '#53882c', V: '#c4fa64' }, `
-  .........V
-  ........VV
-  ....V..VvVw
-  ....vVwvvVw
-  .GgbgGVwVVw
-  ggBbggvvvVw
-  .GgbgBdvvVw
-  ....v.wdvVw
-  ...Vv..dvVw
-  ...VVvvvVw
-  ....Vwww`);
-const fork = pixels({ ...alloy, v: '#a651f3', V: '#ffbcff' }, `
-  .........w
-  .....GggGw
-  ...gGg...V
-  ..Gg..vV..v
-  .Gg..vVwV..V
-  ggG.vVwwwVv
-  BgGg.vVwV..V
-  .BgGg.vV..v
-  ...bgG...V
-  .....ggggG
-  .........w`);
-const drill = pixels({ ...alloy, i: '#48eafa', I: '#196499' }, `
-  .......G.....w
-  ...mhhdg....wi
-  ..mddmGgII.wiiw
-  .mdmmhGghIwiIwiih
-  ghhdhhGgIiiIwiIwiih
-  BdmddhGgiiIwiIwiIiiiw
-  ..ddddGgIIwiIwiIiih
-  ...mhmGgIwiIwiIih
-  ....dmGg...wiIh
-  ....Ddg....iI
-  ....Dg.....I`);
-
 /** Draws along +x from the hand and returns the tip distance for the swing trail. */
 export function drawWeapon(g: Ctx, weapon: string, a: Pick<Actor, 'kind' | 'st' | 't'>, tick: number, drawn = false, extension = 0): number {
+  // Boss and archer masters are also used by the one-pixel sheet painter.
+  if (!a.kind || a.kind===C.K_HERO || a.kind===C.K_PROP) {
+    const reach=equipment(g,weapon,tick,drawn,a.st===C.ST_ATTACK && a.t<4,extension);
+    if (reach !== undefined) return reach;
+  }
   switch (weapon) {
-    case 'fan': {
-      const fold = a.st === C.ST_ATTACK && a.t < 4 ? 6 : 0;
-      g.drawImage(fan, 4, -9 + fold, fan.width, fan.height - 2 * fold);
-      if ((tick >> 2) % 3 === 1) rect(g, '#fffce1', 18, -4, 2, 2);
-      return 22;
-    }
-    case 'hook': {
-      const count = 3 + Math.round(11 * extension);
-      for (let i = 0; i < count; i++) {
-        const x = 6 + i * 4;
-        const y = Math.round(Math.sin(Math.PI * i / count) * (1 - extension) * 6);
-        rect(g, '#334251', x, y - 1, 6, 3);
-        rect(g, i % 2 ? '#f5dc8e' : '#b4cfb5', x, y - 1, 5);
-        rect(g, '#688054', x + 3, y, 2);
-      }
-      g.drawImage(hook, 5 + count * 4, -5);
-      return 16 + count * 4;
-    }
-    case 'rod':
-      rect(g, '#37184d', -8, -1, 34, 3);
-      rect(g, '#baa3e1', -8, -1, 34);
-      for (const x of [-7, 1, 16, 22]) rect(g, '#ffb942', x, -2, 2, 5);
-      g.drawImage(fork, 22, -5);
-      line(g, '#f3a5ff', 30, 0, 35, tick % 5 - 2);
-      rect(g, '#fffcfb', 34, tick % 5 - 2, 2, 2);
-      return 36;
-    case 'drill':
-      g.drawImage(drill, 2, -5);
-      for (let i = 0; i < 3; i++) {
-        const x = 13 + 3 * i + (tick % 3);
-        line(g, '#ffffff', x, i - 2, x - 2, 2 - i);
-      }
-      return 23;
     case 'hammer':
       g.drawImage(hammer, 1, -8);
       return 29;
@@ -220,17 +136,6 @@ export function drawWeapon(g: Ctx, weapon: string, a: Pick<Actor, 'kind' | 'st' 
         rect(g, '#d6d9df', x, 3, 1, 2);
       }
       return 19;
-    case 'emberbrand':
-      g.fillStyle = '#3a2a20'; g.fillRect(5, -1, 3, 3); g.fillStyle = '#f2c14e'; g.fillRect(7, -3, 2, 7);
-      g.fillStyle = '#ff6a2a'; g.fillRect(9, -2, 13, 4);
-      g.fillStyle = '#ffd24a'; g.fillRect(9, -1, 13, 2); g.fillRect(21, -1, 3, 2);
-      if (tick % 3 === 0) { g.fillStyle = '#ffb347'; g.fillRect(11 + (tick % 9), -4, 1, 2); }
-      return 24;
-    case 'skylance':
-      g.fillStyle = '#c8d4e8'; g.fillRect(-8, -1, 40, 2);
-      g.fillStyle = '#9fe8ff'; g.fillRect(30, -3, 8, 6); g.fillRect(37, -2, 4, 4); g.fillRect(40, -1, 3, 2);
-      g.fillStyle = '#ffffff'; g.fillRect(31, -1, 8, 1);
-      return 43;
     case 'maul':
       g.fillStyle = '#5a4030'; g.fillRect(5, -1, 16, 3);
       g.fillStyle = '#70788a'; g.fillRect(17, -8, 10, 16);
@@ -259,14 +164,8 @@ export function drawWeapon(g: Ctx, weapon: string, a: Pick<Actor, 'kind' | 'st' 
       }
       return 16;
     }
-    case 'chakram':
-      g.fillStyle = '#bfeaff'; g.fillRect(6, -4, 8, 2); g.fillRect(6, 3, 8, 2); g.fillRect(5, -3, 2, 7); g.fillRect(13, -3, 2, 7);
-      g.fillStyle = '#ffffff'; g.fillRect(7, -4, 3, 1);
-      return 15;
-    case 'bombhand':
     case 'bomb': {
-      const big = weapon === 'bomb';
-      const r = big ? 5 : 3;
+      const r = 5;
       g.fillStyle = '#2a2a32'; g.fillRect(7, -r, r * 2, r * 2); g.fillRect(6, -r + 1, r * 2 + 2, r * 2 - 2);
       g.fillStyle = '#70788a'; g.fillRect(8, -r + 1, 2, 2);
       g.fillStyle = (tick >> 2) & 1 ? '#ffd24a' : '#ff5a2a'; g.fillRect(7 + r, -r - 3, 2, 3);

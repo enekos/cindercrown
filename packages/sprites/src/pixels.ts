@@ -1,3 +1,4 @@
+export { DETAIL } from './refine.ts';
 export type Ctx = CanvasRenderingContext2D;
 export const INK = '#160f23';
 

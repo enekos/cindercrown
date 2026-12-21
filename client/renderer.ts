@@ -1,7 +1,7 @@
 import * as C from '../shared/constants.ts';
 import { boonLevel, boonOption, byId, isFoe, isMount } from '../shared/simulation.ts';
 import type { Actor, Item, Player, RevenantInfo, RosterEntry, State } from '../shared/types.ts';
-import { apparition, field, fork, invite, seal, wake, CLASS_COLORS, ELEMENT_COLORS, partyFace, gather, discharge, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
+import { DETAIL, detail, drop, treasure, apparition, field, fork, invite, seal, wake, CLASS_COLORS, ELEMENT_COLORS, partyFace, gather, discharge, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
   bridle, drawWeapon, drawWisp, lookOf, preloadSheets, spark } from '@cindercrown/sprites';
 import { INK, makeCanvas, outline, pixels, rect } from '@cindercrown/sprites/pixels';
 import { strideTicks, travelAngle, turnStep } from '@cindercrown/sprites/motion';
@@ -49,21 +49,14 @@ const HEART = pixels({ r: '#ee4658', h: '#ffac90', d: '#ad2851' }, `
   .rrrrd.
   ..rrd..
   ...d...`);
-const FLASK = pixels({ h: '#fff5c3', r: '#ff5b24', o: '#ffa326' }, `
-  .hhh.
-  ..h..
-  .hhh.
-  oohho
-  rhoor
-  rrrrr
-  .rrr.`);
-// The world stays in 480 × 270 units. A separate dense scratch pair keeps
-// the heroes' fine pixel grid intact through outlines, lighting and depth.
-const DETAIL = 3;
-const SPR_W = 280;
-const SPR_H = 236;
-const OX = 140;
-const OY = 172;
+// Every sprite shares the 1440 × 810 art grid. Small props use a smaller
+// surface at the same density to bound the cost of the silhouette passes.
+function snap(x: number) { return Math.round(x*DETAIL)/DETAIL; }
+function layers(width: number, height: number, floor: number) {
+  const [spr, sp] = makeCanvas(width*DETAIL, height*DETAIL);
+  const [sil, sl] = makeCanvas(width*DETAIL, height*DETAIL);
+  return { spr, sp, sil, sl, width, height, ox: width/2, oy: floor };
+}
 
 const WEAPON_COLOR = ['', '#ff8a3a', '#9fe8ff', '#c8c8d8', '#c9a15a', '#bfeaff', '#ff5a4a',
   '#ff9c2d', '#daff70', '#e7a5ff', '#65f3ff'];
@@ -75,19 +68,16 @@ export class Renderer {
   private main: CanvasRenderingContext2D;
   private g: CanvasRenderingContext2D;
   private h: CanvasRenderingContext2D;
-  private standard = [makeCanvas(SPR_W, SPR_H), makeCanvas(SPR_W, SPR_H)];
-  private detailed = [makeCanvas(SPR_W * DETAIL, SPR_H * DETAIL), makeCanvas(SPR_W * DETAIL, SPR_H * DETAIL)];
-  private spr = this.standard[0][0];
-  private sp = this.standard[0][1];
-  private sil = this.standard[1][0];
-  private sl = this.standard[1][1];
-  private density = 1;
+  private small = layers(152, 116, 88);
+  private large = layers(280, 236, 172);
+  private layer = this.large;
+  private get sp() { return this.layer.sp; }
   private amb = new Ambience();
   private lens = new RoadCamera();
   private magic = new Magic();
-  private road = makeCanvas(C.VIEW_W+2*MARGIN,C.VIEW_H-C.GROUND_TOP)[1];
+  private road = makeCanvas((C.VIEW_W+2*MARGIN)*DETAIL,(C.VIEW_H-C.GROUND_TOP)*DETAIL)[1];
   private still = window.matchMedia('(prefers-reduced-motion: reduce)');
-  private backdrops = new Map<number, Backdrop>();
+  private stageArt?: { stage:number; layers:Backdrop };
   private particles: Particle[] = [];
   private floaters: Floater[] = [];
   private bursts: Burst[] = [];
@@ -466,12 +456,9 @@ export class Renderer {
   }
 
   private backdrop(stage: number): Backdrop {
-    let b = this.backdrops.get(stage);
-    if (!b) {
-      b = buildBackdrop(stage);
-      this.backdrops.set(stage, b);
-    }
-    return b;
+    // The full-resolution road and near layers belong to the current stage.
+    if (this.stageArt?.stage!==stage) this.stageArt={stage,layers:buildBackdrop(stage)};
+    return this.stageArt.layers;
   }
 
   draw(view: View): void {
@@ -480,7 +467,7 @@ export class Renderer {
     const s = view.state;
     const g = this.main;
     this.g = g;
-    const cam = Math.round(s.camX);
+    const cam = snap(s.camX);
     const b = this.backdrop(s.stage);
     const hero = byId(s,s.players.find(p=>p.slot===view.you)?.actor ?? 0);
     const lens=this.lens;
@@ -496,12 +483,13 @@ export class Renderer {
     g.drawImage(b.sky, 0, 0);
     if (this.amb.sky(g, s.stage, this.frame)) this.flashScreen = Math.max(this.flashScreen, 3);
     g.translate(sx, sy);
-    g.drawImage(b.far, -Math.round(cam * FAR), Math.round(tilt*.2));
-    g.drawImage(b.mid, -Math.round(cam * MID), Math.round(tilt*.53));
-    g.drawImage(b.near, -Math.round(cam * NEAR), tilt);
+    g.drawImage(b.far, -snap(cam * FAR), snap(tilt*.2));
+    g.drawImage(b.mid, -snap(cam * MID), snap(tilt*.53), b.mid.width/DETAIL,b.mid.height/DETAIL);
+    g.drawImage(b.near, -snap(cam * NEAR), tilt, b.near.width/DETAIL,b.near.height/DETAIL);
     const road=this.road;
     road.setTransform(1,0,0,1,0,0);
-    road.drawImage(b.ground,-cam,0);
+    road.drawImage(b.ground,-Math.round(cam*DETAIL),0);
+    road.scale(DETAIL,DETAIL);
     road.translate(MARGIN,-C.GROUND_TOP);
     shimmer(road,s.stage,cam,s.tick);
     animateRifts(road, s.stage, cam, this.frame);
@@ -511,7 +499,7 @@ export class Renderer {
     pylonArcs(g,s,cam,lens);
     g.save();
     g.translate(0,tilt);
-    slag(g, Math.round(cam * NEAR), this.frame, b.ladles);
+    slag(g, snap(cam * NEAR), this.frame, b.ladles);
     g.restore();
     g.save();
     if (s.stage===4) g.translate(0,tilt);
@@ -652,32 +640,30 @@ export class Renderer {
     }
   }
 
-  /** Paint into the scratch sprite, then stamp it with a one-pixel outline (and optional tint). */
-  private begin(dense = false): void {
-    const pair = dense ? this.detailed : this.standard;
-    [this.spr, this.sp] = pair[0];
-    [this.sil, this.sl] = pair[1];
-    const d = this.density = dense ? DETAIL : 1;
-    this.sp.setTransform(d, 0, 0, d, 0, 0);
-    this.sp.clearRect(0, 0, SPR_W, SPR_H);
-    this.sp.translate(OX, OY);
-    this.sp.imageSmoothingEnabled = false;
+  private begin(large = false): void {
+    this.layer = large ? this.large : this.small;
+    const { sp, width, height, ox, oy } = this.layer;
+    sp.setTransform(DETAIL, 0, 0, DETAIL, 0, 0);
+    sp.clearRect(0, 0, width, height);
+    sp.translate(ox, oy);
+    sp.imageSmoothingEnabled = false;
     this.g = this.sp;
   }
 
   private tone(color: string): void {
     this.sp.globalCompositeOperation = 'source-atop';
-    rect(this.sp, color, -OX, -OY, SPR_W, SPR_H);
+    const { width, height, ox, oy } = this.layer;
+    rect(this.sp, color, -ox, -oy, width, height);
     this.sp.globalCompositeOperation = 'source-over';
   }
 
   private tint(color: string): void {
-    const sl = this.sl;
+    const { sl, spr, sil } = this.layer;
     sl.globalCompositeOperation = 'copy';
-    sl.drawImage(this.spr, 0, 0);
+    sl.drawImage(spr, 0, 0);
     sl.globalCompositeOperation = 'source-in';
     sl.fillStyle = color;
-    sl.fillRect(0, 0, this.sil.width, this.sil.height);
+    sl.fillRect(0, 0, sil.width, sil.height);
     sl.globalCompositeOperation = 'source-over';
   }
 
@@ -685,9 +671,11 @@ export class Renderer {
     const g = this.main;
     this.g = g;
     g.save();
+    const { spr, sil, width, height, ox, oy } = this.layer;
     g.translate(x,y);
     g.scale(scale,scale);
-    this.tint(edge);
+    g.imageSmoothingEnabled = true;
+    this.tint(altitude === undefined ? edge : OUTLINE);
     if (altitude !== undefined) {
       // The ground projection follows the actual pose, including raised
       // weapons and mounts. The shadow stays on the road during a jump.
@@ -695,34 +683,35 @@ export class Renderer {
       g.globalAlpha = .38 * alpha * Math.max(.25,1-altitude/105);
       g.translate(-altitude*.29,altitude/scale);
       g.transform(1,0,.37,.24,0,0);
-      g.drawImage(this.sil,-OX,-OY,SPR_W,SPR_H);
+      g.drawImage(sil,-ox,-oy,width,height);
       g.restore();
+      if (edge !== OUTLINE) this.tint(edge);
     }
     g.globalAlpha = alpha;
-    outline(g, this.sil, -OX, -OY, this.density);
+    outline(g, sil, -ox, -oy, DETAIL);
     if (altitude !== undefined && !frozen) {
       // Pick out the top edges facing the stage lights.
       this.tint(scale < 1 ? '#abc3ff' : '#ffcc74');
       g.globalAlpha = .29 * alpha;
-      g.drawImage(this.sil,1-OX,-1-OY,SPR_W,SPR_H);
+      g.drawImage(sil,1/DETAIL-ox,-1/DETAIL-oy,width,height);
       g.globalAlpha = alpha;
     }
     const spill=this.still.matches ? undefined : this.magic.light(x,y-17*scale);
     if(spill) {
       this.tint(spill.color);
       g.globalAlpha=spill.alpha*alpha;
-      g.drawImage(this.sil,spill.x*2-OX,spill.y*2-OY,SPR_W,SPR_H);
+      g.drawImage(sil,spill.x*2-ox,spill.y*2-oy,width,height);
       g.globalAlpha=alpha;
     }
-    g.drawImage(this.spr, -OX, -OY,SPR_W,SPR_H);
+    g.drawImage(spr, -ox, -oy,width,height);
     if(spill && !frozen) {
       g.globalAlpha=.16*spill.alpha*alpha;
-      g.drawImage(this.sil,-OX,-OY,SPR_W,SPR_H);
+      g.drawImage(sil,-ox,-oy,width,height);
     }
     if (frozen) {
       this.tint('#aee4ff');
       g.globalAlpha = 0.6 * alpha;
-      g.drawImage(this.sil, -OX, -OY,SPR_W,SPR_H);
+      g.drawImage(sil, -ox, -oy,width,height);
     }
     g.restore();
   }
@@ -734,15 +723,15 @@ export class Renderer {
     const wy = a.y + (off?.y ?? 0);
     const wz = a.z + (off?.z ?? 0);
     const scale = this.lens.height(wy);
-    const x = Math.round(this.lens.x(wx-cam,wy));
+    const x = snap(this.lens.x(wx-cam,wy));
     const ground = this.lens.y(wy);
     if (x < -120 || x > C.VIEW_W + 90) return;
     const g = this.main;
     if (isMount(a.kind)) {
       this.drawShadow(x, wy, wz, 15*scale);
-      this.begin();
+      this.begin(true);
       drawMount(this.sp, a);
-      this.stamp(x, Math.round(ground - Math.max(0, wz)), OUTLINE, false, 1, scale, wz);
+      this.stamp(x, snap(ground - Math.max(0, wz)), OUTLINE, false, 1, scale, wz);
       return;
     }
     if (a.kind === C.K_CRAB) {
@@ -750,21 +739,21 @@ export class Renderer {
       this.begin();
       drawCrab(this.sp, a);
       if (a.flash > 2) this.tone('#ffffffaf');
-      this.stamp(x, Math.round(ground), OUTLINE, false, 1, scale, 0);
+      this.stamp(x, snap(ground), OUTLINE, false, 1, scale, 0);
       return;
     }
     if (a.kind === C.K_PROP) {
       // Rails and linked pylons must line up with their world-space marks.
       const propScale = a.sub === C.PROP_SAW ? this.lens.width(wy) : scale;
       this.drawShadow(x, wy, 0, (a.sub >= C.PROP_BARRIER ? 18 : 10)*propScale);
-      this.begin();
+      this.begin(a.sub === C.PROP_SAW);
       if (a.sub===C.PROP_PAYROLL || a.sub===C.PROP_MORTAR) crawler(this.sp,a);
       else paintProp(this.sp, a, s.tick, s.stage);
       if (a.flash > 3 || (!a.hp && (a.sub === C.PROP_KEG || a.sub === C.PROP_CRYSTAL) && (a.t & 4))) this.tone('#ffffffb0');
       if (!a.hp && (a.sub === C.PROP_BELL || a.sub === C.PROP_CANNON) && !a.t) this.tone('#30233977');
       const obscures = a.sub !== C.PROP_SPIKES && !(a.sub === C.PROP_CAGE && !a.hp) && s.actors.some(v => v.kind === C.K_HERO &&
         Math.abs(v.x - a.x) < (a.sub >= C.PROP_BARRIER ? 25 : 16) && v.y < a.y && a.y - v.y + v.z < 42);
-      this.stamp(x + (a.flash > 0 ? (a.flash & 1 ? 1 : -1) : 0), Math.round(ground), OUTLINE, false, obscures ? 0.47 : 1, propScale);
+      this.stamp(x + (a.flash > 0 ? (a.flash & 1 ? 1 : -1) : 0), snap(ground), OUTLINE, false, obscures ? 0.47 : 1, propScale);
       if (a.sub === C.PROP_CRYSTAL || (a.hp && a.sub === C.PROP_BELL)) {
         this.amb.glow(g, x, ground - 18, 23, a.sub === C.PROP_CRYSTAL ? '#46deff' : '#76ff91', 0.35);
       }
@@ -776,12 +765,12 @@ export class Renderer {
       this.drawWisp(a, x, Math.round(ground - wz), s, scale);
       return;
     }
-    const blink = a.kind === C.K_HERO && a.inv > 0 && a.st !== C.ST_DOWN && a.st !== C.ST_ROLL && (s.tick & 3) < 2;
+    const protectedHero = a.kind === C.K_HERO && a.inv > 0 && a.st !== C.ST_DOWN && a.st !== C.ST_ROLL;
     const mount = byId(s, a.mount);
     const look = lookOf(a);
     if (a.st !== C.ST_FALL) this.drawShadow(x, wy, wz, scale * (mount ? 20 : 10 * look.scale + 4));
     if (a.st === C.ST_DEAD && a.t > 30 && (a.t & 3) < 2) return;
-    const footY = Math.round(ground - wz);
+    const footY = snap(ground - wz);
     const p = a.kind === C.K_HERO ? s.players.find((q) => q.slot === a.slot) : undefined;
 
     if (a.kind === C.K_REVENANT && this.frame % 2 === 0) {
@@ -808,12 +797,14 @@ export class Renderer {
         g.save();
         g.translate(Math.round(this.lens.x(wx-cam-a.vx*lag,wy-a.vy*lag)), Math.round(this.lens.y(wy-a.vy*lag)-wz));
         g.scale(trail,trail);
-        g.drawImage(this.sil,-OX,-OY,SPR_W,SPR_H);
+        g.imageSmoothingEnabled = true;
+        const { sil, ox, oy, width, height } = this.layer;
+        g.drawImage(sil,-ox,-oy,width,height);
         g.restore();
       }
       g.globalAlpha = 1;
     }
-    this.begin(a.kind === C.K_HERO || a.kind === C.K_REVENANT);
+    this.begin(true);
     const angle = this.seen.get(a.id)!.angle;
     const pose = a.st === C.ST_FREE && angle !== travelAngle(a)
       ? { ...a, vx: Math.abs(angle) === 2 ? 0 : a.face, vy: Math.sign(angle)*.6 } : a;
@@ -830,12 +821,14 @@ export class Renderer {
       g.rect(0, 0, C.VIEW_W, ground + 2);
       g.clip();
     }
-    const edge = a.kind === C.K_REVENANT ? '#ec37cc' : a.kind === C.K_BOSS && a.sub === 4 ? '#5a1408' : OUTLINE;
+    // Spawn protection glows at the silhouette. Pulsing the whole body
+    // exposed the outline and road through the face every other frame.
+    const edge = protectedHero ? '#7cb2c4' : a.kind === C.K_REVENANT ? '#ec37cc' : a.kind === C.K_BOSS && a.sub === 4 ? '#5a1408' : OUTLINE;
     const flash = a.flash > 2 || (a.kind === C.K_BOMBER && a.st === C.ST_WINDUP && (a.t & 7) < 3);
     if (flash || a.kind === C.K_REVENANT) {
       this.tone(flash ? '#fffaffb0' : '#69149b80');
     }
-    this.stamp(x, footY, edge, a.frz > 0, blink ? 0.78 : 1, scale, clip ? undefined : Math.max(0,wz));
+    this.stamp(x, footY, edge, a.frz > 0, 1, scale, clip ? undefined : Math.max(0,wz));
     if (a.st===C.ST_CHARGE || a.st===C.ST_RELEASE) {
       g.save();
       g.translate(x,footY);
@@ -885,7 +878,7 @@ export class Renderer {
     const g = this.main;
     const scale = it.kind===C.IT_SPELL || it.kind===C.IT_RITUAL || it.kind===C.IT_HAZARD ||
       it.kind===C.IT_MAGMA ? this.lens.width(it.y) : this.lens.height(it.y);
-    const x = Math.round(this.lens.x(it.x-cam,it.y)), y = Math.round(this.lens.y(it.y));
+    const x = snap(this.lens.x(it.x-cam,it.y)), y = snap(this.lens.y(it.y));
     g.save();
     g.translate(x,y);
     g.scale(scale,scale);
@@ -897,49 +890,35 @@ export class Renderer {
   private paintItem(s: State, it: Item, cam: number): void {
     const g = this.main;
     this.g = g;
-    const x = Math.round(this.lens.x(it.x-cam,it.y));
-    const y = Math.round(this.lens.y(it.y) - it.z);
+    const x = snap(this.lens.x(it.x-cam,it.y));
+    const y = snap(this.lens.y(it.y) - it.z);
     if (x < -120 || x > C.VIEW_W + 120) return;
-    const bob = it.z > 0 ? 0 : Math.round(Math.sin((s.tick + it.id * 9) * 0.12));
+    g.imageSmoothingEnabled = true;
+    const bob = it.z > 0 ? 0 : Math.sin((s.tick + it.id * 9) * 0.12);
     if (it.kind === C.IT_FLASK) {
       this.drawShadow(x, it.y, it.z, 4);
       this.amb.glow(g, x, y - 4, 10, 'rgba(255,140,60,0.6)', 0.6);
-      g.fillStyle = OUTLINE; g.fillRect(x - 4, y - 8 + bob, 8, 8); g.fillRect(x - 2, y - 10 + bob, 4, 3);
-      g.fillStyle = '#ffd9a0'; g.fillRect(x - 1, y - 9 + bob, 2, 2);
-      g.fillStyle = '#ff7a2a'; g.fillRect(x - 3, y - 7 + bob, 6, 6);
-      g.fillStyle = '#ffd24a'; g.fillRect(x - 2, y - 6 + bob, 2, 2);
-      g.fillStyle = '#9a3a10'; g.fillRect(x - 3, y - 2 + bob, 6, 1);
+      drop(g,treasure.flask,x,y+bob);
     } else if (it.kind === C.IT_BREAD) {
       this.drawShadow(x, it.y, it.z, 5);
-      g.fillStyle = OUTLINE; g.fillRect(x - 6, y - 7, 12, 8);
-      g.fillStyle = '#c98a4a'; g.fillRect(x - 5, y - 5, 10, 5);
-      g.fillStyle = '#e8b878'; g.fillRect(x - 4, y - 6, 8, 2);
-      g.fillStyle = '#8a5a2a'; g.fillRect(x - 2, y - 5, 1, 2); g.fillRect(x + 1, y - 5, 1, 2);
+      drop(g,treasure.loaf,x,y);
     } else if (it.kind === C.IT_SHARD) {
       this.drawShadow(x, it.y, it.z, 5);
-      const b = Math.round(Math.sin(s.tick * 0.1) * 2) - 6;
+      const b = Math.sin(s.tick * 0.1) * 2 - 6;
       this.amb.glow(g, x, y - 4 + b, 18, 'rgba(255,90,220,0.7)', 0.8);
-      g.fillStyle = (s.tick >> 3) & 1 ? '#ff7be8' : '#f2c14e';
-      g.fillRect(x - 1, y - 8 + b, 2, 12); g.fillRect(x - 2, y - 6 + b, 4, 8); g.fillRect(x - 3, y - 4 + b, 6, 4);
-      g.fillStyle = '#ffffff'; g.fillRect(x - 1, y - 5 + b, 1, 3);
+      drop(g,treasure.shard,x,y+b+4);
       if (this.frame % 6 === 0) this.particles.push({ x: it.x + (Math.random() - 0.5) * 10, y: it.y, z: it.z + 6, vx: 0, vy: 0, vz: 0.5, life: 0, max: 30, color: '#ff7be8', size: 1, grav: 0 });
     } else if (it.kind === C.IT_RUNE) {
       this.drawShadow(x, it.y, it.z, 5);
       const el = Math.log2(it.a) | 0;
       const color = ELEMENT_COLORS[el];
-      const b = -5 + Math.round(Math.sin((s.tick + it.id * 5) * 0.1) * 2);
+      const b = -5 + Math.sin((s.tick + it.id * 5) * 0.1) * 2;
       this.amb.glow(g, x, y + b - 3, 14, color, 0.7);
-      g.fillStyle = OUTLINE; g.fillRect(x - 5, y - 9 + b, 10, 11);
-      g.fillStyle = '#3a3044'; g.fillRect(x - 4, y - 8 + b, 8, 9);
-      g.fillStyle = color;
-      if (el === 0) { g.fillRect(x - 2, y - 3 + b, 4, 2); g.fillRect(x - 1, y - 6 + b, 2, 3); }
-      else if (el === 1) { g.fillRect(x - 1, y - 7 + b, 2, 6); g.fillRect(x - 2, y - 4 + b, 4, 3); }
-      else if (el === 2) { g.fillRect(x, y - 7 + b, 2, 3); g.fillRect(x - 2, y - 5 + b, 3, 2); g.fillRect(x - 1, y - 3 + b, 2, 3); }
-      else { g.fillRect(x - 3, y - 4 + b, 6, 1); g.fillRect(x, y - 7 + b, 1, 7); g.fillRect(x - 2, y - 6 + b, 1, 1); g.fillRect(x + 2, y - 2 + b, 1, 1); g.fillRect(x + 2, y - 6 + b, 1, 1); g.fillRect(x - 2, y - 2 + b, 1, 1); }
+      drop(g,treasure.glyphs[el],x,y+b+3);
     } else if (it.kind === C.IT_WEAPON) {
       this.drawShadow(x, it.y, it.z, 8);
       const color = WEAPON_COLOR[it.a];
-      const b = -8 + Math.round(Math.sin((s.tick + it.id * 5) * 0.08) * 2);
+      const b = -8 + Math.sin((s.tick + it.id * 5) * 0.08) * 2;
       this.amb.glow(g, x, y + b, 16, color, 0.55);
       g.save();
       g.translate(x - 8, y + b);
@@ -966,21 +945,28 @@ export class Renderer {
         rect(g, '#7f6880', x - 3, y - 4, 6, 4);
         rect(g, '#fff5db', x - 2, y - 4, 3, 2);
       } else if (it.a === C.PR_ARROW) {
-        g.fillStyle = it.c === 0 ? '#fff2c0' : '#ff8a8a'; g.fillRect(x - 6 * dir - (dir < 0 ? 0 : 0), y - 1, 10 * dir, 1);
-        g.fillStyle = '#dfe6f0'; g.fillRect(x + 3 * dir, y - 2, 2, 3);
-        g.fillStyle = 'rgba(255,255,255,0.3)'; g.fillRect(x - 14 * dir, y - 1, 8 * dir, 1);
+        g.save();
+        g.translate(x,y);
+        g.scale(dir/DETAIL,1/DETAIL);
+        const fletching = it.c === 0 ? '#fff2c0' : '#ff7765';
+        rect(g,'#ffffff50',-42,-2,24,2);
+        rect(g,INK,-19,-3,32,5);
+        rect(g,fletching,-19,-2,32,2);
+        for (let i=0;i<5;i++) {
+          rect(g,fletching,-19+i,i-5,6);
+          rect(g,fletching,-19+i,3-i,6);
+          rect(g,'#e1faff',7+i,i-5,2,9-2*i);
+        }
+        rect(g,'#ffffff',7,-2,8,2);
+        g.restore();
       } else if (it.a === C.PR_CHAKRAM) {
         this.amb.glow(g, x, y, 14, 'rgba(170,230,255,0.8)', 0.8);
-        g.save(); g.translate(x, y); g.rotate(this.frame * 0.7);
-        g.fillStyle = '#bfeaff'; g.fillRect(-6, -1, 12, 2); g.fillRect(-1, -6, 2, 12);
-        g.fillStyle = '#ffffff'; g.fillRect(-3, -3, 6, 6);
-        g.fillStyle = '#2f8a8a'; g.fillRect(-1, -1, 2, 2);
+        g.save(); g.translate(x, y); g.rotate(it.t * .22);
+        g.drawImage(treasure.ring,-6,-6,12,12);
         g.restore();
         if (this.frame % 2 === 0) this.particles.push({ x: it.x, y: it.y, z: it.z, vx: 0, vy: 0, vz: 0, life: 0, max: 10, color: '#bfeaff', size: 2, grav: 0 });
       } else {
-        g.fillStyle = OUTLINE; g.fillRect(x - 4, y - 4, 8, 8);
-        g.fillStyle = '#2a2a32'; g.fillRect(x - 3, y - 3, 6, 6);
-        g.fillStyle = (this.frame >> 1) & 1 ? '#ffd24a' : '#ff5a2a'; g.fillRect(x, y - 6, 2, 3);
+        g.drawImage(treasure.bomb,x-4.5,y-8,9,12);
         this.particles.push({ x: it.x, y: it.y, z: it.z + 5, vx: 0, vy: 0, vz: 0.3, life: 0, max: 10, color: '#ffb347', size: 1, grav: 0 });
       }
     } else if (it.kind === C.IT_SPELL && it.a >= C.OAK_WARD) {
@@ -1120,10 +1106,10 @@ export class Renderer {
       } else {
         this.text(p.lives > 0 ? 'RETURNING' : 'FALLEN', x + 30, 14, 6, '#ff8a8a', 'left', false);
       }
-      h.drawImage(HEART, x + 94, 15);
+      detail(h, HEART, x + 94, 15);
       this.text(String(p.lives), x + 110, 14, 7, '#ff9399', 'right', false);
       let fx = x + 30;
-      for (let k = 0; k < p.flasks; k++, fx += 5) h.drawImage(FLASK, fx, 22);
+      for (let k = 0; k < p.flasks; k++, fx += 5) h.drawImage(treasure.flask, fx, 22, 5, 7);
       for (let el = 0; el < 4; el++) {
         if (!(p.rune & (1 << el))) continue;
         rect(h, '#473955', fx, 23, 5, 5);
@@ -1315,7 +1301,7 @@ export class Renderer {
         h.strokeStyle = chosen ? '#ffd24a' : '#4a2a44';
         h.lineWidth = chosen ? 2 : 1;
         h.strokeRect(x, 84 + lift, 104, 84);
-        h.drawImage(BOON_ICONS[boon], x + 43, 91 + lift, 18, 18);
+        detail(h, BOON_ICONS[boon], x + 43, 91 + lift, 18, 18);
         this.text(def.name.toUpperCase(), x + 52, 113 + lift, 10, chosen ? '#ffd24a' : '#f4e8d8', 'center', false);
         this.wrap(def.text, x + 52, 129 + lift, 92, 6.5, '#d8c8c0');
         const level = boonLevel(me, boon);

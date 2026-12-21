@@ -1,4 +1,5 @@
 import * as C from '../shared/constants.ts';
+import { sceneryLayer } from '@cindercrown/sprites';
 import { makeCanvas, mulberry } from '@cindercrown/sprites/pixels';
 import { paintTerrain } from './terrain.ts';
 import { MARGIN } from './camera.ts';
@@ -132,7 +133,7 @@ export function buildBackdrop(stage: number): Backdrop {
   const [far, fa] = makeCanvas(def.len * FAR + C.VIEW_W, HORIZON);
   const [mid, mi] = makeCanvas(def.len * MID + C.VIEW_W, HORIZON);
   const [near, ne] = makeCanvas(def.len * NEAR + C.VIEW_W, HORIZON);
-  const [ground, gr] = makeCanvas(def.len + 2*MARGIN, C.VIEW_H - HORIZON);
+  const [, gr] = makeCanvas(def.len + 2*MARGIN, C.VIEW_H - HORIZON);
   const [fore, fo] = makeCanvas(def.len * FORE + C.VIEW_W, C.VIEW_H);
 
   if (stage === 0) {
@@ -324,9 +325,9 @@ export function buildBackdrop(stage: number): Backdrop {
     }
   }
 
-  paintTerrain(gr, stage);
+  const ground = paintTerrain(gr, stage);
   const ladles = paintRoadside(ne, stage, r);
-  return { sky, far, mid, near, ground, fore, ladles };
+  return { sky, far, mid:sceneryLayer(mi), near:sceneryLayer(ne), ground, fore, ladles };
 }
 
 interface Mote { x: number; y: number; v: number; p: number }
