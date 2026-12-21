@@ -39,6 +39,8 @@ const guards: Record<Weapon, Key> = {
   maul: [14, 9, -64, 0, 2, 7], bow: [11, 9, 16, -1, 2, 7],
   emberbrand: [13, 7, -43, 0, 2, 6], skylance: [14, 9, -66, 0, 2, 4],
   chakram: [12, 6, -23, 0, 2, 8], bombhand: [13, 7, -67, 0, 2, 6],
+  fan: [12, 5, -42, -1, 1, 2], hook: [11, 8, 15, 0, 4, 12],
+  rod: [13, 10, -70, 0, 0, 1], drill: [11, 7, -28, 1, 4, 10],
 };
 
 // One sole travels back under load while the other passes the knee. The second

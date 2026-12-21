@@ -1,10 +1,12 @@
 import * as C from '../shared/constants.ts';
 import { boonLevel, boonOption, byId, isFoe, isMount } from '../shared/simulation.ts';
 import type { Actor, Item, Player, RevenantInfo, RosterEntry, State } from '../shared/types.ts';
-import { CLASS_COLORS, ELEMENT_COLORS, HERO_HEADS, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount,
+import { CLASS_COLORS, ELEMENT_COLORS, HERO_HEADS, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
   drawWeapon, drawWisp, lookOf, preloadSheets, spark } from '@cindercrown/sprites';
 import { INK, makeCanvas, outline, pixels, rect } from '@cindercrown/sprites/pixels';
 import { drawRubble } from './sites.ts';
+import { trapFloors } from './machines.ts';
+import { traps } from '../shared/encounters.ts';
 import { animateRifts } from './rifts.ts';
 import { slag } from './roadside.ts';
 import { dangerZone, paintProp, interactionHint, plume } from './scenery.ts';
@@ -46,11 +48,12 @@ const FLASK = pixels({ h: '#fff5c3', r: '#ff5b24', o: '#ffa326' }, `
   rrrrr
   .rrr.`);
 const SPR_W = 280;
-const SPR_H = 206;
+const SPR_H = 236;
 const OX = 140;
-const OY = 136;
+const OY = 172;
 
-const WEAPON_COLOR = ['', '#ff8a3a', '#9fe8ff', '#c8c8d8', '#c9a15a', '#bfeaff', '#ff5a4a'];
+const WEAPON_COLOR = ['', '#ff8a3a', '#9fe8ff', '#c8c8d8', '#c9a15a', '#bfeaff', '#ff5a4a',
+  '#ff9c2d', '#daff70', '#e7a5ff', '#65f3ff'];
 
 export class Renderer {
   private game: HTMLCanvasElement;
@@ -68,7 +71,7 @@ export class Renderer {
   private particles: Particle[] = [];
   private floaters: Floater[] = [];
   private bursts: Burst[] = [];
-  private seen = new Map<number, { hp: number; st: number; atkN: number; kind: number; sub: number; x: number; y: number; z: number; frz: number; buf: number }>();
+  private seen = new Map<number, Pick<Actor, 'hp'|'st'|'atkN'|'kind'|'sub'|'x'|'y'|'z'|'frz'|'buf'|'t'|'face'>>();
   private seenItems = new Map<number, { kind: number; a: number; c: number; x: number; y: number; z: number }>();
   private lastStage = -1;
   private lastPhase = -1;
@@ -179,6 +182,13 @@ export class Renderer {
         }
       } else if (onScreen(a.x)) {
         const lost = p.hp - hp;
+        const trap = a.kind === C.K_PROP && traps[a.sub];
+        if (trap && a.t <= trap.live + trap.warning && p.t > trap.live + trap.warning) play('warn');
+        if (a.kind === C.K_PROP && a.sub === C.PROP_SENTRY && p.face !== a.face) {
+          play('equip');
+          this.spark(a.x, a.y, 22, 16, '#92ffa4', 2);
+          this.floaters.push({ x: a.x, y: C.GROUND_TOP+a.y-42, text: 'ALLIED', life: 0, color: '#91ff97', size: 8 });
+        }
         if (lost > 0 && a.kind !== C.K_CRAB && a.kind !== C.K_PROP) {
           const heavy = lost >= 14 || a.st === C.ST_DOWN;
           play(a.kind === C.K_HERO && a.slot === view.you ? 'hurt' : heavy ? 'heavy' : 'hit');
@@ -195,6 +205,11 @@ export class Renderer {
           if (a.hp > 0) {
             play('hit');
             this.spark(a.x, a.y, 8, 5, '#c9a15a', 2);
+          } else if (a.sub === C.PROP_RACK) {
+            const id = C.RACK_WEAPON[s.stage];
+            play('equip');
+            this.spark(a.x, a.y, 20, 12, WEAPON_COLOR[id], 2.5);
+            this.floaters.push({ x: a.x, y: C.GROUND_TOP+a.y-42, text: C.WEAPONS[id].name.toUpperCase(), life: 0, color: WEAPON_COLOR[id], size: 8 });
           } else if (a.sub === C.PROP_BELL) {
             play('bell');
             this.bursts.push({ kind: 'ring', x: a.x, y: a.y, life: 0, max: 35, color: '#91ff97', r: 82 });
@@ -235,7 +250,7 @@ export class Renderer {
           if (a.st === C.ST_WINDUP && a.kind === C.K_BOMBER) play('fuse');
         }
       }
-      this.seen.set(a.id, { hp, st: a.st, atkN: a.atkN, kind: a.kind, sub: a.sub, x: a.x, y: a.y, z: a.z, frz: a.frz, buf: a.buf });
+      this.seen.set(a.id, { hp, st: a.st, atkN: a.atkN, kind: a.kind, sub: a.sub, x: a.x, y: a.y, z: a.z, frz: a.frz, buf: a.buf, t: a.t, face: a.face });
     }
     for (const [id, p] of this.seen) {
       if (now.has(id)) continue;
@@ -249,7 +264,7 @@ export class Renderer {
           this.spark(p.x, p.y, 18, 20, '#aaffff', 4, 3);
         } else {
           play('break');
-          const debris = p.sub === C.PROP_SPIKES ? '#b794a7' : p.sub === C.PROP_URN ? '#f29278' : '#b56c37';
+          const debris = p.sub === C.PROP_BLOOM ? '#a0eb45' : p.sub >= C.PROP_SPIKES ? '#b794a7' : p.sub === C.PROP_URN ? '#f29278' : '#b56c37';
           this.spark(p.x, p.y, 8, 14, debris, 3, 2.5, 0.25);
           this.spark(p.x, p.y, 8, 6, '#f2c14e', 2, 1.5);
         }
@@ -317,6 +332,14 @@ export class Renderer {
 
   private castFx(it: Item, play: (n: Sfx) => void): void {
     const mask = it.a;
+    if (mask >= C.OAK_WARD) {
+      const cls = C.QUICK_SPELL.indexOf(mask);
+      play((['bell', 'flame', 'storm', 'freeze'] as const)[cls]);
+      this.spark(it.x, it.y, 26, 22, ELEMENT_COLORS[cls], 3, 1.5, .04);
+      this.floaters.push({ x: it.x, y: C.GROUND_TOP+it.y-68, text: C.SPELL_NAMES[mask].toUpperCase(),
+        life: 0, color: ELEMENT_COLORS[cls], size: 9 });
+      return;
+    }
     if (mask & C.EL_STONE) play('quake');
     if (mask & C.EL_FLAME) play('flame');
     if (mask & C.EL_STORM) play('storm');
@@ -363,6 +386,7 @@ export class Renderer {
     g.drawImage(b.ground, -cam, C.GROUND_TOP);
     animateRifts(g, s.stage, cam, this.frame);
     drawRubble(g, s, cam);
+    trapFloors(g, s, cam);
     slag(g, Math.round(cam * NEAR), this.frame, b.ladles);
     this.amb.lights(g, s.stage, this.frame, cam);
     const pit = C.STAGES[s.stage].pits[0];
@@ -383,7 +407,10 @@ export class Renderer {
     this.marker = null;
     for (const entry of list) entry.draw();
     this.g = g;
-    for (const it of s.items) if (it.kind === C.IT_SPELL) this.drawSpell(s, it, cam);
+    for (const it of s.items) {
+      if (it.kind === C.IT_SPELL) this.drawSpell(s, it, cam);
+      if (it.kind === C.IT_ARC) this.bolt(it.x-cam, C.GROUND_TOP+it.y-19, it.vx-cam, C.GROUND_TOP+it.vz-19, '#ee9aff');
+    }
     this.drawBursts(cam);
 
     for (const p of this.particles) {
@@ -514,7 +541,7 @@ export class Renderer {
     const wy = a.y + (off?.y ?? 0);
     const wz = a.z + (off?.z ?? 0);
     const x = Math.round(wx - cam);
-    if (x < -90 || x > C.VIEW_W + 90) return;
+    if (x < -120 || x > C.VIEW_W + 90) return;
     const g = this.main;
     if (isMount(a.kind)) {
       this.drawShadow(x, wy, 0, 15);
@@ -695,7 +722,13 @@ export class Renderer {
     } else if (it.kind === C.IT_PROJ) {
       this.drawShadow(x, it.y, it.z, 3);
       const dir = it.vx >= 0 ? 1 : -1;
-      if (it.a === C.PR_SHOT) {
+      if (it.a >= C.PR_FEATHER) {
+        this.amb.glow(g, x, y, 15, it.a === C.PR_FEATHER ? '#ff9529' : it.a === C.PR_SPARK ? '#e575ff' : '#a6eaff', .65);
+        g.save();
+        g.translate(x, y); g.scale(dir, 1);
+        missile(g, it.a, it.t, !it.c);
+        g.restore();
+      } else if (it.a === C.PR_SHOT) {
         this.amb.glow(g, x, y, 22, '#ff6b22', 0.76);
         rect(g, '#f63a12', x - 29, y - 3, 32, 6);
         rect(g, '#ffce32', x - 22, y - 5, 26, 10);
@@ -722,6 +755,11 @@ export class Renderer {
         g.fillStyle = (this.frame >> 1) & 1 ? '#ffd24a' : '#ff5a2a'; g.fillRect(x, y - 6, 2, 3);
         this.particles.push({ x: it.x, y: it.y, z: it.z + 5, vx: 0, vy: 0, vz: 0.3, life: 0, max: 10, color: '#ffb347', size: 1, grav: 0 });
       }
+    } else if (it.kind === C.IT_SPELL && it.a >= C.OAK_WARD) {
+      g.save();
+      g.translate(x,y);
+      sorcery(g, it.a, it.t, it.vx, true);
+      g.restore();
     } else if (it.kind === C.IT_HAZARD) {
       const gy = C.GROUND_TOP + it.y;
       const color = dangerZone(g, x, gy, it.a, it.t);
@@ -796,6 +834,13 @@ export class Renderer {
     const e = C.SPELL_TICKS[it.a] - it.t;
     const x = it.x - cam;
     const gy = C.GROUND_TOP + it.y;
+    if (it.a >= C.OAK_WARD) {
+      g.save();
+      g.translate(Math.round(x), Math.round(gy));
+      sorcery(g, it.a, it.t, it.vx, false);
+      g.restore();
+      return;
+    }
     const frost = (it.a & C.EL_FROST) !== 0;
     const core = it.a & 7;
     const struck = s.actors.filter((a) => (it.c === 0 ? isFoe(a.kind) : a.kind === C.K_HERO) && a.flash > 3);
@@ -998,10 +1043,17 @@ export class Renderer {
       this.text('GO >>', C.VIEW_W - 12, 120, 14, '#ffd24a', 'right');
     }
     if (s.stage === 0 && s.wave === 0 && s.phase === C.PH_PLAY && s.tick < 750 && !this.touch.matches) {
-      this.text('Arrows / WASD move   J attack   K jump   L magic   U use   I evade', C.VIEW_W / 2, 259, 6, '#ffe5ae', 'center');
+      this.text('WASD move   J attack   K jump   L ritual   Down + L quick spell   U use   I evade', C.VIEW_W / 2, 259, 6, '#ffe5ae', 'center');
     }
     const mine = me ? byId(s, me.actor) : undefined;
     const hint = mine && s.phase <= C.PH_CLEAR && interactionHint(s, mine);
+    if (me && mine && !mine.mount && !hint && s.phase === C.PH_PLAY && me.flasks && me.inp & C.IN_DOWN && mine.st === C.ST_FREE) {
+      const key = this.touch.matches ? 'MAGIC' : navigator.getGamepads?.().some(Boolean) ? 'X' : 'L';
+      const spell = C.QUICK_SPELL[me.cls];
+      if (!s.items.some(it => it.kind === C.IT_SPELL && it.a === spell && it.own === me.slot)) {
+        this.text(key + '  ' + C.SPELL_NAMES[spell].toUpperCase() + '   /   1 FLASK', C.VIEW_W / 2, 49, 7, '#fff3b6', 'center');
+      }
+    }
     if (hint && mine) {
       const pad = navigator.getGamepads?.().some(Boolean);
       const key = pad ? (hint.use ? 'Y' : 'A') : this.touch.matches ? (hint.use ? 'Use' : 'Atk') : (hint.use ? 'U' : 'J');
@@ -1014,6 +1066,15 @@ export class Renderer {
       this.text(label, x, y + 2, 8, '#fff6b8', 'center', false);
     }
     for (const it of s.items) {
+      if (it.kind === C.IT_FLANK && it.t <= C.FLANK_WARNING) {
+        const x = it.vx > 0 ? C.VIEW_W - 34 : 34;
+        const y = Math.round((this.touch.matches ? 77 : 92) + it.y * .84);
+        const name = it.b ? 'RIDER' : it.a === C.K_BOMBER ? 'BOMBER' : it.a === C.K_ARCHER ? 'ARCHER' : 'WISP';
+        const color = it.t < 18 && (it.t & 4) ? '#fffcc0' : '#ff9960';
+        rect(h, '#1a0b22ed', x-28, y, 56, 14);
+        rect(h, color, x-28, y+13, Math.round(56*(1-it.t/C.FLANK_WARNING)), 2);
+        this.text(it.vx > 0 ? '<<  ' + name : name + '  >>', x, y+2, 8, color, 'center', false);
+      }
       if (it.kind !== C.IT_RITUAL) continue;
       const joined = me ? it.c & (1 << me.slot) : 1;
       this.text(`${C.SPELL_NAMES[it.a].toUpperCase()} x${it.b}`, it.x - cam, C.GROUND_TOP + it.y - 52, 7, '#ffffff', 'center');

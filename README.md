@@ -15,8 +15,13 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
 - Five stages, each with its own enemies, hazard and boss: Kilnroad Outskirts, Mirefen Hollow, The Sundered Span,
   Frostspine Pass, Hall of the Cinder Crown. Foes include archers, shield-bearers (block from the front), hexers,
   wisps and bombers.
-- Six pick-up weapons with limited uses (Emberbrand, Skylance, Titan Maul, Hunter's Bow, Rime Chakram, Bomb Satchel),
-  found by smashing barrels, crates, urns and chests. Runes add a second element to your next spell.
+- Watch the edges of the screen during fights. Nine waves call in reinforcements. The name, arrow and
+  countdown tell you who is coming and from which side.
+- Ten limited-use weapons drop from breakable objects. The Sun Fan spreads three burning feathers,
+  the Briar Hook pulls enemies close, the Arc Rod chains lightning between targets and the Hail Drill
+  freezes a whole line. You can also find Emberbrand, Skylance, Titan Maul, Hunter's Bow, Rime Chakram
+  and Bomb Satchel. Press **Use** at the rack near each stage entrance for a weapon and a flask.
+  Each party can claim the rack once.
 - Break cage locks to free a smith for 300 points and a weapon. Smash frost crystals to freeze nearby enemies.
   Fences stop arrows and slow pursuers. Vault or break them. Jump the spikes when they flash, or strike to disarm.
 - Press **U** (Use on touch, Y on a controller) to kick a powder keg, fire a cannon down its lane or ring a bell
@@ -25,10 +30,24 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
 - Boons: after each stage every player picks one of three upgrades (ten boons, three levels each).
 - **Ritual fusion magic.** Magic opens a 2.5 s circle without pausing the fight. Allies who step in and press
   magic add their flasks and their element: fifteen spells from four elements.
+- **Quick spells.** On foot, hold down and tap Magic to spend one flask and keep your rune for a ritual.
+  The Warden's Oak Ward halves damage and blocks arrows and ice bolts. The Ashdancer's Sunbird burns
+  through a lane. The Stormspear's Cyclone gathers and launches foes. The Rimeweaver's Rime Orbit
+  follows you and freezes nearby enemies. Let a quick spell end before casting it again.
 - **Revenants.** When a party wipes, its top scorer is written to D1 and Workers AI names the corrupted version
   (one call per wipe, with a deterministic fallback). The next party on that stage is ambushed by it.
 - **The crown's whisper.** Slain revenants drop cursed shards (faster attacks). If two or more shard-bearers
   reach the end, they get 20 seconds to duel for the crown, or kneel together to break the curse.
+
+## Stage traps
+
+| Stage | What to watch for | How to counter it |
+| --- | --- | --- |
+| Kilnroad Outskirts | Furnace vents flash before they erupt. | Lure enemies into the fire or hit the grate twice to seal it. |
+| Mirefen Hollow | Thorn blooms pull you toward their jaws. | Jump out as the ring shrinks or cut the roots. |
+| The Sundered Span | Saw blades travel out and back along rails. | Jump both passes or smash the drive at the end of the rail. |
+| Frostspine Pass | Dragon sentries fire two freezing bolts in succession. | Press **Use** at a sentry to turn it against your enemies. |
+| Hall of the Cinder Crown | Paired pylons electrify the lane between them. | Break either pylon to cut the link and drop a flask. |
 
 ## Controls
 
@@ -37,7 +56,8 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
 | Move | Arrows or WASD | Left stick or D-pad | Slide the left stick |
 | Attack | J or Z | A | Attack |
 | Jump | K, X or Space | B | Jump |
-| Magic | L or C | X | Magic |
+| Ritual | L or C | X | Magic |
+| Quick spell | Hold ↓ or S and tap L or C | Down + X | Stick down + Magic |
 | Use | U, V or Shift | Y | Use |
 | Evade | I | Right bumper | Roll |
 
@@ -77,6 +97,8 @@ The `@cindercrown/sprites` workspace owns the drawings, player and workshop. Its
   coats, hair and cloth in `silks.ts`. The layers reuse heads and weapons from `src/`.
 - Set the collar, both grips and cloth pose for each attack in `combos.ts` or `rivals.ts`.
   The fifth drawing lands on the hit tick. Edit `effects.ts` for the arc or ground burst.
+- Edit casts and hit reactions in `channel.ts`. Quick spell effects and projectiles are drawn
+  at runtime in `src/sorcery.ts`. The stage machines and their warning marks live in `client/machines.ts`.
 - Edit the mounts, crab and three wisp palettes in `beasts.ts`. `atlas.ts` defines
   the order and holds of the drawings and packs them around a common ground mark.
 
@@ -92,8 +114,9 @@ The game preloads the four heroes and loads other characters on first appearance
    row of equal-sized, right-facing frames with transparency. Check the estimated frame count and foot
    pivot. For a strike, set **Hit frame** to the first drawing that should land, counting from 1.
 2. Click **Save PNG** and **Save frame data** before switching moves. Imported strips keep their source
-   pixels. For original art, the workshop exports an eight-column grid with a 256×160 cell per game tick
-   and the feet at (128, 132). Edit the PNG in a pixel editor. The game adds the exterior outline.
+   pixels. For original art, the workshop exports an eight-column grid with one cell per game tick.
+   Standard cells are 256×160 with feet at (128, 132). Boss cells are 256×200 with feet at (128, 172).
+   Edit the PNG in a pixel editor. The game adds the exterior outline.
 3. Create `packages/sprites/assets/clips/` and put both files there with the same base name, such as
    `sirel-attack-1.png` and `sirel-attack-1.json`. Run `npm run sprites` to check the result, then
    `npm run build` for the game. Restart the watcher after changing sheet files.

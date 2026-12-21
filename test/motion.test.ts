@@ -157,6 +157,15 @@ test('every painted fighter loops in step and exposes the fifth strike drawing o
     for (let sub = 0; sub < count; sub++) {
       const key = kind + '/' + sub + '/';
       assert.ok(clips[key + 'guard/0'].loop);
+      assert.equal(ticks(clips[key + 'recoil/0']), 18);
+      if (combos || kind === C.K_BOSS) {
+        const cast = clips[key + 'cast/0'];
+        assert.equal(ticks(cast), hero ? 20 : 30);
+        assert.ok(!cast.loop);
+      }
+      const { width, height, pivotX, pivotY } = clips[key + 'guard/0'].sheet;
+      assert.ok(Math.max(pivotX, width - pivotX) <= 128, key);
+      assert.ok(pivotY <= (kind === C.K_BOSS ? 172 : 132) && height - pivotY <= 28, key);
       for (const gait of hero ? ['walk', 'run'] : ['walk']) {
         const clip = clips[key + gait + '/0'];
         assert.ok(clip.loop);

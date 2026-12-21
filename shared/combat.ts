@@ -9,7 +9,7 @@ export function boonLevel(p: Player, boon: number): number {
   return (p.boons >>> (boon * 2)) & 3;
 }
 
-export interface Swing { dmg: [number, number, number]; reach: number; depth: number; ticks: number; burn: number; heavy: boolean; kind: string }
+export interface Swing { dmg: [number, number, number]; reach: number; depth: number; ticks: number; burn: number; heavy: boolean; kind: C.WeaponDef['kind'] }
 
 export function swingOf(p: Player): Swing {
   const h = C.HERO[p.cls];

@@ -1,7 +1,8 @@
 import * as C from '../../../shared/constants.ts';
 import type { Actor } from '../../../shared/types.ts';
 
-export const WEAPON_SPRITE = ['', 'emberbrand', 'skylance', 'maul', 'bow', 'chakram', 'bombhand'] as const;
+export const WEAPON_SPRITE = ['', 'emberbrand', 'skylance', 'maul', 'bow', 'chakram', 'bombhand',
+  'fan', 'hook', 'rod', 'drill'] as const;
 export type Weapon = 'hammer' | 'sabres' | 'spear' | 'glaive' | 'blade' | 'claws' | 'club' | 'staff' |
   'greataxe' | 'bomb' | Exclude<typeof WEAPON_SPRITE[number], ''>;
 

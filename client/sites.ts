@@ -114,7 +114,7 @@ export function drawRubble(g: Ctx, s: State, cam: number): void {
     if (s.actors.some(v => v.kind === C.K_PROP && v.sub === type && v.x === x && v.y === y &&
         (type !== C.PROP_CAGE || v.hp))) continue;
     const u = x - cam, v = C.GROUND_TOP + y;
-    const metal = type === C.PROP_CAGE || type === C.PROP_SPIKES;
+    const metal = type === C.PROP_CAGE || (type >= C.PROP_SPIKES && type !== C.PROP_BLOOM);
     const highlight = metal ? '#9a939f' : type === C.PROP_CRYSTAL ? '#89eaff' : '#dd9458';
     const base = metal ? '#584762' : type === C.PROP_CRYSTAL ? '#2b729c' : '#803e32';
     const r = mulberry(x);

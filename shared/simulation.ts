@@ -1,6 +1,7 @@
 import * as C from './constants.ts';
 import type { Actor, Item, Player, State } from './types.ts';
 import { boonLevel, isMount, swingOf } from './combat.ts';
+import { crosses, inRadius, pairedPylon, sawOffset, traps } from './encounters.ts';
 export { boonLevel, isMount, swingOf, type Swing } from './combat.ts';
 
 export function rnd(s: State): number {
@@ -81,6 +82,12 @@ function spawnProps(s: State, previous = -Infinity): void {
     a.sub = type;
     a.hp = a.maxHp = type === C.PROP_CHEST || type === C.PROP_BARRIER ? 3 : type === C.PROP_CAGE ? 2 : 1;
     if (type === C.PROP_SPIKES) a.t = C.SPIKE_PERIOD;
+    const trap = traps[type];
+    if (trap) {
+      a.hp = a.maxHp = trap.hp;
+      a.t = trap.period;
+      if (type === C.PROP_SENTRY) a.face = -1;
+    }
   }
 }
 
@@ -173,6 +180,17 @@ function dropWeapon(s: State, x: number, y: number): void {
 // crystals keep a short fuse so a chain reaction travels across the screen.
 function breakProp(s: State, v: Actor, slot: number): void {
   v.lastHit = slot;
+  if (traps[v.sub]) {
+    if (v.sub === C.PROP_PYLON) {
+      const partner = pairedPylon(s.actors, v);
+      if (partner) {
+        partner.kind = 0;
+        drop(s, C.IT_FLASK, v.x, (v.y + partner.y) / 2);
+      }
+    }
+    v.kind = 0;
+    return;
+  }
   if (v.sub === C.PROP_KEG || v.sub === C.PROP_CRYSTAL) {
     v.t = v.sub === C.PROP_KEG ? 15 : 8;
     return;
@@ -205,8 +223,49 @@ function breakProp(s: State, v: Actor, slot: number): void {
   }
 }
 
+function updateTrap(s: State, a: Actor): void {
+  const { period, warning, live } = traps[a.sub];
+  if (--a.t <= 0) {
+    a.t = period;
+    a.atkN = (a.atkN + 1) & 255;
+  }
+  if (a.t > live + warning || s.phase !== C.PH_PLAY) return;
+  if (a.sub === C.PROP_SENTRY) {
+    if (a.t === live || a.t === live - 12) {
+      const friendly = a.face > 0;
+      shoot(s, a, C.PR_ICICLE, friendly ? 14 : 6, friendly ? 0 : 1, a.lastHit, 3.2);
+    }
+    return;
+  }
+  if (a.t > live && a.sub !== C.PROP_BLOOM) return;
+  const link = a.sub === C.PROP_PYLON ? pairedPylon(s.actors, a) : undefined;
+  if (a.sub === C.PROP_PYLON && (!link || link.y < a.y)) return;
+  for (const v of targetsOf(s, 2)) {
+    const dx = v.x - a.x, dy = Math.abs(v.y - a.y);
+    const dir = dx < 0 ? -1 : 1;
+    if (a.sub === C.PROP_VENT) {
+      if (v.z < 34 && Math.abs(dx) <= 17 && dy <= 10 && damage(s, v, 8, 1, dir, a, -1)) {
+        v.burn = Math.max(v.burn, 60);
+      }
+    } else if (a.sub === C.PROP_BLOOM && v.z < 8) {
+      if (a.t > live) {
+        if (!v.inv && v.st === C.ST_FREE && inRadius(a, v, 58)) pull(a, v, .52);
+      } else if (inRadius(a, v, 29)) damage(s, v, 13, 2, dir, a, -1);
+    } else if (a.sub === C.PROP_SAW) {
+      if (v.z < 14 && dy <= 9 && Math.abs(dx - sawOffset(a.t)) <= 11) {
+        damage(s, v, 12, 2, a.t > live / 2 ? 1 : -1, a, -1);
+      }
+    } else if (link && Math.abs(dx) <= 8 && v.y >= a.y - 4 && v.y <= link.y + 4 && v.z < 21) {
+      damage(s, v, 14, 2, dir, a, -1);
+    }
+  }
+}
+
 function updateProp(s: State, a: Actor): void {
-  if (a.x < s.camX - 80) { a.kind = 0; return; }
+  // Keep the entire moving blade in play as its drive scrolls off the left edge.
+  const margin = a.sub === C.PROP_SAW ? 112 : 80;
+  if (a.x < s.camX - margin) { a.kind = 0; return; }
+  if (traps[a.sub]) return updateTrap(s, a);
   if (a.t === 0) return;
   a.t--;
   if (a.sub === C.PROP_SPIKES) {
@@ -267,7 +326,8 @@ function damage(s: State, v: Actor, dmg: number, kb: number, dir: number, src: A
     return true;
   }
   if (v.kind === C.K_PROP) {
-    if (v.sub === C.PROP_CANNON || v.sub === C.PROP_BELL) return false;
+    if (v.sub === C.PROP_CANNON || v.sub === C.PROP_BELL || v.sub === C.PROP_RACK) return false;
+    if (v.sub === C.PROP_SENTRY && v.face > 0) return false;
     v.flash = 6;
     if (--v.hp <= 0) breakProp(s, v, slot);
     return true;
@@ -281,6 +341,7 @@ function damage(s: State, v: Actor, dmg: number, kb: number, dir: number, src: A
   }
   const p = playerOf(s, slot);
   if (p && src && src.kind === C.K_HERO) dmg *= 1 + 0.15 * boonLevel(p, C.BOON_MIGHT);
+  if (v.kind === C.K_HERO && warded(s, v)) dmg *= .5;
   if (v.frz > 0) {
     dmg *= 1.5;
     if (kb === 2) v.frz = 0;
@@ -352,7 +413,7 @@ function damage(s: State, v: Actor, dmg: number, kb: number, dir: number, src: A
   return true;
 }
 
-interface StrikeOpts { back?: number; depth?: number; burn?: number; frz?: number }
+interface StrikeOpts { back?: number; depth?: number; burn?: number; frz?: number; hook?: boolean }
 
 function strike(s: State, a: Actor, dmg: number, reach: number, kb: number, slot: number, o: StrikeOpts = {}): number {
   const back = o.back ?? 6;
@@ -367,6 +428,9 @@ function strike(s: State, a: Actor, dmg: number, reach: number, kb: number, slot
       hits++;
       if (o.burn) v.burn = Math.max(v.burn, o.burn);
       if (o.frz) freeze(v, o.frz);
+      if (o.hook && dx > 23 && v.st === C.ST_HURT && !v.mount && v.kind !== C.K_BRUTE && v.kind !== C.K_BOSS) {
+        v.vx = -a.face * Math.min(10, (dx - 18) / 5.4);
+      }
     }
   }
   return hits;
@@ -454,6 +518,19 @@ function startAttackHero(a: Actor, p: Player): void {
 
 function doMagic(s: State, a: Actor, p: Player): void {
   if (p.flasks < 1) return;
+  if (p.inp & C.IN_DOWN && !a.mount && s.phase !== C.PH_DUEL) {
+    const spell = C.QUICK_SPELL[p.cls];
+    if (s.items.some(it => it.kind === C.IT_SPELL && it.a === spell && it.own === p.slot)) return;
+    const it = newItem(s, C.IT_SPELL, a.x, a.y);
+    it.a = spell;
+    it.t = C.SPELL_TICKS[spell];
+    it.own = p.slot;
+    it.vx = a.face;
+    p.flasks--;
+    a.st = C.ST_CAST;
+    a.t = a.run = a.vx = a.vy = 0;
+    return;
+  }
   const elements = (1 << p.cls) | p.rune;
   const power = p.flasks + boonLevel(p, C.BOON_ALCHEMY);
   for (const it of s.items) {
@@ -491,7 +568,8 @@ export function useTarget(s: State, a: Actor): Item | Actor | undefined {
   return s.items.find(it => it.kind === C.IT_WEAPON && it.z <= 6 && Math.abs(it.x - a.x) < 16 && Math.abs(it.y - a.y) < 11)
     ?? s.actors.find(m => isMount(m.kind) && !m.rider && Math.abs(m.x - a.x) < 28 && Math.abs(m.y - a.y) < 14)
     ?? s.actors.find(v => v.kind === C.K_PROP && v.hp > 0 && Math.abs(v.x - a.x) < 26 && Math.abs(v.y - a.y) < 14 &&
-      (v.sub === C.PROP_CANNON || v.sub === C.PROP_BELL || v.sub === C.PROP_KEG));
+      (v.sub === C.PROP_CANNON || v.sub === C.PROP_BELL || v.sub === C.PROP_KEG ||
+       v.sub === C.PROP_RACK || (v.sub === C.PROP_SENTRY && v.face < 0)));
 }
 
 function useAction(s: State, a: Actor, p: Player): void {
@@ -515,6 +593,15 @@ function useAction(s: State, a: Actor, p: Player): void {
     target.st = C.ST_FREE;
     a.mount = target.id;
     a.run = 0;
+  } else if (target.sub === C.PROP_SENTRY) {
+    target.face = 1;
+    target.lastHit = p.slot;
+    target.t = traps[target.sub].live + 12;
+  } else if (target.sub === C.PROP_RACK) {
+    p.wpn = C.RACK_WEAPON[s.stage];
+    p.uses = C.WEAPONS[p.wpn].uses;
+    p.flasks = Math.min(C.MAX_FLASKS, p.flasks + 1);
+    target.hp = 0;
   } else {
     target.hp = 0;
     target.lastHit = p.slot;
@@ -531,7 +618,7 @@ function useAction(s: State, a: Actor, p: Player): void {
   }
 }
 
-function shoot(s: State, a: Actor, type: number, dmg: number, team: number, slot: number, speed: number, dy = 0): void {
+function shoot(s: State, a: Actor, type: number, dmg: number, team: number, slot: number, speed: number, dy = 0): Item {
   const it = newItem(s, C.IT_PROJ, a.x + a.face * 12, Math.max(0, Math.min(C.DEPTH, a.y + dy)));
   it.z = a.z + 16;
   it.vx = a.face * speed;
@@ -540,12 +627,7 @@ function shoot(s: State, a: Actor, type: number, dmg: number, team: number, slot
   it.c = team;
   it.own = slot;
   if (type === C.PR_BOMB) it.vz = 3.6;
-}
-
-function spendWeapon(p: Player): void {
-  if (!p.wpn) return;
-  if (p.uses > 0) p.uses--;
-  if (p.uses === 0) p.wpn = 0;
+  return it;
 }
 
 function tapDirection(pressed: number): number {
@@ -555,7 +637,7 @@ function tapDirection(pressed: number): number {
 function wantsRoll(a: Actor, pressed: number): boolean {
   if (a.st !== C.ST_FREE || a.mount || a.frz || a.hitstop) return false;
   const tap = tapDirection(pressed);
-  return !!(pressed & C.IN_EVADE) || (Math.abs(tap) === 2 && a.tapDir === tap && a.tapT > 1);
+  return !!(pressed & C.IN_EVADE) || (!(pressed & C.IN_MAGIC) && Math.abs(tap) === 2 && a.tapDir === tap && a.tapT > 1);
 }
 
 function updateHero(s: State, a: Actor, p: Player): void {
@@ -638,7 +720,14 @@ function updateHero(s: State, a: Actor, p: Player): void {
       if (a.t === hitT) {
         const finisher = a.combo === 2;
         const might = 1 + 0.15 * boonLevel(p, C.BOON_MIGHT);
-        if (sw.kind === 'bow') {
+        if (sw.kind === 'fan') {
+          for (const spread of [-1, 0, 1]) {
+            const feather = shoot(s, a, C.PR_FEATHER, sw.dmg[a.combo] * might * .55, 0, p.slot, 5, spread * 4);
+            feather.vz = spread * .75; // fan spreads across the lane, at constant height
+          }
+        } else if (sw.kind === 'rod' || sw.kind === 'drill') {
+          shoot(s, a, sw.kind === 'rod' ? C.PR_SPARK : C.PR_DRILL, sw.dmg[a.combo] * might, 0, p.slot, 6);
+        } else if (sw.kind === 'bow') {
           shoot(s, a, C.PR_ARROW, sw.dmg[a.combo] * might, 0, p.slot, 6.5);
           if (finisher) {
             shoot(s, a, C.PR_ARROW, sw.dmg[0] * might, 0, p.slot, 6.5, -12);
@@ -670,12 +759,16 @@ function updateHero(s: State, a: Actor, p: Player): void {
           }
           if (!thrown) {
             const rime = a.sub === C.CLS_RIME && finisher && !p.wpn;
-            strike(s, a, sw.dmg[a.combo], sw.reach, finisher || sw.heavy ? 2 : 1, p.slot, { depth: sw.depth, burn: sw.burn, frz: rime ? 50 : 0 });
+            strike(s, a, sw.dmg[a.combo], sw.reach, finisher || sw.heavy ? 2 : 1, p.slot,
+              { depth: sw.depth, burn: sw.burn, frz: rime ? 50 : 0, hook: sw.kind === 'hook' && !finisher });
           }
         }
-        spendWeapon(p);
+        // Keep the weapon's timing through recovery. Switching to a slower
+        // default weapon here could trigger a second contact in this swing.
+        if (p.uses > 0) p.uses--;
       }
       if (a.t >= dur) {
+        if (!p.uses) p.wpn = 0;
         if (a.buf && a.combo < 2) {
           a.combo++;
           a.t = 0;
@@ -1208,7 +1301,7 @@ function spawnFoe(s: State, kind: number, side: number, depth: number, i: number
   return a;
 }
 
-function pull(it: Item, v: Actor, force: number): void {
+function pull(it: Pick<Item, 'x' | 'y'>, v: Actor, force: number): void {
   if (v.kind === C.K_BOSS) force *= 0.4;
   const dx = it.x - v.x;
   const dy = it.y - v.y;
@@ -1217,8 +1310,42 @@ function pull(it: Item, v: Actor, force: number): void {
   v.y += Math.abs(dy) < force * 0.5 ? dy : Math.sign(dy) * force * 0.5;
 }
 
-function updateSpell(s: State, it: Item): void {
+function warded(s: State, target: Pick<Item, 'x' | 'y'>): boolean {
+  return s.items.some(it => it.kind === C.IT_SPELL && it.a === C.OAK_WARD && inRadius(it, target, 62));
+}
+
+type Origins = ReadonlyMap<Actor, number> | undefined;
+
+function quickSpell(s: State, it: Item, elapsed: number, origins: Origins): void {
+  if (it.a === C.OAK_WARD) return;
+  if (it.a === C.RIME_ORBIT) {
+    const caster = byId(s, playerOf(s, it.own)?.actor ?? 0);
+    if (!caster || !caster.hp) { it.kind = 0; return; }
+    it.x = caster.x;
+    it.y = caster.y;
+    if (elapsed % 45 !== 10) return;
+  }
+  if (elapsed < 6) return;
+  if (it.a === C.SUNBIRD) it.x += it.vx * 5;
+  if (it.a === C.CYCLONE && elapsed < 70) it.x += it.vx * 1.5;
+  for (const v of targetsOf(s, 0)) {
+    const dir = v.x < it.x ? -1 : 1;
+    if (it.a === C.SUNBIRD) {
+      if (Math.abs(v.y - it.y) <= 21 && crosses(it.x, it.vx * 5, v.x, origins?.get(v)) &&
+          damage(s, v, 19, 1, it.vx, null, it.own)) v.burn = Math.max(v.burn, 120);
+    } else if (it.a === C.CYCLONE && inRadius(it, v, 69)) {
+      if (it.t > 14) pull(it, v, 2.4);
+      if (it.t === 14) damage(s, v, 16, 2, dir, null, it.own);
+      else if (it.t > 14 && elapsed % 20 === 0) damage(s, v, 3, 0, dir, null, it.own);
+    } else if (it.a === C.RIME_ORBIT && inRadius(it, v, 47)) {
+      if (damage(s, v, 5, 1, dir, null, it.own)) freeze(v, 28);
+    }
+  }
+}
+
+function updateSpell(s: State, it: Item, origins: Origins): void {
   const e = C.SPELL_TICKS[it.a] - it.t;
+  if (it.a >= C.OAK_WARD) return quickSpell(s, it, e, origins);
   const power = it.b;
   const team = it.c;
   const slot = team === 0 ? it.own : -1;
@@ -1330,7 +1457,30 @@ function updateSpell(s: State, it: Item): void {
   }
 }
 
-function updateProjectile(s: State, it: Item): void {
+// Draw only the actual hops made by the bolt. The short-lived endpoints
+// travel in snapshots, so clients never have to guess which target was next.
+function arcChain(s: State, it: Item, first: Actor): void {
+  let from = first;
+  const visited = new Set([first.id]);
+  for (let hop = 0; hop < 2; hop++) {
+    let next: Actor | undefined, nearest = Infinity;
+    for (const v of targetsOf(s, 0)) {
+      if (visited.has(v.id) || !inRadius(from, v, 98)) continue;
+      const d = Math.abs(v.x - from.x) + 2 * Math.abs(v.y - from.y);
+      if (d < nearest) { next = v; nearest = d; }
+    }
+    if (!next) break;
+    const arc = newItem(s, C.IT_ARC, from.x, from.y - from.z);
+    arc.vx = next.x;
+    arc.vz = next.y - next.z;
+    arc.t = 12;
+    damage(s, next, it.b * (hop ? .5 : .75), 1, next.x < from.x ? -1 : 1, null, it.own);
+    visited.add(next.id);
+    from = next;
+  }
+}
+
+function updateProjectile(s: State, it: Item, origins: Origins): void {
   it.t++;
   it.x += it.vx;
   const dir = it.vx >= 0 ? 1 : -1;
@@ -1343,7 +1493,12 @@ function updateProjectile(s: State, it: Item): void {
     }
     return;
   }
-  if (it.a === C.PR_ARROW && it.c === 1) {
+  if (it.a === C.PR_FEATHER) {
+    it.y += it.vz;
+    if (it.y < 0 || it.y > C.DEPTH || it.t > 42) { it.kind = 0; return; }
+  }
+  if ((it.a === C.PR_ARROW || it.a === C.PR_ICICLE) && it.c === 1) {
+    if (warded(s, it)) { it.kind = 0; return; }
     const cover = s.actors.find(v => isBarrier(v) && Math.abs(v.x - it.x) < 10 && Math.abs(v.y - it.y) < 10);
     if (cover) {
       damage(s, cover, 1, 0, dir, null, -1);
@@ -1352,13 +1507,14 @@ function updateProjectile(s: State, it: Item): void {
     }
   }
   const ts = targetsOf(s, it.c, true);
-  if (it.a === C.PR_SHOT) {
+  if (it.a === C.PR_SHOT || it.a === C.PR_DRILL) {
     // Sweep the lane once, independent of how many actors overlap one another.
+    const drill = it.a === C.PR_DRILL;
     for (const v of ts) {
-      if (v.x <= it.x - it.vx || v.x > it.x || Math.abs(v.y - it.y) > 19 || v.z > 34) continue;
-      damage(s, v, it.b, 2, dir, null, it.own);
+      if (!crosses(it.x, it.vx, v.x, origins?.get(v)) || Math.abs(v.y - it.y) > (drill ? 10 : 19) || v.z > 34) continue;
+      if (damage(s, v, it.b, drill ? 1 : 2, dir, null, it.own) && drill) freeze(v, 38);
     }
-    if (it.x > s.camX + C.VIEW_W + 30) it.kind = 0;
+    if (it.x < s.camX - 30 || it.x > s.camX + C.VIEW_W + 30) it.kind = 0;
     return;
   }
   if (it.a === C.PR_CHAKRAM) {
@@ -1376,6 +1532,9 @@ function updateProjectile(s: State, it: Item): void {
   for (const v of ts) {
     if (Math.abs(v.x - it.x) < 9 && Math.abs(v.y - it.y) < 9 && Math.abs(v.z + 16 - it.z) < 28) {
       if (damage(s, v, it.b, 1, dir, null, it.own)) {
+        if (it.a === C.PR_FEATHER) v.burn = Math.max(v.burn, 60);
+        if (it.a === C.PR_ICICLE) freeze(v, 24);
+        if (it.a === C.PR_SPARK) arcChain(s, it, v);
         it.kind = 0;
         return;
       }
@@ -1384,9 +1543,18 @@ function updateProjectile(s: State, it: Item): void {
   if (it.t > 80 || it.x < s.camX - 40 || it.x > s.camX + C.VIEW_W + 40) it.kind = 0;
 }
 
-function updateItems(s: State): void {
+function updateItems(s: State, origins: Origins): void {
   for (const it of s.items) {
     switch (it.kind) {
+      case C.IT_ARC:
+        if (--it.t <= 0) it.kind = 0;
+        break;
+      case C.IT_FLANK:
+        if (--it.t <= 0) {
+          spawnFoe(s, it.a, it.vx, it.y, 0, it.b);
+          it.kind = 0;
+        }
+        break;
       case C.IT_FLASK:
       case C.IT_BREAD:
       case C.IT_SHARD:
@@ -1411,7 +1579,7 @@ function updateItems(s: State): void {
         }
         break;
       case C.IT_SPELL:
-        updateSpell(s, it);
+        updateSpell(s, it, origins);
         if (--it.t <= 0) it.kind = 0;
         break;
       case C.IT_MAGMA:
@@ -1430,7 +1598,7 @@ function updateItems(s: State): void {
         if (--it.t <= 0) it.kind = 0;
         break;
       case C.IT_PROJ:
-        updateProjectile(s, it);
+        updateProjectile(s, it, origins);
         break;
       case C.IT_HAZARD:
         if (--it.t <= 0) {
@@ -1555,6 +1723,18 @@ function director(s: State): void {
       if (wave && s.camX + C.VIEW_W >= wave.x - 1) {
         s.locked = 1;
         wave.foes.forEach(([kind, side, depth, mountKind], i) => spawnFoe(s, kind, side, depth, i, mountKind ?? 0));
+        if (wave.flank) {
+          const [delay, ...flank] = wave.flank;
+          const mirror = rnd(s) < .5 ? 1 : -1;
+          flank.forEach(([kind, side, y, mount], i) => {
+            const dir = side * mirror;
+            const cue = newItem(s, C.IT_FLANK, s.camX + (dir > 0 ? C.VIEW_W - 12 : 12), y);
+            cue.t = delay + 18 * i;
+            cue.a = kind;
+            cue.b = mount ?? 0;
+            cue.vx = dir;
+          });
+        }
         const rev = s.revs[s.stage];
         if (s.wave === C.revenantWave(s.stage) && rev.cls && !(s.revSlain & (1 << s.stage))) {
           const hunter = rev.style === C.STYLE_MOUNT_HUNTER;
@@ -1562,7 +1742,7 @@ function director(s: State): void {
           r.sub = (rev.cls - 1) % C.CLASS_COUNT;
         }
       }
-    } else if (!s.actors.some((a) => isFoe(a.kind))) {
+    } else if (!s.actors.some((a) => isFoe(a.kind)) && !s.items.some(it => it.kind === C.IT_FLANK)) {
       s.locked = 0;
       if (wave.crab) {
         const crab = newActor(s, C.K_CRAB, s.camX + C.VIEW_W + 20, C.DEPTH / 2);
@@ -1579,8 +1759,26 @@ function director(s: State): void {
       const heroes = s.actors.filter((a) => a.kind === C.K_HERO && a.hp > 0);
       if (heroes.length) {
         const h = heroes[Math.floor(rnd(s) * heroes.length)];
-        const n = s.stage >= 3 ? 3 : 2;
-        for (let i = 0; i < n; i++) hazard(s, h.x + (rnd(s) - 0.5) * 150, rnd(s) * C.DEPTH, s.stage, stage.hazard.dmg, 2, 70 + i * 12);
+        // Distinct patterns leave an escape lane. Keep edge markers apart
+        // so a clamped pattern cannot stack several blasts on a corner.
+        const x = Math.max(s.camX + 80, Math.min(s.camX + C.VIEW_W - 80, h.x));
+        const y = Math.max(19, Math.min(C.DEPTH - 19, h.y));
+        const mark = (dx: number, dy: number, delay: number) =>
+          hazard(s, x + dx, y + dy, s.stage, stage.hazard!.dmg, 2, delay);
+        if (s.stage === 1) {
+          mark(-31, -8, 62); mark(31, 8, 86);
+        } else if (s.stage === 2) {
+          const dir = h.face;
+          for (let i = -1; i <= 1; i++) mark(i * 52 * dir, i * 16, 68 + i * 15);
+        } else if (s.stage === 3) {
+          for (const dx of [-60, 60]) mark(dx, 0, 60);
+          mark(0, 0, 90);
+        } else {
+          for (const side of [-1, 1]) {
+            mark(48 * side, 0, 54);
+            mark(0, 17 * side, 84);
+          }
+        }
       }
     }
   } else if (s.phase === C.PH_CLEAR) {
@@ -1661,6 +1859,12 @@ export function step(s: State): void {
     }
   }
 
+  // Compare both ends of a moving target's path against the projectile's
+  // sweep. Only piercing attacks need the pre-movement positions.
+  const sweep = s.items.some(it => it.kind === C.IT_SPELL && it.a === C.SUNBIRD ||
+    it.kind === C.IT_PROJ && (it.a === C.PR_DRILL || it.a === C.PR_SHOT));
+  const origins = sweep ? new Map<Actor, number>() : undefined;
+  if (origins) for (const a of s.actors) origins.set(a, a.x);
   const n = s.actors.length;
   for (let i = 0; i < n; i++) {
     const a = s.actors[i];
@@ -1708,10 +1912,13 @@ export function step(s: State): void {
     }
   }
 
-  updateItems(s);
+  updateItems(s, origins);
   director(s);
 
-  for (const p of s.players) p.prev = p.inp;
+  for (const p of s.players) {
+    p.prev = p.inp;
+    if (p.wpn && !p.uses && byId(s, p.actor)?.st !== C.ST_ATTACK) p.wpn = 0;
+  }
   s.actors = s.actors.filter((a) => a.kind !== 0);
   s.items = s.items.filter((it) => it.kind !== 0);
 

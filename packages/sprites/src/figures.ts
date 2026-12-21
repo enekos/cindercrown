@@ -229,7 +229,7 @@ function paint(g: Ctx, a: Figure, look: Look, pose: Pose, mounted: boolean, weap
   }
   if (!overhead) arm(g, look, shoulder, x, y, true);
   if (!pose.unarmed && !overhead) {
-    const tip = held(g, a, weapon, x, y, angle, pose.drawn);
+    const tip = held(g, a, weapon, x, y, angle, pose.drawn, pose.contact ? 1 : pose.trail ? .45 : 0);
     trail(g, pose, tick, tip, color);
     if (pose.charge > 0.45 || weapon === 'spear' && (flourish || st === C.ST_FREE && tick % 120 > 102)) {
       glint(g, x + Math.round(Math.cos(angle * rad) * tip), y + Math.round(Math.sin(angle * rad) * tip),
@@ -248,12 +248,12 @@ function paint(g: Ctx, a: Figure, look: Look, pose: Pose, mounted: boolean, weap
   if (kind === C.K_HEXER) glint(g, -12, sway - 2, '#c461ff', 4);
 }
 
-function held(g: Ctx, a: Figure, weapon: Weapon, x: number, y: number, angle: number, drawn: boolean): number {
+function held(g: Ctx, a: Figure, weapon: Weapon, x: number, y: number, angle: number, drawn: boolean, extension = 0): number {
   g.save();
   g.translate(x, y);
   g.rotate(angle * rad);
   g.translate(-6, 0);
-  const reach = drawWeapon(g, weapon, a, a.t, drawn);
+  const reach = drawWeapon(g, weapon, a, a.t, drawn, extension);
   g.restore();
   return reach - 6;
 }

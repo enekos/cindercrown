@@ -1,5 +1,7 @@
 import * as C from '../shared/constants.ts';
 import { useTarget } from '../shared/simulation.ts';
+import { traps } from '../shared/encounters.ts';
+import { paintMachine } from './machines.ts';
 import type { Actor, State } from '../shared/types.ts';
 import { PROPS } from './details.ts';
 import { INK, line, oval, pixels, rect, type Ctx } from '@cindercrown/sprites/pixels';
@@ -409,6 +411,7 @@ function spikes(g: Ctx, t: number): void {
 }
 
 export function paintProp(g: Ctx, a: Actor, tick: number, stage: number): void {
+  if (traps[a.sub] || a.sub === C.PROP_RACK) return paintMachine(g, a, tick, stage);
   switch (a.sub) {
     case C.PROP_CAGE: return cage(g, a, tick);
     case C.PROP_SPIKES: return spikes(g, a.t);
@@ -542,13 +545,16 @@ export function interactionHint(s: State, hero: Actor): { x: number; y: number; 
   const target = useTarget(s, hero);
   if (target) {
     const action = 'own' in target ? 'Take ' + C.WEAPONS[target.a].name : target.kind !== C.K_PROP ? 'Ride'
+      : target.sub === C.PROP_RACK ? C.WEAPONS[C.RACK_WEAPON[s.stage]].name + ' + flask'
+      : target.sub === C.PROP_SENTRY ? 'Turn sentry'
       : target.sub === C.PROP_CANNON ? 'Fire cannon' : target.sub === C.PROP_BELL ? 'Heal party' : 'Kick keg';
     return { x: target.x, y: target.y, action, use: true };
   }
   for (const v of s.actors) {
     if (v.kind !== C.K_PROP || v.hp <= 0 || Math.abs(v.y - hero.y) > 10 || Math.abs(v.x - hero.x) > 28) continue;
-    const action = v.sub === C.PROP_BARRIER ? 'Break fence' : v.sub === C.PROP_CAGE ? 'Free smith'
-      : v.sub === C.PROP_CRYSTAL ? 'Freeze' : v.sub === C.PROP_SPIKES ? 'Disarm' : '';
+    if (v.sub === C.PROP_SENTRY && v.face > 0) continue;
+    const action = traps[v.sub]?.hint ?? (v.sub === C.PROP_BARRIER ? 'Break fence' : v.sub === C.PROP_CAGE ? 'Free smith'
+      : v.sub === C.PROP_CRYSTAL ? 'Freeze' : v.sub === C.PROP_SPIKES ? 'Disarm' : '');
     if (action) return { x: v.x, y: v.y, action, use: false };
   }
 }

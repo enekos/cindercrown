@@ -50,6 +50,12 @@ export const PROP_CAGE = 7;
 export const PROP_CANNON = 8;
 export const PROP_BELL = 9;
 export const PROP_SPIKES = 10;
+export const PROP_VENT = 11;
+export const PROP_BLOOM = 12;
+export const PROP_SAW = 13;
+export const PROP_SENTRY = 14;
+export const PROP_PYLON = 15;
+export const PROP_RACK = 16;
 export const SPIKE_PERIOD = 150;
 export const SPIKE_WARNING = 42;
 export const SPIKE_ACTIVE = 16;
@@ -104,22 +110,36 @@ export const IT_RUNE = 7; // a = element bit; lets one hero bring a second eleme
 export const IT_WEAPON = 8; // a = weapon id; picked up with USE
 export const IT_PROJ = 9; // a = projectile type, b = damage, c = team
 export const IT_HAZARD = 10; // telegraphed strike: a = look, b = damage, c = 1 heroes only, 2 everyone
+export const IT_ARC = 11; // short-lived lightning segment, vx/vz store the other end in world coordinates
+export const IT_FLANK = 12; // scheduled reinforcement, a = foe, b = mount, vx = side
+export const FLANK_WARNING = 72;
 
 export const PR_ARROW = 0;
 export const PR_CHAKRAM = 1;
 export const PR_BOMB = 2;
 export const PR_SHOT = 3;
+export const PR_FEATHER = 4;
+export const PR_SPARK = 5;
+export const PR_DRILL = 6;
+export const PR_ICICLE = 7;
 
 export const EL_STONE = 1;
 export const EL_FLAME = 2;
 export const EL_STORM = 4;
 export const EL_FROST = 8;
+// Keep the low four bits for ritual fusion. Quick spells are standalone.
+export const OAK_WARD = 16;
+export const SUNBIRD = 17;
+export const CYCLONE = 18;
+export const RIME_ORBIT = 19;
+export const QUICK_SPELL = [OAK_WARD, SUNBIRD, CYCLONE, RIME_ORBIT];
 export const SPELL_NAMES = [
   '', 'Quake', 'Flame Tide', 'Magma Fissure', 'Thunder Lash', 'Gravity Well', 'Plasma Storm', 'Cataclysm',
   'Glacier Spikes', 'Avalanche', 'Steamburst', 'Obsidian Rain', 'Stormfrost', 'Shatterfield', 'Aurora Tempest', 'Worldsunder',
+  'Oak Ward', 'Sunbird', 'Cyclone', 'Rime Orbit',
 ];
 // A spell with frost in it runs its three-element base and freezes what it hits.
-export const SPELL_TICKS = [0, 50, 60, 40, 60, 180, 180, 200, 60, 50, 60, 40, 60, 180, 180, 200];
+export const SPELL_TICKS = [0, 50, 60, 40, 60, 180, 180, 200, 60, 50, 60, 40, 60, 180, 180, 200, 300, 68, 105, 180];
 
 export interface WeaponDef {
   name: string;
@@ -128,7 +148,7 @@ export interface WeaponDef {
   reach: number; // 0 keeps the hero's reach
   ticks: number; // 0 keeps the hero's attack time
   depth: number;
-  kind: 'melee' | 'bow' | 'chakram' | 'bomb';
+  kind: 'melee' | 'bow' | 'chakram' | 'bomb' | 'fan' | 'hook' | 'rod' | 'drill';
   burn: number;
   heavy: boolean; // every hit knocks down
 }
@@ -140,7 +160,12 @@ export const WEAPONS: WeaponDef[] = [
   { name: "Hunter's Bow", uses: 36, dmg: 2, reach: 0, ticks: 16, depth: 0, kind: 'bow', burn: 0, heavy: false },
   { name: 'Rime Chakram', uses: 24, dmg: 0, reach: 0, ticks: 18, depth: 0, kind: 'chakram', burn: 0, heavy: false },
   { name: 'Bomb Satchel', uses: 10, dmg: 14, reach: 0, ticks: 20, depth: 0, kind: 'bomb', burn: 0, heavy: false },
+  { name: 'Sun Fan', uses: 18, dmg: 1, reach: 0, ticks: 18, depth: 0, kind: 'fan', burn: 0, heavy: false },
+  { name: 'Briar Hook', uses: 28, dmg: 2, reach: 78, ticks: 16, depth: 12, kind: 'hook', burn: 0, heavy: false },
+  { name: 'Arc Rod', uses: 16, dmg: 4, reach: 0, ticks: 21, depth: 0, kind: 'rod', burn: 0, heavy: false },
+  { name: 'Hail Drill', uses: 18, dmg: 3, reach: 0, ticks: 20, depth: 0, kind: 'drill', burn: 0, heavy: false },
 ];
+export const RACK_WEAPON = [7, 8, 9, 10, 9];
 
 export const BOON_COUNT = 10;
 export const BOON_MAX = 3;
@@ -233,6 +258,7 @@ type Spawn = [kind: number, side: number, depth: number, mount?: number];
 export interface WaveDef {
   x: number; // camera locks when its right edge reaches this
   foes: Spawn[]; // side -1 left, 1 right
+  flank?: [delay: number, ...foes: Spawn[]]; // can arrive from either side
   crab?: boolean; // a hoard crab scuttles through once the wave is cleared
 }
 export interface StageDef {
@@ -251,14 +277,14 @@ export const STAGES: StageDef[] = [
   {
     name: 'Kilnroad Outskirts', boss: 'Kiln Matron Vesh', len: 2100, pits: [], hazard: null,
     props: [
-      [140, 69, PROP_CAGE], [218, 18, PROP_CRATE], [282, 69, PROP_BARRIER], [412, 30, PROP_CANNON], [462, 67, PROP_BARREL], [510, 27, PROP_KEG], [560, 34, PROP_KEG],
+      [140, 69, PROP_CAGE], [184, 20, PROP_RACK], [238, 42, PROP_CRATE], [282, 69, PROP_BARRIER], [335, 24, PROP_VENT], [412, 30, PROP_CANNON], [462, 67, PROP_BARREL], [510, 27, PROP_KEG], [560, 34, PROP_KEG],
       [680, 67, PROP_URN], [755, 26, PROP_BARRIER], [825, 60, PROP_KEG], [879, 52, PROP_KEG], [970, 15, PROP_CAGE],
-      [1090, 64, PROP_BELL], [1180, 18, PROP_SPIKES], [1260, 54, PROP_CRATE], [1340, 31, PROP_CANNON], [1450, 28, PROP_KEG],
-      [1580, 15, PROP_URN], [1680, 66, PROP_BARRIER], [1730, 46, PROP_KEG], [1780, 43, PROP_KEG], [1900, 15, PROP_CHEST], [1990, 68, PROP_BARREL],
+      [1040, 33, PROP_VENT], [1090, 64, PROP_BELL], [1180, 18, PROP_SPIKES], [1260, 54, PROP_CRATE], [1340, 31, PROP_CANNON], [1410, 66, PROP_VENT], [1450, 28, PROP_KEG],
+      [1580, 15, PROP_URN], [1680, 66, PROP_BARRIER], [1730, 46, PROP_KEG], [1780, 43, PROP_KEG], [1840, 66, PROP_VENT], [1900, 15, PROP_CHEST], [1990, 28, PROP_VENT],
     ],
     waves: [
       { x: 620, foes: [[H, 1, 20], [H, 1, 60], [H, -1, 40]] },
-      { x: 1040, foes: [[H, 1, 15], [R, 1, 45], [H, -1, 70], [A, 1, 30]], crab: true },
+      { x: 1040, foes: [[H, 1, 15], [R, 1, 45], [H, -1, 70]], flank: [160, [A, 1, 30]], crab: true },
       { x: 1500, foes: [[R, 1, 40, K_RAM], [H, 1, 70], [H, -1, 20], [B, 1, 50], [M, -1, 60]] },
       { x: 2100, foes: [[K_BOSS, 1, 43], [H, -1, 20], [H, -1, 66]], crab: true },
     ],
@@ -267,17 +293,17 @@ export const STAGES: StageDef[] = [
     name: 'Mirefen Hollow', boss: 'Bog-Mother Ysh', len: 2300, hazard: { every: 420, dmg: 10 },
     pits: [[900, 985, 56, 86], [1480, 1570, 0, 28]],
     props: [
-      [154, 18, PROP_BELL], [229, 66, PROP_URN], [310, 38, PROP_CRYSTAL], [406, 71, PROP_CAGE], [509, 23, PROP_BARRIER],
-      [651, 65, PROP_CRATE], [728, 24, PROP_SPIKES], [838, 52, PROP_KEG], [883, 45, PROP_KEG], [1004, 26, PROP_CRYSTAL],
-      [1150, 30, PROP_URN], [1190, 70, PROP_BARREL], [1290, 43, PROP_BARRIER], [1390, 16, PROP_CAGE], [1490, 65, PROP_CRYSTAL],
+      [154, 18, PROP_BELL], [208, 55, PROP_RACK], [310, 38, PROP_CRYSTAL], [367, 24, PROP_BLOOM], [406, 71, PROP_CAGE], [509, 23, PROP_BARRIER],
+      [651, 65, PROP_CRATE], [728, 24, PROP_SPIKES], [838, 52, PROP_KEG], [883, 45, PROP_KEG], [937, 20, PROP_BLOOM], [1004, 26, PROP_CRYSTAL],
+      [1150, 30, PROP_URN], [1190, 70, PROP_BLOOM], [1290, 43, PROP_BARRIER], [1390, 16, PROP_CAGE], [1440, 48, PROP_BLOOM], [1490, 65, PROP_CRYSTAL],
       [1610, 34, PROP_BELL], [1700, 60, PROP_CRATE], [1790, 26, PROP_KEG], [1840, 34, PROP_KEG], [1920, 69, PROP_SPIKES],
-      [2050, 30, PROP_CHEST], [2110, 62, PROP_URN], [2210, 42, PROP_CRYSTAL],
+      [1990, 40, PROP_BLOOM], [2050, 30, PROP_CHEST], [2110, 62, PROP_URN], [2210, 42, PROP_CRYSTAL], [2260, 61, PROP_BLOOM],
     ],
     waves: [
       { x: 600, foes: [[W, 1, 20], [W, 1, 60], [W, -1, 40], [H, 1, 43], [H, -1, 70]] },
       { x: 1080, foes: [[A, 1, 20], [A, 1, 66], [R, -1, 30], [R, 1, 50], [M, -1, 60]], crab: true },
-      { x: 1560, foes: [[R, 1, 43, K_TOAD], [W, -1, 20], [W, 1, 70], [M, 1, 30], [M, -1, 55], [H, 1, 60]] },
-      { x: 1960, foes: [[B, 1, 43], [A, -1, 20], [A, 1, 70], [W, 1, 30], [W, -1, 60], [W, 1, 50]], crab: true },
+      { x: 1560, foes: [[R, 1, 43, K_TOAD], [W, -1, 20], [W, 1, 70], [H, 1, 60]], flank: [180, [M, 1, 30], [M, -1, 55]] },
+      { x: 1960, foes: [[B, 1, 43], [A, -1, 20], [A, 1, 70]], flank: [145, [W, 1, 30], [W, -1, 60], [W, 1, 50]], crab: true },
       { x: 2300, foes: [[K_BOSS, 1, 43], [H, -1, 25], [H, -1, 62]] },
     ],
   },
@@ -285,17 +311,17 @@ export const STAGES: StageDef[] = [
     name: 'The Sundered Span', boss: 'Span-Warden Orrik', len: 2500, hazard: { every: 300, dmg: 14 },
     pits: [[700, 790, 0, 30], [1250, 1350, 56, 86], [1800, 1880, 0, 26], [1800, 1880, 60, 86]],
     props: [
-      [148, 70, PROP_CRATE], [216, 27, PROP_CANNON], [330, 28, PROP_KEG], [382, 33, PROP_KEG], [459, 66, PROP_BARRIER], [525, 22, PROP_URN],
-      [628, 16, PROP_CAGE], [730, 62, PROP_SPIKES], [855, 34, PROP_CANNON], [950, 65, PROP_CRYSTAL], [1020, 21, PROP_BARRIER],
-      [1130, 70, PROP_BELL], [1220, 26, PROP_URN], [1357, 40, PROP_CRATE], [1460, 66, PROP_BARRIER], [1530, 28, PROP_KEG], [1582, 34, PROP_KEG],
-      [1664, 55, PROP_CANNON], [1770, 14, PROP_SPIKES], [1914, 66, PROP_CAGE], [1988, 41, PROP_KEG],
-      [2090, 62, PROP_BARRIER], [2200, 22, PROP_CHEST], [2290, 52, PROP_CANNON], [2410, 50, PROP_KEG],
+      [148, 63, PROP_RACK], [216, 27, PROP_CANNON], [310, 66, PROP_SAW], [330, 28, PROP_KEG], [382, 33, PROP_KEG], [459, 66, PROP_BARRIER], [525, 22, PROP_URN],
+      [628, 16, PROP_CAGE], [690, 62, PROP_SAW], [855, 34, PROP_CANNON], [950, 65, PROP_CRYSTAL], [1020, 21, PROP_BARRIER],
+      [1130, 70, PROP_BELL], [1220, 26, PROP_URN], [1290, 24, PROP_SAW], [1357, 40, PROP_CRATE], [1460, 66, PROP_BARRIER], [1530, 28, PROP_KEG], [1582, 34, PROP_KEG],
+      [1664, 55, PROP_CANNON], [1770, 14, PROP_SPIKES], [1790, 43, PROP_SAW], [1914, 66, PROP_CAGE], [1988, 41, PROP_KEG],
+      [2090, 62, PROP_BARRIER], [2200, 22, PROP_CHEST], [2290, 52, PROP_CANNON], [2350, 21, PROP_SAW], [2410, 50, PROP_KEG],
     ],
     waves: [
       { x: 600, foes: [[S, 1, 60], [S, 1, 30], [R, -1, 45], [R, -1, 70]] },
-      { x: 1100, foes: [[B, 1, 40], [A, 1, 15], [A, 1, 70], [R, -1, 50, K_RAM]], crab: true },
+      { x: 1100, foes: [[B, 1, 40], [A, 1, 15], [A, 1, 70]], flank: [186, [R, -1, 50, K_RAM]], crab: true },
       { x: 1620, foes: [[S, -1, 30], [S, 1, 60], [B, 1, 20], [R, -1, 70], [A, 1, 43], [R, 1, 43]] },
-      { x: 2040, foes: [[R, 1, 30, K_RAM], [R, -1, 60, K_RAM], [M, 1, 50], [M, 1, 75], [H, -1, 20]], crab: true },
+      { x: 2040, foes: [[R, 1, 30, K_RAM], [M, 1, 50], [M, 1, 75], [H, -1, 20]], flank: [198, [R, -1, 60, K_RAM]], crab: true },
       { x: 2500, foes: [[K_BOSS, 1, 43], [S, -1, 25], [S, -1, 62]] },
     ],
   },
@@ -303,17 +329,17 @@ export const STAGES: StageDef[] = [
     name: 'Frostspine Pass', boss: 'Rime Jarl Hald', len: 2600, hazard: { every: 280, dmg: 14 },
     pits: [[1000, 1090, 0, 30], [1700, 1800, 58, 86]],
     props: [
-      [150, 24, PROP_CRYSTAL], [223, 73, PROP_BARRIER], [314, 38, PROP_CRATE], [394, 19, PROP_CRYSTAL], [485, 68, PROP_CAGE],
-      [595, 28, PROP_URN], [730, 16, PROP_BELL], [820, 66, PROP_CRATE], [932, 33, PROP_SPIKES], [1040, 62, PROP_CRYSTAL],
-      [1150, 38, PROP_CANNON], [1300, 41, PROP_KEG], [1350, 45, PROP_KEG], [1430, 15, PROP_BARRIER], [1530, 61, PROP_CRYSTAL],
+      [150, 24, PROP_CRYSTAL], [216, 52, PROP_RACK], [285, 68, PROP_BARRIER], [394, 19, PROP_SENTRY], [485, 68, PROP_CAGE],
+      [595, 28, PROP_URN], [730, 16, PROP_BELL], [820, 66, PROP_CRATE], [932, 33, PROP_SPIKES], [1040, 62, PROP_SENTRY],
+      [1150, 38, PROP_CANNON], [1230, 67, PROP_SAW], [1300, 41, PROP_KEG], [1350, 45, PROP_KEG], [1430, 15, PROP_BARRIER], [1530, 61, PROP_SENTRY],
       [1650, 36, PROP_CAGE], [1760, 28, PROP_SPIKES], [1900, 30, PROP_CRATE], [2010, 62, PROP_CRYSTAL], [2100, 21, PROP_BELL],
-      [2210, 68, PROP_BARRIER], [2300, 29, PROP_CHEST], [2380, 68, PROP_URN], [2460, 33, PROP_CRYSTAL],
+      [2210, 68, PROP_BARRIER], [2300, 29, PROP_CHEST], [2380, 68, PROP_SENTRY], [2460, 33, PROP_CRYSTAL],
     ],
     waves: [
       { x: 560, foes: [[X, 1, 43], [H, 1, 20], [H, 1, 66], [H, -1, 43], [W, -1, 20], [W, 1, 60]] },
       { x: 1100, foes: [[B, 1, 30], [B, -1, 60], [A, 1, 15], [A, 1, 72], [X, -1, 20]], crab: true },
-      { x: 1640, foes: [[R, 1, 43, K_HOUND], [S, 1, 20], [S, -1, 66], [W, 1, 30], [W, -1, 50], [W, 1, 70]] },
-      { x: 2140, foes: [[X, 1, 20], [X, -1, 66], [B, 1, 43], [M, -1, 30], [M, 1, 60], [R, 1, 75], [R, -1, 15]], crab: true },
+      { x: 1640, foes: [[S, 1, 20], [S, -1, 66], [W, 1, 30], [W, -1, 50], [W, 1, 70]], flank: [150, [R, 1, 43, K_HOUND]] },
+      { x: 2140, foes: [[X, 1, 20], [X, -1, 66], [B, 1, 43], [R, 1, 75], [R, -1, 15]], flank: [210, [M, -1, 30], [M, 1, 60]], crab: true },
       { x: 2600, foes: [[K_BOSS, 1, 43], [X, -1, 43]] },
     ],
   },
@@ -321,17 +347,17 @@ export const STAGES: StageDef[] = [
     name: 'Hall of the Cinder Crown', boss: 'The Crowned Ember', len: 2800, hazard: { every: 240, dmg: 16 },
     pits: [[900, 1000, 30, 56]],
     props: [
-      [148, 69, PROP_CAGE], [220, 21, PROP_URN], [305, 47, PROP_CANNON], [390, 71, PROP_SPIKES], [465, 42, PROP_KEG], [513, 44, PROP_KEG],
-      [640, 43, PROP_CRATE], [750, 17, PROP_BARRIER], [831, 64, PROP_BELL], [950, 16, PROP_SPIKES], [1052, 66, PROP_CRYSTAL],
-      [1190, 27, PROP_CAGE], [1300, 20, PROP_BARREL], [1330, 68, PROP_BARREL], [1430, 41, PROP_CANNON], [1550, 30, PROP_KEG], [1600, 41, PROP_KEG],
+      [148, 69, PROP_CAGE], [200, 21, PROP_RACK], [277, 47, PROP_CANNON], [362, 14, PROP_PYLON], [362, 62, PROP_PYLON], [412, 71, PROP_SPIKES], [465, 42, PROP_KEG], [513, 44, PROP_KEG],
+      [640, 43, PROP_VENT], [750, 17, PROP_BARRIER], [831, 64, PROP_BELL], [950, 16, PROP_SPIKES], [1052, 66, PROP_CRYSTAL],
+      [1190, 27, PROP_CAGE], [1300, 29, PROP_PYLON], [1300, 75, PROP_PYLON], [1430, 41, PROP_CANNON], [1550, 30, PROP_KEG], [1600, 41, PROP_KEG],
       [1740, 63, PROP_BARRIER], [1820, 22, PROP_CRYSTAL], [1900, 43, PROP_CHEST], [2000, 68, PROP_SPIKES], [2100, 30, PROP_CANNON], [2190, 29, PROP_KEG],
-      [2290, 53, PROP_BELL], [2400, 16, PROP_URN], [2400, 72, PROP_URN], [2500, 43, PROP_CRATE], [2600, 18, PROP_SPIKES], [2700, 64, PROP_CRYSTAL],
+      [2290, 53, PROP_BELL], [2400, 16, PROP_PYLON], [2400, 66, PROP_PYLON], [2500, 43, PROP_BLOOM], [2600, 18, PROP_VENT], [2700, 64, PROP_CRYSTAL],
     ],
     waves: [
       { x: 560, foes: [[B, 1, 43], [S, 1, 15], [S, 1, 70], [A, -1, 30], [A, -1, 60]] },
       { x: 1160, foes: [[R, 1, 43, K_TOAD], [R, -1, 43, K_RAM], [R, 1, 20, K_HOUND], [X, -1, 70], [H, 1, 70]], crab: true },
-      { x: 1700, foes: [[B, 1, 25], [B, -1, 60], [M, 1, 60], [M, -1, 25], [M, 1, 43], [W, -1, 43], [W, 1, 15], [W, 1, 75]] },
-      { x: 2240, foes: [[S, 1, 30], [S, -1, 56], [X, 1, 15], [X, -1, 72], [A, 1, 72], [A, -1, 15], [B, 1, 43]], crab: true },
+      { x: 1700, foes: [[B, 1, 25], [B, -1, 60], [W, -1, 43], [W, 1, 15], [W, 1, 75]], flank: [180, [M, 1, 60], [M, -1, 25], [M, 1, 43]] },
+      { x: 2240, foes: [[S, 1, 30], [S, -1, 56], [X, 1, 15], [X, -1, 72], [B, 1, 43]], flank: [210, [A, 1, 72], [A, -1, 15]], crab: true },
       { x: 2800, foes: [[K_BOSS, 1, 43], [B, -1, 43]] },
     ],
   },

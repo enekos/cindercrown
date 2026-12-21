@@ -13,6 +13,7 @@ import { rivals, type Rival } from './rivals.ts';
 import { costume, dyes, ghost, plume, train } from './silks.ts';
 import { boots, type Ramp } from './stances.ts';
 import { stride, type Gait } from './stride.ts';
+import { sigil } from './channel.ts';
 
 const heroes: Rival[] = ['brakka','sirel','oona','ysolde'].map((name, sub) =>
   ({ name, sub, kind: C.K_HERO, colors: dyes[sub], guard: guards[sub], moves: combos[sub] }));
@@ -80,7 +81,8 @@ export function artist(model: Rival) {
   const legScale = look.leg / 22;
   const width = heavy ? 1.15 : hero ? 1 : .84;
 
-  return (g: Ctx, cel: Drawing, n: number, cut?: Cut, gait?: Gait) => {
+  const crest = sigil(model);
+  return (g: Ctx, cel: Drawing, n: number, cut?: Cut | 'cast' | 'recoil', gait?: Gait) => {
     const idle = !cut && !gait;
     const [stance, shift, drop, hand, height, angle, ox, oy, oa, lift] = cel;
     const floating = stance === 'float';
@@ -88,7 +90,8 @@ export function artist(model: Rival) {
     const breathing = idle ? drift[n] : gait && floating ? drift[Math.floor(n*8/(gait === 'run' ? 10 : 8))] : 0;
     const hover = floating ? 3-breathing : 0;
     const lean = stance === 'sweep' || stance === 'lunge' || gait === 'run';
-    const strike = !!cut && n >= 3 && n <= 6;
+    const attack = cut !== 'cast' && cut !== 'recoil' ? cut : undefined;
+    const strike = !!attack && n >= 3 && n <= 6;
     const cx = legs.x + shift;
     const hipY = Math.round(legs.hipY * legScale);
     const cy = Math.min(hipY + (legs.y - legs.hipY) + drop + breathing + 16 - look.torso,
@@ -101,11 +104,16 @@ export function artist(model: Rival) {
     const hammer = weapon === 'hammer';
     const bow = weapon === 'bow';
     const held = (px: number,py: number,degrees: number) => {
+      if (cut === 'cast' && n >= 2 && n <= 6) {
+        g.drawImage(glove,px-3,py-3);
+        path(g,colors[5],px-4,py+1,px-2,py+3,px+2,py+3,px+4,py);
+        return;
+      }
       g.save();
       g.translate(px,py);
       stamp(g,degrees,1,1,brush => {
         brush.translate(-6,0);
-        drawWeapon(brush,weapon,{kind, st: cut ? C.ST_ATTACK : C.ST_FREE, t: n},tick,bow && !!cut && n < 4);
+        drawWeapon(brush,weapon,{kind, st: attack ? C.ST_ATTACK : C.ST_FREE, t: n},tick,bow && !!attack && n < 4);
       });
       g.restore();
       g.drawImage(glove,px-3,py-3);
@@ -184,7 +192,8 @@ export function artist(model: Rival) {
       }
     }
     const head = hero ? (strike || gait === 'run' ? LEAD_HEADS : GUARD_HEADS)[sub] : boss ? BOSS_HEADS[sub] : FOE_HEADS[kind];
-    const hx = -Math.floor(head.width/2) + (lean ? 4 : kind === C.K_HUSK ? 5 : 1);
+    const hx = -Math.floor(head.width/2) + (lean ? 4 : kind === C.K_HUSK ? 5 : 1)
+      + (cut === 'recoil' ? [-1,-3,-4,-1,3,2,0][n] : 0);
     const hy = -look.head + (lean ? 2 : 0) - (idle && n === 2 ? 1 : 0);
     rect(g,look.shade,-3,-4,8,7);
     g.drawImage(head,hx,hy);
@@ -214,21 +223,22 @@ export function artist(model: Rival) {
     if (second) { arm(g,colors,ox,oy,false); held(ox,oy,oa); }
     if (!high) {
       arm(g,colors,x,y,true);
-      if (cut && n >= 3 && n <= 6) {
+      if (attack && strike) {
         g.save();
         g.translate(x,y);
         const sy = cut === 'up' ? -Math.min(1,(-cy-y)/39) : n >= 5 ? Math.min(1,(-cy-y)/26) : 1;
         const sx = weapon === 'club' || weapon === 'blade' ? .64 :
           weapon === 'greataxe' || weapon === 'staff' ? .78 : twin && cut !== 'cross' ? .8 : 1;
-        stamp(g,cut === 'thrust' && weapon === 'spear' ? grip : 0,sx,sy,brush => effect(brush,cut,n,color,colors[3]));
+        stamp(g,cut === 'thrust' && weapon === 'spear' ? grip : 0,sx,sy,brush => effect(brush,attack,n,color,colors[3]));
         g.restore();
       }
       held(x,y,grip);
-      if (bow && cut && n < 4) g.drawImage(glove,x-15,y-3);
+      if (bow && attack && n < 4) g.drawImage(glove,x-15,y-3);
     }
     if (kind === C.K_SHIELD || boss && sub === 2) {
       g.save(); g.translate(strike ? -12 : 0,1); shield(g,false); g.restore();
     }
+    if (cut === 'cast') crest(g,n);
     if (cut === 'burst') {
       g.translate(x+19,-cy-1);
       rubble(g,n,color);

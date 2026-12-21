@@ -5,6 +5,7 @@ import { makeCanvas, type Ctx } from '../src/pixels.ts';
 import { actors, artist } from './fighters.ts';
 import { crab, mount, wisp } from './beasts.ts';
 import { paceDrawing } from './stride.ts';
+import { gestures } from './channel.ts';
 
 type Frame = [cell: number, hold: number];
 interface Move { action: string; combo: number; frames: Frame[]; hit?: number }
@@ -122,6 +123,12 @@ export function paintRoster() {
         kind !== C.K_BOMBER && holds.reduce((a,b) => a+b) !== duration+wind) throw new Error(name);
       sheet.add('attack',cels.map((cel,n) => ({hold: holds[n], paint: g => paint(g,cel,n,cut)})),combo,hit);
     });
+    for (const action of ['cast','recoil'] as const) {
+      if (action === 'cast' && !hero && kind !== C.K_BOSS && kind !== C.K_REVENANT) continue;
+      sheet.add(action, gestures(model,action).map(({cel,hold},n) => ({
+        hold, paint: g => paint(g,cel,n,action),
+      })));
+    }
     return sheet.finish();
   });
   const frames = (count: number, hold: number, paint: (g: Ctx, n: number) => void) =>

@@ -74,12 +74,22 @@ const fuse: Stroke = {
   hit: [9, 6, -5, 2, 6, 30], follow: [8, 8, 0, 2, 7, 34], effect: 'blast',
 };
 
+const unfurl: Stroke = {
+  load: [-9, 3, -132, -4, 2, -11], drive: [4, -8, -84, 0, 0, 4],
+  hit: [16, 1, -6, 5, 6, 27], follow: [10, 11, 52, 4, 8, 31], effect: 'cut',
+};
+const bore: Stroke = {
+  load: [6, 10, -22, -6, 4, -13], drive: [9, 6, -7, -2, 5, 4],
+  hit: [15, 9, 0, 2, 7, 18], follow: [6, 4, -33, -5, 1, -16], effect: 'release',
+};
+
 const sequences = {
   hammer: [crush, lift, quake], sabres: [slash, cross, scissor],
   spear: [jab, skewer, vault], glaive: [reap, lift, vault],
   emberbrand: [slash, cross, reap], skylance: [jab, skewer, vault], maul: [crush, lift, quake],
   bow: [shoot], bombhand: [toss], chakram: [toss], bomb: [fuse],
   blade: [slash], club: [quake], claws: [claw], greataxe: [crush], staff: [curse],
+  fan: [unfurl, cross, scissor], hook: [jab, skewer, reap], rod: [curse, jab, vault], drill: [bore],
 } satisfies Record<Weapon, Stroke[]>;
 
 // The simulation increments its byte-sized attack counter when windup ends.

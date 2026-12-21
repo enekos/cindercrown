@@ -20,7 +20,8 @@ const screen = stage.getContext('2d')!;
 const button = (id: string) => document.querySelector<HTMLButtonElement>('#' + id)!;
 const [cel, g] = makeCanvas(256, 160);
 const [mask, stencil] = makeCanvas(256, 160);
-const pivotX = 128, pivotY = 132;
+const pivotX = 128;
+let pivotY = 132;
 g.imageSmoothingEnabled = false;
 
 interface Entry { name: string; kind: number; sub: number; study?: boolean }
@@ -122,28 +123,29 @@ function paintActor(a: Figure): void {
 
 function show(): void {
   const i = Math.floor(frame);
-  screen.setTransform(1, 0, 0, 1, (stage.width - 320) / 2, Math.floor(stage.height * 0.83) - pivotY);
-  rect(screen, '#241e34', 0, 0, 320, 160);
-  for (let x = 0; x < 320; x += 16) rect(screen, '#302841', x, 0, 1, 160);
-  for (let y = pivotY; y >= 0; y -= 16) rect(screen, '#302841', 0, y, 320);
-  rect(screen, '#392c42', 0, pivotY, 320, 28);
-  rect(screen, '#86606c', 0, pivotY, 320);
-  oval(screen, '#140f20', 160, pivotY + 1, 20, 3);
+  const center = stage.width / 2;
+  screen.setTransform(1, 0, 0, 1, 0, Math.floor(stage.height * 0.83) - pivotY);
+  rect(screen, '#241e34', 0, 0, stage.width, cel.height);
+  for (let x = center % 16; x < stage.width; x += 16) rect(screen, '#302841', x, 0, 1, cel.height);
+  for (let y = pivotY; y >= 0; y -= 16) rect(screen, '#302841', 0, y, stage.width);
+  rect(screen, '#392c42', 0, pivotY, stage.width, stage.height);
+  rect(screen, '#86606c', 0, pivotY, stage.width);
+  oval(screen, '#140f20', center, pivotY + 1, 20, 3);
   if (ghosts) {
     screen.globalAlpha = 0.25;
     for (const n of [i - 2, i + 2]) {
       if (n < 0 || n >= take.length) continue;
       paint(n);
-      screen.drawImage(cel, 32, 0);
+      screen.drawImage(cel, center - pivotX, 0);
     }
     screen.globalAlpha = 1;
   }
   paint(i);
-  outline(screen, mask, 32, 0);
-  screen.drawImage(cel, 32, 0);
+  outline(screen, mask, center - pivotX, 0);
+  screen.drawImage(cel, center - pivotX, 0);
   if (entry.kind === C.K_REVENANT) {
     screen.globalAlpha = 0.28;
-    screen.drawImage(mask, 32, 0);
+    screen.drawImage(mask, center - pivotX, 0);
     screen.globalAlpha = 1;
   }
   document.querySelector('#action')!.textContent = i === take.hit ? 'Contact' : take.name;
@@ -162,7 +164,11 @@ function select(): void {
 }
 function choose(): void {
   entry = roster[who.selectedIndex];
-  stage.height = entry.kind === C.K_BOSS ? 160 : entry.kind === C.K_REVENANT ? 134 : 110;
+  const boss = entry.kind === C.K_BOSS;
+  pivotY = boss ? 172 : 132;
+  cel.height = mask.height = pivotY + 28;
+  g.imageSmoothingEnabled = false;
+  stage.height = boss ? 204 : entry.kind === C.K_REVENANT ? 142 : 114;
   stage.width = 2 * stage.height;
   move.replaceChildren(...takes(entry).map(a => new Option(a.name)));
   select();
