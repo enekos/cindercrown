@@ -44,7 +44,7 @@ try {
   await seen('Sun Fan 18');
   await page.waitForTimeout(900);
   await page.keyboard.down('ArrowRight');
-  await seen('J  Fire cannon');
+  await seen('Fire cannon');
   await page.keyboard.up('ArrowRight');
   await page.keyboard.press('KeyJ',{delay:90});
   // Run the clock faster while enemies finish the run.

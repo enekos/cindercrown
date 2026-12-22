@@ -3,6 +3,7 @@ import { decoration, detail, fixtures, wheel } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
 import * as Ops from '../shared/sorties.ts';
 import type { Actor, Item } from '../shared/types.ts';
+import { pips } from './kit.ts';
 import { INK, oval, pixels, rect, line, type Ctx } from '@cindercrown/sprites/pixels';
 import type { RoadCamera } from './camera.ts';
 
@@ -81,14 +82,24 @@ export function magpie(g:Ctx,t:number) {
   g.translate(0,1.5*Math.sin(t*.2));
   for (let i=0;i<2;i++) {
     const x=-39+((t+i*6)%12);
-    rect(g,'#e33232',x,-3+i*5,14,2);
-    rect(g,'#ffb83c',x+6,-3+i*5,11);
+    rect(g,'#e3323288',x-5,-3+i*5,9,2/3);
+    rect(g,'#e33232',x,-3+i*5-1/3,14,4/3);
+    rect(g,'#ffb83c',x+6,-3+i*5,11,2/3);
   }
   if (decoration(g,'magpie',-27,-16,54,32)) {
     decoration(g,'pip',-4,-11,9,9);
     const reach=11*Math.cos(t*.61);
-    line(g,steel.s,23,-2-reach,23,-2+reach,1.4);
-    oval(g,steel.G,23,-2,2,2);
+    // Blades and spinner on the same texel grid as the painted airframe.
+    const span=Math.round(Math.abs(reach)*3)/3;
+    rect(g,'#c8d3ea33',22+1/3,-13,4/3,22);
+    rect(g,steel.k,22,-2-span-1/3,2,span*2+2/3);
+    rect(g,steel.s,22+1/3,-2-span,4/3,span*2);
+    rect(g,steel.w,22+1/3,-2-span,1/3,span*2);
+    for (let v=-5;v<=5;v++) {
+      const w=Math.round(Math.sqrt(30-v*v));
+      rect(g,steel.k,23-1/3,-2+v/3,(w+1)/3+1/3,1/3);
+      if (Math.abs(v)<5) rect(g,v<-1?steel.w:v<2?steel.G:steel.g,23,-2+v/3,w/3,1/3);
+    }
     g.restore();
     return;
   }
@@ -140,13 +151,13 @@ export function crawler(g:Ctx,a:Actor) {
         g.fillStyle=flare;g.fillRect(x-radius,y-radius,2*radius,2*radius);
       }
       if(a.hp<3) smoke(g,-11,-29,t+9);
-      for(let i=0;i<a.maxHp;i++) rect(g,i<a.hp?steel.G:steel.d,i*5-9,3,4,2);
+      pips(g,a.hp,a.maxHp,3);
       g.restore();
       return;
     }
   }
   if (!mortar && decoration(g,'cart',-27,-40+bounce,54,41)) {
-    for(let i=0;i<a.maxHp;i++) rect(g,i<a.hp?steel.G:steel.d,i*5-9,3,4,2);
+    pips(g,a.hp,a.maxHp,3);
     g.restore();
     return;
   }
@@ -213,7 +224,7 @@ export function crawler(g:Ctx,a:Actor) {
     detail(g, crate,-8,-39);
     rect(g,steel.G,-7,-37,13,2);
   }
-  for(let i=0;i<a.maxHp;i++) rect(g,i<a.hp?steel.G:steel.d,i*5-9,3,4,2);
+  pips(g,a.hp,a.maxHp,3);
   g.restore();
 }
 

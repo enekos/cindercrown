@@ -1,10 +1,11 @@
 import * as C from '../shared/constants.ts';
-import { DETAIL, jets, sceneryLayer } from '@cindercrown/sprites';
+import { DETAIL, fork, jets, sceneryLayer } from '@cindercrown/sprites';
 import { makeCanvas, mulberry } from '@cindercrown/sprites/pixels';
 import { paintTerrain } from './terrain.ts';
 import { MARGIN } from './camera.ts';
 import { district, districtReady } from './districts.ts';
 import { paintRoadside } from './roadside.ts';
+import { loaded, sceneImage } from './gallery.ts';
 
 /** Procedural scenery: every stage is painted once into parallax layers, then animated with weather and light. */
 
@@ -137,6 +138,12 @@ export function buildBackdrop(stage: number): Backdrop {
   const [, gr] = makeCanvas(def.len + 2*MARGIN, C.VIEW_H - HORIZON);
   const [fore, fo] = makeCanvas(def.len * FORE + C.VIEW_W, C.VIEW_H);
 
+  // The blocky silhouettes stand in for the painted vista and buildings.
+  // Never show the two together.
+  if (districtReady() && loaded(sceneImage('horizon-'+stage))) {
+    const ground = paintTerrain(gr, stage);
+    return { sky, far, mid, ground, fore, ...paintRoadside(ne,stage,r) };
+  }
   if (stage === 0) {
     // Kilnroad Outskirts: a burnt dusk over potters' chimneys.
     gradient(sk, HORIZON, [[0, '#1a1230'], [0.4, '#5a2448'], [0.72, '#c94f2e'], [0.9, '#f09a4c'], [1, '#ffd08a']]);
@@ -197,7 +204,7 @@ export function buildBackdrop(stage: number): Backdrop {
       mi.fillStyle = '#ffd24a'; mi.fillRect(x + 19, HORIZON - 9, 8, 9);
     }
     for (let x = 0; x < near.width; x += 30) { ne.fillStyle = '#1c0e20'; ne.fillRect(x, HORIZON - 15, 3, 15); ne.fillRect(x, HORIZON - 11, 30, 2); ne.fillRect(x, HORIZON - 5, 30, 1); }
-    if (!districtReady()) for (let x = 80; x < near.width; x += 300 + r() * 200) {
+    for (let x = 80; x < near.width; x += 300 + r() * 200) {
       // abandoned cart
       ne.fillStyle = '#1c0e20'; ne.fillRect(x, HORIZON - 20, 40, 10); ne.fillRect(x + 36, HORIZON - 26, 3, 16); ne.fillRect(x - 12, HORIZON - 14, 14, 2);
       ne.beginPath(); ne.arc(x + 10, HORIZON - 6, 7, 0, 7); ne.fill();
@@ -327,6 +334,7 @@ export function buildBackdrop(stage: number): Backdrop {
   }
 
   const ground = paintTerrain(gr, stage);
+  if (districtReady()) ne.clearRect(0,0,near.width,near.height);
   const roadside=paintRoadside(ne,stage,r);
   return { sky, far, mid:sceneryLayer(mi), ground, fore, ...roadside };
 }
@@ -397,10 +405,7 @@ export class Ambience {
         this.bolt--;
         if (this.bolt > 8) {
           flash = true;
-          g.strokeStyle = '#eaf2ff'; g.lineWidth = 1.5; g.beginPath();
-          let x = this.boltX; g.moveTo(x, 0);
-          for (let y = 12; y < 150; y += 12) { x += (Math.sin(y * 12.9 + this.boltX) * 10); g.lineTo(x, y); }
-          g.stroke();
+          fork(g, 0, this.boltX, 0, this.boltX + 24 * Math.sin(this.boltX), 150, '#a9c4ff');
         }
       }
     } else if (stage === 3) {
@@ -519,7 +524,8 @@ export class Ambience {
         m.x += Math.sin(frame * 0.02 + m.p) * 0.5 - 0.4; m.y += 0.5 + m.v * 0.7;
         wrap(m);
         g.fillStyle = `rgba(255,255,255,${0.5 + m.v * 0.4})`;
-        g.beginPath();g.arc(m.x,m.y,.36+m.v*.5,0,7);g.fill();
+        const flake = m.v > .9 ? 1 : 2/3;
+        g.fillRect(Math.round(m.x*DETAIL)/DETAIL,Math.round(m.y*DETAIL)/DETAIL,flake,flake);
       } else if (stage === 1) {
         if (i > 34) continue;
         m.x += Math.sin(frame * 0.013 + m.p) * 0.4; m.y += Math.cos(frame * 0.017 + m.p * 2) * 0.3;

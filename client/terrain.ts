@@ -3,7 +3,7 @@ import { STAGES } from '../shared/constants.ts';
 import { DETAIL, sceneryLayer } from '@cindercrown/sprites';
 import { paintSites } from './sites.ts';
 import { makeCanvas, line, mulberry, oval, rect, type Ctx } from '@cindercrown/sprites/pixels';
-import { paintRifts } from './rifts.ts';
+import { carveRifts, paintRifts } from './rifts.ts';
 import { MARGIN } from './camera.ts';
 import { inlays } from './inlays.ts';
 
@@ -299,7 +299,7 @@ function paved(stage:number, width:number, height:number, image:HTMLImageElement
       rect(g,stage===3?'#e6f4ff':'#efd1a181',u,v-.33,1+rand(),.33);
     }
   }
-  paintRifts(g,stage,rand,height);
+  carveRifts(g,stage,rand,height);
   g.restore();
   return canvas;
 }

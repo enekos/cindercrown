@@ -3,6 +3,7 @@ import { decoration, detail, jets } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
 import { pairedPylon, sawOffset, traps } from '../shared/encounters.ts';
 import { MARGIN, type RoadCamera } from './camera.ts';
+import { pips } from './kit.ts';
 import type { Actor, State } from '../shared/types.ts';
 import { drawWeapon, WEAPON_SPRITE } from '@cindercrown/sprites';
 import { INK, line, oval, pixels, rect, type Ctx } from '@cindercrown/sprites/pixels';
@@ -115,15 +116,23 @@ export function trapFloors(g: Ctx, s: State, cam: number) {
     g.save();
     g.translate(Math.round(a.x-cam), C.GROUND_TOP+a.y);
     if (a.sub === C.PROP_SAW) {
-      for (const dy of [-3,2]) {
-        rect(g,INK,-6,dy,105,4); rect(g,'#695170',-5,dy,103,2);
-        for (let i=0; i<13; i++) rect(g,armed ? color : '#b59485',i*8,dy,5);
+      g.save();
+      g.scale(1/3,1/3);
+      for (let x=-10; x<290; x+=18) {
+        rect(g,INK,x,-14,9,36); rect(g,'#5c3a3f',x+1,-13,7,33); rect(g,'#8d5b4c',x+1,-13,7,2);
+        for (const y of [-11,15]) rect(g,'#c99a72',x+3,y,2,2);
       }
-      if (armed) for (let x=12; x<89; x+=12) {
+      for (const y of [-8,8]) {
+        rect(g,INK,-18,y-1,315,8);
+        rect(g,'#4d4861',-17,y,313,6); rect(g,'#8e8aa3',-17,y,313,3); rect(g,'#d9d3d6',-17,y,313,1);
+        if (armed) for (let x=-12; x<290; x+=18) rect(g,color,x,y+1,10,2);
+      }
+      if (armed) for (let x=36; x<267; x+=36) {
         const d = a.t < live/2 ? -1 : 1;
-        line(g,color,x,-7,x+3*d,-5);
-        line(g,color,x+3*d,-5,x,-3);
+        for (const [tone,edge] of [[INK,1],[color,0]] as const)
+          for (let j=0; j<6; j++) for (const y of [-26+j,-16-j]) rect(g,tone,x+j*d-edge,y-edge,3+2*edge,1+2*edge);
       }
+      g.restore();
     } else if (a.sub === C.PROP_BLOOM && armed) {
       ring(g,29,14,'#ff4965',a.t);
       if (!hot) {
@@ -175,13 +184,18 @@ export function pylonArcs(g: Ctx, s: State, cam: number, lens: RoadCamera) {
 }
 
 function pedestal(g: Ctx, width: number, hot: boolean) {
-  rect(g,'#2b1935',-width,-7,width*2,9);
-  rect(g,'#735370',-width,-2,width*2,2);
-  rect(g,'#bf9693',-width+1,-7,width*2-2,2);
-  for (let x=-width+2; x<width-1; x+=5) {
-    rect(g,hot ? '#ff6321' : '#4a3a50',x,-5,3,4);
-    rect(g,hot ? '#ffdb5e' : '#aca2a7',x,-5,2);
+  g.save();
+  g.scale(1/3,1/3);
+  const w=width*3;
+  rect(g,INK,-w,-20,w*2,26);
+  rect(g,'#4f3c50',-w+2,-19,w*2-4,12); rect(g,'#a08a92',-w+2,-19,w*2-4,2); rect(g,'#d8c1b6',-w+4,-19,w-6,1);
+  rect(g,'#3a2a3f',-w+1,-7,w*2-2,11); rect(g,'#76606f',-w+1,-7,w*2-2,2);
+  for (let x=-w+7; x<w-9; x+=14) {
+    rect(g,INK,x,-15,9,6);
+    rect(g,hot ? '#ff6321' : '#6b5562',x+1,-14,7,4); rect(g,hot ? '#ffdb5e' : '#8f7a83',x+1,-14,7,1);
+    rect(g,'#c79d78',x+3,-2,3,2);
   }
+  g.restore();
 }
 
 export function paintMachine(g: Ctx, a: Actor, tick: number, stage: number) {
@@ -260,8 +274,15 @@ export function paintMachine(g: Ctx, a: Actor, tick: number, stage: number) {
     case C.PROP_SAW: {
       const x = sawOffset(a.t);
       pedestal(g,10,armed);
-      rect(g,'#444757',89,-5,8,7);
-      rect(g,'#eba85b',91,-5,4,3);
+      g.save();
+      g.translate(93,-2);
+      g.scale(1/3,1/3);
+      rect(g,INK,-15,-15,30,27); rect(g,'#4d4861',-13,-13,26,23); rect(g,'#9a93a6',-13,-13,26,2);
+      rect(g,'#2f2940',-13,5,26,5);
+      for (const x of [-11,8]) for (const y of [-9,1]) rect(g,'#c9b2a6',x,y,3,2);
+      oval(g,INK,0,-3,7,7); oval(g,'#8c4a32',0,-3,6,6);
+      oval(g,armed?'#ff7a35':'#e3a052',0,-3,4,4); rect(g,'#fff1c4',-2,-6,3,2);
+      g.restore();
       if (!hot) rect(g,'#765173',-6,-16,12,10);
       g.save();
       g.translate(x,-9);
@@ -290,7 +311,15 @@ export function paintMachine(g: Ctx, a: Actor, tick: number, stage: number) {
         rect(g,'#529cd1',-5,-14,10,3);
         detail(g,dragon,-10,-27);
       }
-      rect(g,a.face>0?'#64ffa4':'#ff4521',-4,-11,8,3);
+      g.save();
+      g.translate(0,-9.7);
+      g.scale(1/3,1/3);
+      const [glass,shine]=a.face>0?['#2fbf77','#c9ffd9']:['#d8321f','#ffd0a0'];
+      g.fillStyle=INK; g.fill(new Path2D('M0 -11 L8 0 L0 11 L-8 0Z'));
+      g.fillStyle='#d99a4e'; g.fill(new Path2D('M0 -9 L6.5 0 L0 9 L-6.5 0Z'));
+      g.fillStyle=glass; g.fill(new Path2D('M0 -6 L4.5 0 L0 6 L-4.5 0Z'));
+      g.fillStyle=shine; g.fill(new Path2D('M0 -6 L2 -2 L-1 0 L-4 -1Z'));
+      g.restore();
       if (armed) glimmer(g,11,-24,4.5+pulse,a.face>0?'#86ff96':'#ff774f');
       g.restore();
       break;
@@ -300,6 +329,6 @@ export function paintMachine(g: Ctx, a: Actor, tick: number, stage: number) {
       break;
   }
   if (a.hp < a.maxHp) {
-    for (let i=0; i<a.maxHp; i++) rect(g,i<a.hp?'#facc72':'#573645',i*5-5,3,4,2);
+    pips(g,a.hp,a.maxHp,3);
   }
 }

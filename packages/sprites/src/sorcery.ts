@@ -278,32 +278,51 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
   }
 }
 
+// A bolt in texture pixels: a tapering head, four bands of light and an inked rim.
+function bolt(g: Ctx, rim: string, [light, mid, base, shade]: readonly string[], nose: number, tail: number, girth: number) {
+  const half = (x: number) => x > 0 ? girth * (1 - x / nose) ** .8 : girth * (1 + x / tail) ** .7;
+  for (const [grow, color] of [[2, INK], [1, rim]] as const)
+    for (let x = -tail - grow; x < nose + grow; x++) {
+      const h = Math.round(half(Math.max(-tail, Math.min(nose - .01, x)))) + grow;
+      rect(g, color, x, -h, 1, 2 * h + 1);
+    }
+  for (let x = -tail; x < nose; x++) {
+    const h = Math.round(half(x));
+    rect(g, shade, x, -h, 1, 2 * h + 1);
+    rect(g, base, x, -h, 1, Math.max(1, Math.round(h * 1.5)));
+    rect(g, mid, x, -h, 1, Math.max(1, h));
+    rect(g, light, x, -Math.round(h * .55), 1, Math.max(1, Math.round(h * .45)));
+  }
+}
+
 export function missile(g: Ctx, type: number, tick: number, friendly: boolean) {
   const pulse = tick%4;
+  const hostile = '#ff4d5c';
+  g.save();
+  g.scale(1/3, 1/3);
   if (type === C.PR_FEATHER) {
-    line(g,'#e82731',-18,3,-2,0,2);
-    line(g,'#ffae22',-12,-pulse,-1,-1,2);
-    line(g,'#ffef9a',-8,0,4,0,2);
-    rect(g,'#fffcdd',2,-1,4,2);
+    for (const [dy, reach, color] of [[-5, 46, '#e82731'], [6, 52, '#ffae22'], [0, 60, '#ffef9a']] as const)
+      line(g, color, -reach + pulse*3, dy, -12, Math.round(dy*.3), 2);
+    bolt(g, '#e4481f', ['#fffbd0', '#ffd85c', '#ff9427', '#c43a1e'], 20, 26, 6);
+    line(g, '#fffcdd', -30, 0, 14, 0);
   } else if (type === C.PR_SPARK) {
     for (const sign of [-1,1]) {
-      line(g,'#a758f8',-24,0,-12,(3+pulse)*sign,2);
-      line(g,'#ffc1ff',-12,(3+pulse)*sign,0,0);
+      line(g,'#a758f8',-72,0,-36,(9+pulse*3)*sign,4);
+      line(g,'#ffc1ff',-36,(9+pulse*3)*sign,0,0,2);
     }
-    glint(g,0,0,'#ef8aff',5+pulse);
+    glint(g,0,0,'#ef8aff',14+pulse*3);
   } else {
-    const c = friendly ? '#64f8ff' : '#ff5762';
+    const rim = friendly ? '#2c9fd0' : hostile;
     if (type === C.PR_DRILL) {
-      for (let i=0;i<5;i++) {
-        const d = Math.round(Math.sin(i*2+tick)*6);
-        line(g,i%2 ? '#f5ffff' : '#44c8ff',-21+i*4,d,-17+i*4,-d,2);
+      for (let i=0;i<10;i++) {
+        const d = Math.round(Math.sin(i+tick)*13);
+        line(g,i%2 ? '#f5ffff' : '#44c8ff',-64+i*5,d,-58+i*5,-d,2);
       }
     } else {
-      line(g,c,-21,-1,-3,-1,2);
-      line(g,'#ffd989',-14,3,-2,2);
+      for (const [dy, reach] of [[-6, 50], [5, 58], [0, 68]] as const)
+        line(g, dy ? rim : '#c9f6ff', -reach + pulse*3, dy, -18, Math.round(dy*.5), 2);
     }
-    rect(g,c,-6,-3,8,7);
-    line(g,c,1,-3,7,0); line(g,c,1,3,7,0);
-    line(g,'#fff',-5,0,7,0,2);
+    bolt(g, rim, ['#ffffff', '#c4f4ff', '#6fc9f0', '#2f6cad'], 24, 20, 8);
   }
+  g.restore();
 }

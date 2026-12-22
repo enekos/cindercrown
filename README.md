@@ -284,6 +284,14 @@ shifts along the road. Reduced motion fixes the camera angle. Combat ranges
 and pit edges stay in world coordinates.
 
 `backdrop.ts`, `roadside.ts` and `landmarks.ts` build the parallax layers.
+Once a stage's painted horizon and districts load, the older procedural
+silhouettes behind them are skipped, so the two densities never mix.
+
+`client/kit.ts` holds the shared interface parts: colours, lettering, panels, gauges,
+hit pips, key caps, ground rings and light pillars. Use it for new HUD or warning
+art. Keep its colours in step with `:root` in `client/index.html`, and draw
+props in thirds of a world unit to match the painted sheets.
+
 `terrain.ts` and `inlays.ts` paint the road and its stage-specific details.
 `rifts.ts` and `sites.ts` use the pit and prop positions in
 `shared/constants.ts` to anchor broken edges, platforms and debris. `scenery.ts` draws the interactive

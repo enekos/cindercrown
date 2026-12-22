@@ -4,6 +4,7 @@ import type { State, Item } from '../shared/types.ts';
 import { decoration, detail } from '@cindercrown/sprites';
 import { INK, rect, pixels, type Ctx } from '@cindercrown/sprites/pixels';
 import { magpie } from './convoy.ts';
+import { plate, ui } from './kit.ts';
 
 // Pip stole the Magpie from the foundry. Her sister left her a list of the
 // smiths taken by the Crown. Each bell on the road still has a voice inside.
@@ -71,7 +72,7 @@ export function report(it:Item,s:State):Call {
   const color='#ffce55';
   switch(it.a) {
     case Ops.MAIL: return {title:'AIR MAIL',line:it.c ? 'The smiths packed an extra rune. Watch the silk!' :
-      'Catch the parachutes. I packed a '+C.WEAPONS[it.b].name+'.',color:'#82f7cd'};
+      'Catch the parachutes. I packed '+(/^[AEIOU]/.test(C.WEAPONS[it.b].name)?'an ':'a ')+C.WEAPONS[it.b].name+'.',color:'#82f7cd'};
     case Ops.RAID: return {title:'MAGPIE INBOUND',line:it.c ? 'Smiths on the bomb racks! Blue circles are friendly.' :
       'Blue marks are mine. Lure them under the bombs!',color:'#84ebff'};
     case Ops.PAYROLL: return {title:'ROYAL PAYROLL',line:'Hit that gold wagon three times before it gets away!',color};
@@ -95,9 +96,7 @@ export const rescueCalls=[
 export function receiver(h:Ctx,t:number,x:number,y:number,width:number,color:string) {
   h.save();
   h.translate(x,y);
-  rect(h,INK,0,0,width,32);
-  rect(h,'#483343',1,1,width-2,30);
-  rect(h,'#151326',2,2,width-4,28);
+  plate(h,0,0,width,32);
   rect(h,'#274053',3,3,28,26);
   for(let i=3;i<30;i+=3) rect(h,'#32616a',3,i,28);
   if (!decoration(h,'pip',3,3,28,26)) {
@@ -105,7 +104,6 @@ export function receiver(h:Ctx,t:number,x:number,y:number,width:number,color:str
     if ((t%18)<9) rect(h,'#552337',17,22,6,2);
   }
   rect(h,color,32,2,1,28);
-  rect(h,color,2,0,18);
   for(let i=0;i<9;i++){
     const n=1+Math.round(Math.abs(Math.cos(i*1.8+t*.18))*5);
     rect(h,color,width-36+i*3,11-n,2,n);
@@ -116,15 +114,14 @@ export function receiver(h:Ctx,t:number,x:number,y:number,width:number,color:str
 export function debrief(h:Ctx,t:number,crew:number) {
   h.save();
   h.translate(42,95);
-  rect(h,INK,0,0,396,80);
-  rect(h,'#efae52',2,2,392,76);
-  rect(h,'#19152b',3,3,390,74);
+  plate(h,0,0,396,80,ui.gold);
   const sky=h.createLinearGradient(0,5,0,74);
   sky.addColorStop(0,'#2a244e');sky.addColorStop(.7,'#994255');sky.addColorStop(1,'#ff9344');
   h.fillStyle=sky;h.fillRect(6,6,106,68);
   for(let i=0;i<55;i++) rect(h,'#ffd397',7+(i*59+210-Math.floor(t*.6))%104,8+(i*19)%45,i%4?1:3);
   for(let i=0;i<21;i++) rect(h,'#382037',6+5*i,63+i*13%9,6,11-i*13%9);
-  h.save();h.translate(56,34+Math.round(Math.cos(t*.06)*3));h.scale(2,2);magpie(h,t);h.restore();
+  h.save();h.beginPath();h.rect(6,6,106,68);h.clip();
+  h.translate(63,36+Math.round(Math.cos(t*.06)*3));h.scale(5/3,5/3);magpie(h,t);h.restore();
   for(let i=0;i<10;i++) rect(h,i<crew ? '#ffcc67':'#5f4558',122+i*10,66,8,3);
   h.restore();
 }

@@ -16,6 +16,7 @@
   :root {
     --ink: #100b1b; --panel: #211426; --line: #794455; --text: #fff1d2; --dim: #ceb6bc;
     --ember: #ff843c; --gold: #ffd672; --curse: #ff95d4;
+    --gilt: linear-gradient(#ffc75f, #ffae38 48%, #ff9a29 49%, #ff7c23);
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --display: Jersey, var(--mono);
   }
@@ -89,24 +90,24 @@
   .cls > canvas { width: 100%; display: block; image-rendering: auto; }
   .cls .element {
     position: absolute; top: .76cqw; left: .86cqw; display: flex; gap: .45cqw; align-items: center;
-    color: var(--c); font: bold max(9px,.96cqw)/1 var(--mono); letter-spacing: .1em; text-shadow: 0 2px var(--ink);
+    color: var(--c); font: 400 max(12px,1.45cqw)/1 var(--display); letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 2px var(--ink);
   }
   .element canvas { height: 1.48cqw; width: auto; }
   .cls b, .weapon { display: block; }
   .cls b { color: #fff2db; font: 400 2.32cqw/1 var(--display); letter-spacing: .01em; text-transform: none; }
   .cls[aria-pressed=true] b { color: var(--gold); }
-  .weapon { color: var(--dim); font: 400 1.05cqw/1.6 var(--mono); margin: .23cqw 0 .6cqw; text-transform: capitalize; }
+  .weapon { color: var(--dim); font: 400 1.5cqw/1.2 var(--display); letter-spacing: .03em; margin: .2cqw 0 .65cqw; text-transform: capitalize; }
   .actions { margin-top: 2.8cqw; align-items: stretch; }
   .actions > * { min-height: 4.35cqw; }
   .actions button { background: linear-gradient(#452039, #29162e); border-color: #a86158; text-shadow: 0 2px var(--ink); }
   .actions button:hover { border-color: var(--gold); }
   button.primary {
-    background: linear-gradient(#ffc75f, #ffae38 48%, #ff9a29 49%, #ff7c23);
+    background: var(--gilt);
     border-color: #ffe597; color: #321023; text-shadow: 0 1px #ffc55b; box-shadow: inset 0 -3px #c34a21, 0 3px #5b1b26;
   }
   button.primary:hover { filter: brightness(1.16); }
   .play { display: inline-block; width: .56em; height: .64em; background: currentColor; clip-path: polygon(0 0,100% 50%,0 100%); margin-right: .38em; }
-  label { text-transform: uppercase; font: bold max(10px,.9cqw)/1 var(--mono); letter-spacing: .13em; color: var(--dim); }
+  label { text-transform: uppercase; font: 400 max(12px,1.3cqw)/1 var(--display); letter-spacing: .1em; color: var(--dim); }
   .player { position: relative; text-align: left; }
   .player span { position: absolute; top: -.5em; left: .9cqw; padding: 0 .42em; background: #100b1b; }
   input { background: #0e0a17; box-shadow: inset 0 3px #06040a; width: 100%; min-width: 0; font-family: var(--mono); font-size: max(16px,1.36cqw); }
@@ -114,21 +115,22 @@
   #name { height: 100%; padding: 1cqw 1.25cqw .65cqw; }
   .note { min-height: 1.3em; margin-top: 1.05cqw; text-align: center; font: max(11px,1.05cqw)/1.3 var(--mono); color: var(--gold); }
   #note:empty { display: none; }
-  footer { position: absolute; left: 3cqw; bottom: 1.85cqw; font: max(10px,1cqw)/1.2 var(--mono); color: var(--dim); }
-  kbd { border: 1px solid #78526b; box-shadow: 0 2px #473047; padding: .18em .38em; color: var(--text); background: #211627; }
+  footer { position: absolute; left: 3cqw; bottom: 1.85cqw; font: 400 max(12px,1.45cqw)/1.2 var(--display); letter-spacing: .03em; color: var(--dim); }
+  kbd { display: inline-block; font: inherit; line-height: 1; min-width: 1.35em; text-align: center; border: 1px solid #78526b; box-shadow: 0 2px #473047; padding: .16em .38em; color: var(--text); background: #2a1b31; }
   footer kbd:not(:first-child) { margin-left: 1.3cqw; }
   #bar { position: absolute; right: 3cqw; bottom: 1.25cqw; display: flex; gap: .6cqw; z-index: 5; }
-  #bar button { padding: .35em .6em; font: bold max(10px,1cqw)/1 var(--mono); color: var(--dim); background: #100b1bdd; border-width: 1px; }
+  #bar button { padding: .32em .6em; font: 400 max(12px,1.4cqw)/1 var(--display); letter-spacing: .04em; color: var(--dim); background: #100b1bdd; border-width: 1px; }
   #bar [aria-pressed=true] { color: var(--gold); }
   .playing #bar { right: .6cqw; bottom: .6cqw; }
-  .playing #bar button { font-size: max(9px,.85cqw); }
+  .playing #bar button { font-size: max(12px,1.25cqw); }
   dialog, .room {
     margin: auto; background: #190f21; color: var(--text); border: 2px solid #bb7053;
     box-shadow: 0 0 0 4px #130a1a, inset 0 0 0 4px #2c1729, 0 18px 80px #08030e88; padding: clamp(20px,3vw,48px);
     width: min(92vw, 650px); font-size: clamp(13px,1.2vw,17px); line-height: 1.55;
   }
   dialog::backdrop { background: #080411da; }
-  dialog h2, .room h2 { font: 400 clamp(26px,3.2vw,48px)/1 var(--display); margin: 0 0 .6em; color: var(--gold); }
+  dialog h2, .room h2 { font: 400 clamp(26px,3.2vw,48px)/1 var(--display); margin: 0 0 .6em; color: var(--gold); text-transform: uppercase; }
+  dialog h2:focus { outline: none; }
   dialog h2:not(:first-child) { margin-top: .8em; }
   dialog button, .room button { font-size: clamp(18px,2vw,30px); padding: .52em .7em; }
   dialog form { text-align: right; }
@@ -138,6 +140,16 @@
   dialog .num { color: var(--gold); flex: none; }
   dialog .taunt, .error { color: var(--curse); }
   dialog p, .hint, .empty { color: var(--dim); }
+  #controls { width: min(94vw, 1040px); max-height: 96dvh; padding: clamp(14px,2vw,30px); line-height: 1.45; }
+  #controls h2 { margin-bottom: .4em; }
+  #controls table { width: 100%; border-collapse: collapse; font: 400 clamp(15px,1.4vw,21px)/1.15 var(--display); letter-spacing: .02em; }
+  #controls th { text-align: left; font-weight: 400; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; font-size: .8em; }
+  #controls :is(td,th) { padding: .2em .5em .2em 0; border-bottom: 1px solid #44283f; }
+  #controls td:first-child { color: var(--gold); }
+  #controls .tips { display: grid; grid-template-columns: repeat(3,1fr); gap: .7em 2em; margin: 1em 0 .8em; font-size: clamp(11px,1vw,14px); }
+  #controls .tips li { display: block; padding: 0; color: var(--dim); }
+  #controls .tips b { font: 400 1.35em/1 var(--display); color: var(--text); letter-spacing: .02em; }
+  @media (max-width: 760px) { #controls .tips { grid-template-columns: 1fr; } }
   .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
   .row > * { flex: 1 1 auto; }
   #code { flex: 1 1 6em; letter-spacing: .25em; font-size: 24px; text-transform: uppercase; }
@@ -151,7 +163,7 @@
   @media (orientation: portrait) {
     #screen:not(.playing) { display: flex; flex-direction: column; width: 100vw; height: 100dvh; aspect-ratio: auto; }
     #screen:not(.playing) .veil.on { position: relative; flex: 1; }
-    #menu { container-type: inline-size; width: min(100%, 56dvh); margin-inline: auto; }
+    #menu { container-type: inline-size; width: min(100%, 52dvh); margin-inline: auto; }
     #screen:not(.playing) #game { object-fit: cover; }
     .masthead { padding-top: 3cqw; }
     #crest { height: 6.8cqw; }
@@ -163,18 +175,18 @@
     .classes, .actions { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 3cqw; }
     .cls { padding: .7cqw; }
     .cls b { font-size: min(5.4cqw,3.5dvh); }
-    .weapon { font-size: min(2.7cqw,1.9dvh); }
+    .weapon { font-size: min(3.6cqw,2.5dvh); }
     .element canvas { height: 2.4cqw; }
-    .cls .element { font-size: 2.2cqw; left: 2cqw; top: 2cqw; }
+    .cls .element { font-size: 3cqw; left: 2cqw; top: 2cqw; }
     .cls[aria-pressed=true]::before { width: 4cqw; height: 2cqw; left: 45%; top: -3cqw; }
     .actions { margin: 5cqw auto 0; }
     .actions > * { min-height: 43px; font-size: max(19px,4cqw); }
-    .player span { font-size: 10px; }
+    .player span { font-size: 13px; }
     #name { padding: 5px 10px 2px; }
     #note { margin: 4cqw 0; }
     footer { display: none; }
     #screen:not(.playing) #bar { position: relative; bottom: auto; right: auto; padding: 8px; justify-content: center; background: #100b1b; }
-    #screen:not(.playing) #bar button { font-size: 12px; }
+    #screen:not(.playing) #bar button { font-size: 16px; }
     #lobby { padding-bottom: 12px; }
     #roster li { overflow-wrap: anywhere; }
     #roster canvas { flex: 0 0 auto; }
@@ -185,20 +197,20 @@
     .cls b { font-size: min(4.5cqw,2.9dvh); }
     .actions button { font-size: 17px; }
     .actions > * { min-height: 38px; }
-    .weapon { font-size: min(2.55cqw,1.7dvh); }
+    .weapon { font-size: min(3.3cqw,2.2dvh); }
     #name { padding-left: 6px; font-size: 15px; }
-    .player span { font-size: 9px; }
+    .player span { font-size: 12px; }
   }
   @media (orientation: landscape) and (max-width: 720px) {
     footer { display: none; }
     #name { font-size: 13px; }
-    .player span { font-size: 8px; }
+    .player span { font-size: 11px; }
     .actions button { font-size: 2.35cqw; }
     .element canvas { height: 1.4cqw; }
-    .cls .element { font-size: 1.25cqw; }
-    .weapon { font-size: 1.3cqw; }
+    .cls .element { font-size: 1.8cqw; }
+    .weapon { font-size: 1.8cqw; }
     .tool { font-size: 2cqw; }
-    #bar button { padding: .2em .4em; font-size: 9px; }
+    #bar button { padding: .2em .4em; font-size: 12px; }
   }
   @media (prefers-reduced-motion: reduce) { .cls { transition: none; } }
   #touch, #rotate { display: none; }
@@ -323,21 +335,29 @@
       <form method="dialog"><button>Back</button></form>
     </dialog>
     <dialog id="controls" aria-label="Controls">
-      <h2>Controls</h2>
-      <p>On touchscreens, slide the left stick to move and tap the buttons with your right thumb. Tap Roll with the stick centered to dodge backward.</p>
-      <p><kbd>WASD</kbd> or arrows to move. Double-tap left or right to run, up or down to roll.</p>
-      <p><kbd>J</kbd> Attack / Use &nbsp; <kbd>K</kbd> Jump &nbsp; <kbd>L</kbd> Magic &nbsp; <kbd>I</kbd> Evade</p>
-      <p>On foot, press <kbd>I</kbd> with a direction to roll through an attack. Press it alone to dodge backward.</p>
-      <p>Attack while running to tackle. Jump and attack together to spin. Hold back on the third hit to throw.</p>
-      <p>Hold Attack after a ground swing. Release when the bar fills and the bell rings for a charged attack. Evade to cancel.</p>
-      <p>Walk near food, flasks, runes or weapons to collect them. Matching weapons refill your uses. Press Use to swap weapons.</p>
-      <p>Press J at a prompt to ride, swap gear, kick a keg, fire a cannon or ring a bell. Down + J dismounts or kneels in a duel. Z always attacks. U always uses.</p>
-      <p>Visit Solo Hearth to light paths, forge weapons, pick a quick spell and harvest crops. All your heroes share progress on this browser. Rooms use standard stats.</p>
-      <p>Smash cages to free smiths, crystals to freeze foes and crates for loot. Jump or break fences and spike traps.</p>
-      <p>Magic opens a ritual circle. Allies can step inside and cast to fuse their elements.</p>
-      <p>On foot, hold Down and press Magic for a one-flask spell. Stone shields allies, Flame launches a sunbird, Storm gathers foes and Frost surrounds you with ice.</p>
-      <p>Racks grant gear and a flask. Turn frost sentries with Use. Break vents, roots, saw drives or either end of a lightning link.</p>
-      <p>Gamepad &middot; A attack, B jump, X magic, Y use, RB evade.</p>
+      <h2 tabindex="-1" autofocus>Controls</h2>
+      <table>
+        <thead><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th><th>Touch</th></tr></thead>
+        <tbody>
+          <tr><td>Move</td><td><kbd>WASD</kbd> or arrows</td><td>Left stick</td><td>Slide the stick</td></tr>
+          <tr><td>Attack / Use</td><td><kbd>J</kbd></td><td><kbd>A</kbd> / <kbd>Y</kbd></td><td>Attack / Use</td></tr>
+          <tr><td>Charged attack</td><td>Hold <kbd>J</kbd>, release on the bell</td><td>Hold <kbd>A</kbd></td><td>Hold Attack</td></tr>
+          <tr><td>Jump</td><td><kbd>K</kbd></td><td><kbd>B</kbd></td><td>Jump</td></tr>
+          <tr><td>Ritual</td><td><kbd>L</kbd></td><td><kbd>X</kbd></td><td>Magic</td></tr>
+          <tr><td>Quick spell</td><td><kbd>S</kbd> + <kbd>L</kbd></td><td>Down + <kbd>X</kbd></td><td>Stick down + Magic</td></tr>
+          <tr><td>Evade</td><td><kbd>I</kbd></td><td><kbd>RB</kbd></td><td>Roll</td></tr>
+          <tr><td>Run / Roll</td><td>Double-tap a direction</td><td>Double-tap</td><td>Double-tap</td></tr>
+          <tr><td>Dismount / Kneel</td><td><kbd>S</kbd> + <kbd>J</kbd></td><td>Down + <kbd>Y</kbd></td><td>Stick down + Use</td></tr>
+        </tbody>
+      </table>
+      <ul class="tips">
+        <li><b>Combat</b><br>Attack while running to tackle. Jump and attack together to spin. Hold back on the third hit to throw.</li>
+        <li><b>Evade</b><br>Hold a direction to roll through an attack. Press it alone to dodge backward. It also cancels a charge.</li>
+        <li><b>Loot</b><br>Walk over food, flasks, runes and gear to collect them. Press Use to swap weapons. <kbd>Z</kbd> always attacks, <kbd>U</kbd> always uses.</li>
+        <li><b>Magic</b><br>A ritual opens a circle. Allies step in and cast to fuse elements. Quick spells cost one flask, on foot only.</li>
+        <li><b>The road</b><br>Use rides mounts, kicks kegs, fires cannons, rings bells and turns frost sentries. Smash cages to free smiths, and break traps to disarm them.</li>
+        <li><b>Solo Hearth</b><br>Light paths, forge weapons, pick a spell and harvest crops. Heroes share progress on this browser. Rooms use standard stats.</li>
+      </ul>
       <form method="dialog"><button>Back</button></form>
     </dialog>
     <dialog id="joinDialog" aria-labelledby="joinTitle">

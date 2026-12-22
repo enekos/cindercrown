@@ -50,6 +50,18 @@ export function advanceMarker(g: Ctx, x: number, y: number, tick: number) {
   g.restore();
 }
 
+// The windup call shares the rescue badge's alert, without its shield.
+export function strikeMarker(g: Ctx, x: number, y: number, tick: number) {
+  g.save();
+  g.translate(x, y);
+  g.scale(1.15, 1.15);
+  g.lineJoin = 'round';
+  g.lineWidth = 2.4; g.strokeStyle = INK; g.stroke(alert);
+  g.lineWidth = 1; g.strokeStyle = '#a5273a'; g.stroke(alert);
+  g.fillStyle = tick & 4 ? '#ff7048' : '#ffe27a'; g.fill(alert);
+  g.restore();
+}
+
 export function rescueMarker(g: Ctx, tick: number) {
   g.save();
   g.translate(0, -57 + Math.sin(tick * .09) * 1.3);

@@ -1,4 +1,5 @@
 import { rescueMarker } from './signals.ts';
+import { hoop, pips } from './kit.ts';
 import { district } from './districts.ts';
 import { costumeTexture } from '@cindercrown/sprites/sheets';
 import { decoration, detail, fixtures, wheel } from '@cindercrown/sprites';
@@ -253,7 +254,7 @@ function howitzer(g: Ctx, a: Actor, tick: number): void {
 function rampart(g: Ctx, hp: number, stage: number): void {
   const height=26+4*hp;
   if (decoration(g,'wall',-23,1-height,46,height)) {
-    for (let i=0;i<3;i++) rect(g,i<hp?'#ffda4e':INK,-5+i*4,-5,3,3);
+    pips(g,hp,3,-5);
     return;
   }
   for (let i = -2; i <= 2; i++) {
@@ -288,7 +289,7 @@ function rampart(g: Ctx, hp: number, stage: number): void {
   rect(g, '#bb663a', -18, -7, 36, 2);
   detail(g, shield, -7, -23 + (3 - hp) * 2);
   if (hp < 3) line(g, INK, 4, -21, 0, -15);
-  for (let i = 0; i < 3; i++) rect(g, i < hp ? '#ffda4e' : INK, -5 + i * 4, -5, 3, 3);
+  pips(g, hp, 3, -5);
 }
 
 function shrine(g: Ctx, a: Actor, tick: number, stage: number): void {
@@ -357,7 +358,7 @@ function cage(g: Ctx, a: Actor, tick: number): void {
     g.restore();
     if (!a.hp) return;
     decoration(g,'cage',-22,-47,44,48);
-    for (let i=0;i<a.maxHp;i++) rect(g,i<a.hp?'#ffda4e':INK,-5+i*4,-7,3,2);
+    pips(g,a.hp,a.maxHp,-7);
     rescueMarker(g, tick);
     return;
   }
@@ -546,9 +547,7 @@ export function paintProp(g: Ctx, a: Actor, tick: number, stage: number): void {
       const h = a.sub === C.PROP_CHEST ? 24 : 30;
       if (a.sub!==C.PROP_CHEST || !district(g,'chest',-16,-26,32,27))
         g.drawImage(sprite,-w/2,-h,w,h);
-      if (a.sub === C.PROP_CHEST) {
-        for (let i = 0; i < 3; i++) rect(g, i < a.hp ? '#ffffb9' : INK, i * 4 - 5, -5, 3, 2);
-      }
+      if (a.sub === C.PROP_CHEST) pips(g, a.hp, 3, -5);
     }
   }
 }
@@ -605,18 +604,14 @@ export function dangerZone(g: Ctx, x: number, y: number, kind: number, ticks: nu
   const u=x, v=y;
   g.save();
   g.translate(u,v);
-  const ring=(radius:number,ink:string)=>{
-    g.beginPath();g.ellipse(0,0,radius,radius*.5,0,0,Math.PI*2);
-    g.fillStyle=ink;g.fill();
-  };
+  const ring=(radius:number,ink:string)=>{ if (radius>.5) hoop(g,ink,0,0,radius,radius*.5); };
   ring(27,'#130a1dbb'); ring(26,color); ring(24.6,'#341932');
   g.globalAlpha=.32+fill*.32;
   ring(24*fill,color);
   g.globalAlpha=pulse;
   for(let i=0;i<24;i++){
     const t=i*Math.PI/12;
-    g.beginPath();g.ellipse(0,0,25.5,12.75,0,t,t+.13);
-    g.strokeStyle='#fffbd1';g.lineWidth=1.1;g.stroke();
+    rect(g,'#fffbd1',Math.round(Math.cos(t)*75)/3-1,Math.round(Math.sin(t)*37.5)/3-1/3,2,2/3);
   }
   g.globalAlpha=1;
   for(const d of [-1,1]){
