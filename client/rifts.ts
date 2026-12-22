@@ -11,11 +11,11 @@ const stone = [
   ['#4c0c22', '#ff9122', '#832322', '#2b1123', '#ffbc46', '#d03d1d'],
 ];
 
-export function paintRifts(g: Ctx, stage: number, r: () => number): void {
+export function paintRifts(g: Ctx, stage: number, r: () => number, height=g.canvas.height): void {
   const rand = (n: number) => Math.floor(r() * n);
   const [voidColor, glow, face, dark, edge, lip] = stone[stage];
   for (const [left, right, y, end] of STAGES[stage].pits) {
-    const bottom = end === DEPTH ? g.canvas.height : end;
+    const bottom = end === DEPTH ? height : end;
     const h = bottom - y;
     const grad = g.createLinearGradient(0, y, 0, bottom);
     grad.addColorStop(0.25, voidColor);
@@ -41,7 +41,7 @@ export function paintRifts(g: Ctx, stage: number, r: () => number): void {
           rect(g, edge, x + i + 1, top + 1, 1, rand(6));
         }
       }
-      if (bottom < g.canvas.height) {
+      if (bottom < height) {
         const b = bottom - rand(5) + 2;
         rect(g, dark, x, b - 2, w, 5);
         rect(g, lip, x, b, w, 3);

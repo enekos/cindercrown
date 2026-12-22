@@ -515,8 +515,8 @@ for (let i = 0; i < Math.min(skip, 100000); i++) {
   if (params.has('boon') && state.phase === C.PH_BOON && state.phaseT > 5) break;
   if (params.has('boss') && state.actors.some((a) => a.kind === C.K_BOSS && a.x < state.camX + C.VIEW_W - 60 && a.hp < a.maxHp * 0.8)) break;
 }
-const openingStage=sceneImage('horizon-'+state.stage);
-Promise.all([renderer.spritesReady,menuArt,openingStage.decode().catch(()=>{})]).then(() => {
+const openingStage=Promise.allSettled(['horizon-'+state.stage,'districts','surfaces'].map(name=>sceneImage(name).decode()));
+Promise.all([renderer.spritesReady,menuArt,openingStage]).then(() => {
   last = performance.now();
   requestAnimationFrame(frame);
 });

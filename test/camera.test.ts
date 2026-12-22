@@ -52,3 +52,19 @@ test('depth changes cannot jump a whole display pixel in a single quarter-lane s
     assert.ok(Math.abs(lens.horizon-horizon)<=2/3+1e-8);
   }
 });
+
+test('each planted step counters the local road projection at both edges and in both facings',()=>{
+  const lens=new RoadCamera();
+  for(let stage=0;stage<STAGES.length;stage++) for(const y of [2,DEPTH/2,DEPTH-2]) {
+    lens.follow(stage,250,y,10);
+    for(const x of [40,VIEW_W-40]) for(const face of [-1,1]) {
+      for(const [across,depth] of [[1,0],[1,-1],[0,1],[0,-1]]) {
+        const [u,v]=lens.stepVector(x,y,face,across,depth);
+        const scale=lens.height(y);
+        const nextY=y+depth*.6;
+        assert.ok(Math.abs(lens.x(x+face*across,nextY)-u*scale*face-lens.x(x,y))<1e-8);
+        assert.ok(Math.abs(lens.y(nextY)-v*scale-lens.y(y))<1e-8);
+      }
+    }
+  }
+});

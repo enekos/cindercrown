@@ -1,3 +1,4 @@
+import { district } from './districts.ts';
 import { decoration, detail, jets } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
 import { pairedPylon, sawOffset, traps } from '../shared/encounters.ts';
@@ -185,15 +186,17 @@ function pedestal(g: Ctx, width: number, hot: boolean) {
 
 export function paintMachine(g: Ctx, a: Actor, tick: number, stage: number) {
   if (a.sub === C.PROP_RACK) {
-    pedestal(g,14,!!a.hp);
-    for (const sign of [-1,1]) {
-      rect(g,'#773d2c',sign*10-1,-18,3,12);
-      rect(g,'#ffb344',sign*10-1,-17,3,2);
-      rect(g,'#ffc34a',sign*10-2,-20,5,3);
+    if (!district(g,'rack',-16,-22,32,25)) {
+      pedestal(g,14,!!a.hp);
+      for (const sign of [-1,1]) {
+        rect(g,'#773d2c',sign*10-1,-18,3,12);
+        rect(g,'#ffb344',sign*10-1,-17,3,2);
+        rect(g,'#ffc34a',sign*10-2,-20,5,3);
+      }
     }
     if (a.hp) {
       g.save();
-      const h = -21+Math.round(Math.sin(tick*.09)*2);
+      const h = -21+Math.sin(tick*.09)*2;
       g.translate(-10,h);
       g.rotate(-.53);
       drawWeapon(g,WEAPON_SPRITE[C.RACK_WEAPON[stage]],a,tick);

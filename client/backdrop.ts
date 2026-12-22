@@ -3,6 +3,7 @@ import { DETAIL, jets, sceneryLayer } from '@cindercrown/sprites';
 import { makeCanvas, mulberry } from '@cindercrown/sprites/pixels';
 import { paintTerrain } from './terrain.ts';
 import { MARGIN } from './camera.ts';
+import { district, districtReady } from './districts.ts';
 import { paintRoadside } from './roadside.ts';
 
 /** Procedural scenery: every stage is painted once into parallax layers, then animated with weather and light. */
@@ -196,7 +197,7 @@ export function buildBackdrop(stage: number): Backdrop {
       mi.fillStyle = '#ffd24a'; mi.fillRect(x + 19, HORIZON - 9, 8, 9);
     }
     for (let x = 0; x < near.width; x += 30) { ne.fillStyle = '#1c0e20'; ne.fillRect(x, HORIZON - 15, 3, 15); ne.fillRect(x, HORIZON - 11, 30, 2); ne.fillRect(x, HORIZON - 5, 30, 1); }
-    for (let x = 80; x < near.width; x += 300 + r() * 200) {
+    if (!districtReady()) for (let x = 80; x < near.width; x += 300 + r() * 200) {
       // abandoned cart
       ne.fillStyle = '#1c0e20'; ne.fillRect(x, HORIZON - 20, 40, 10); ne.fillRect(x + 36, HORIZON - 26, 3, 16); ne.fillRect(x - 12, HORIZON - 14, 14, 2);
       ne.beginPath(); ne.arc(x + 10, HORIZON - 6, 7, 0, 7); ne.fill();
@@ -372,7 +373,10 @@ export class Ambience {
     const prevAlpha = g.globalAlpha;
     g.globalCompositeOperation = 'lighter';
     g.globalAlpha = alpha;
-    g.drawImage(c, Math.round(x - size), Math.round(y - size));
+    const smoothing=g.imageSmoothingEnabled;
+    g.imageSmoothingEnabled=true;
+    g.drawImage(c,x-size,y-size);
+    g.imageSmoothingEnabled=smoothing;
     g.globalCompositeOperation = prev;
     g.globalAlpha = prevAlpha;
   }
@@ -479,8 +483,28 @@ export class Ambience {
     }
     g.save();
     g.imageSmoothingEnabled=true;
-    g.globalAlpha = stage === 2 || stage === 4 ? 0.16 : 0.52;
-    g.drawImage(foreLayer, -Math.round(cam*FORE*DETAIL)/DETAIL, 0);
+    const scroll=Math.round(cam*FORE*DETAIL)/DETAIL;
+    if (districtReady()) {
+      // Only the fringe passes in front of boots. Draw visible pieces at
+      // native resolution instead of enlarging the distant silhouettes.
+      g.globalAlpha=.43;
+      const pieces=['cart','reeds','lumber','fir','brazier'] as const;
+      const spacing=[448,277,390,350,490][stage];
+      for(let i=Math.floor(scroll/spacing);i*spacing<scroll+C.VIEW_W+60;i++) {
+        const u=spacing*i+107-scroll;
+        const h=[42,38,33,57,51][stage]+7*Math.sin(i*17);
+        const w=[53,53,60,44,35][stage];
+        g.save();
+        g.translate(u,C.VIEW_H+11);
+        if(i%2) g.scale(-1,1);
+        if(stage===3) district(g,'drift',-70,-25,126,56);
+        district(g,pieces[stage],-w/2,-h,w,h);
+        g.restore();
+      }
+    } else {
+      g.globalAlpha = stage === 2 || stage === 4 ? .16 : .52;
+      g.drawImage(foreLayer,-scroll,0);
+    }
     g.restore();
     for (let i = 0; i < this.motes.length; i++) {
       const m = this.motes[i];
@@ -488,14 +512,14 @@ export class Ambience {
       if (stage === 2) {
         m.x -= 2.2; m.y += 7 + m.v * 3;
         wrap(m);
-        g.fillStyle = 'rgba(170,200,255,0.45)';
-        g.fillRect(Math.round(m.x), Math.round(m.y), 1, 6);
-        g.fillRect(Math.round(m.x) - 1, Math.round(m.y) + 6, 1, 3);
+        g.lineWidth=.42+.31*m.v;
+        g.strokeStyle='rgba(180,213,255,.48)';
+        g.beginPath();g.moveTo(m.x,m.y);g.lineTo(m.x-2,m.y+6+2*m.v);g.stroke();
       } else if (stage === 3) {
         m.x += Math.sin(frame * 0.02 + m.p) * 0.5 - 0.4; m.y += 0.5 + m.v * 0.7;
         wrap(m);
         g.fillStyle = `rgba(255,255,255,${0.5 + m.v * 0.4})`;
-        g.fillRect(Math.round(m.x), Math.round(m.y), m.v > 0.9 ? 2 : 1, m.v > 0.9 ? 2 : 1);
+        g.beginPath();g.arc(m.x,m.y,.36+m.v*.5,0,7);g.fill();
       } else if (stage === 1) {
         if (i > 34) continue;
         m.x += Math.sin(frame * 0.013 + m.p) * 0.4; m.y += Math.cos(frame * 0.017 + m.p * 2) * 0.3;
@@ -503,7 +527,7 @@ export class Ambience {
         const a = 0.5 + Math.sin(frame * 0.06 + m.p * 3) * 0.5;
         if (a > 0.25) {
           g.fillStyle = `rgba(210,255,150,${a})`;
-          g.fillRect(Math.round(m.x), Math.round(m.y), 1, 1);
+          g.fillRect(m.x,m.y,.85,.85);
           this.glow(g, m.x, m.y, 8, 'rgba(180,255,120,0.6)', a * 0.6);
         }
       } else {
@@ -511,7 +535,7 @@ export class Ambience {
         m.x += Math.sin(frame * 0.03 + m.p) * 0.3; m.y -= 0.3 + m.v * 0.5;
         wrap(m);
         g.fillStyle = `rgba(255,${150 + Math.round(m.v * 70)},60,${0.35 + m.v * 0.4})`;
-        g.fillRect(Math.round(m.x), Math.round(m.y), 1, 1);
+        g.fillRect(m.x,m.y,.6,.7+m.v);
       }
     }
     const tint = ['rgba(255,120,40,0.05)', 'rgba(40,170,120,0.07)', 'rgba(60,90,170,0.1)', 'rgba(120,170,255,0.06)', 'rgba(255,80,30,0.06)'][stage];

@@ -228,13 +228,15 @@ and heroes holding pickup weapons use the articulated poses so the equipment sta
 The game uses a 480×270 playfield with a 1440×810 drawing buffer.
 The characters retain their world coordinates and hitboxes. The renderer samples
 each joint at its actual position and snaps the final foot pivot to the display grid.
-Run `node scripts/stability.mjs` to check two seconds of idle motion per hero in Chrome.
+Run `node scripts/stability.mjs` to check pose playback and movement across the roster in Chrome.
 
 `src/treasure.ts` and `src/fixtures.ts` in the sprites package draw pickups,
 weapons and breakables at three pixels per world unit. For older sheets,
 `src/detail.ts` traces contours one cell at a time and caches up to 16 MiB of
 decoded frames. Native dense sheets and custom clips bypass this pass.
-`client/terrain.ts` adds permanent wear to the paving before projection.
+Each stage has a 2016×294 road texture. `client/terrain.ts` lights it and adds
+fixtures before projection. `client/districts.ts` supplies 24 buildings, plants,
+machines and props to the parallax layers and interactive scenery.
 The five WebP skies run at one source pixel per drawing-buffer pixel with
 extra space for camera shake. `client/roadside.ts` applies fine details to
 the nearer scenery before play. `client/gallery.ts` shares a 48-icon sheet
@@ -264,20 +266,22 @@ solver once the last wake dissipates. Reduced motion dims the fluid and omits th
 reflections and loose particles. All interaction with the flow is visual and local to the client.
 Use `/?autoplay=316&seed=3&flasks&immortal` to watch a four-hero cast.
 
-`costumes.ts` defines proportions, colors and weapons. `motion.ts` samples the actor's simulation tick so
-hitstop and replays preserve the pose. `strikes.ts` holds the weapon and combo keyframes. `figures.ts`
-combines these with `limbs.ts`, cloth, hair and `trails.ts` on a native pixel grid. `creatures.ts` handles
-mounts, wisps and the crab. `sheets.ts` plays the painted clips and replacements. Articulated
-poses cover jumps, spins, equipment changes and any clip still loading.
+`costumes.ts` defines proportions, colors and weapons. `strikes.ts` holds the
+weapon and combo keyframes. `sheets.ts` plays painted clips and replacements.
+`dress.ts` and `adversary.ts` assemble the articulated heroes and enemies.
+`creatures.ts` handles mounts, wisps and the crab.
 
-`turns.ts` draws strides into and out of the lane, jumps and tucked rolls. The same stride
-keys drive the packed sheets and the live poses with pickup weapons. `saddle.ts` draws the
-mounts from these angles and layers their muzzles over the rider's boots on the approach.
-All five walk views use the same contact ticks so a turn preserves the planted foot.
-The game mirrors diagonal views and applies perspective around the foot pivot. `camera.ts`
-projects the floor one scanline at a time and uses the same mapping for actors and effects.
-The horizon follows the local hero's depth and the vanishing point shifts along the road.
-Reduced motion fixes the camera angle. Combat ranges and pit edges stay in world coordinates.
+In live play the renderer saves a visual stride for each actor. In `motion.ts`,
+`advanceStride` uses distance traveled to advance the cycle, blends between
+walking and running, and holds the pose on frozen ticks. `footfall` moves the
+supporting boot back at road speed while the other boot lifts and rolls forward.
+The same phase drives knee bend, shoulder movement and the weapon swing.
+The workshop can sample poses directly from the animation tick.
+
+`camera.ts` projects the surface and the direction of each step through the
+same lens. The horizon follows the local hero's depth and the vanishing point
+shifts along the road. Reduced motion fixes the camera angle. Combat ranges
+and pit edges stay in world coordinates.
 
 `backdrop.ts`, `roadside.ts` and `landmarks.ts` build the parallax layers.
 `terrain.ts` and `inlays.ts` paint the road and its stage-specific details.

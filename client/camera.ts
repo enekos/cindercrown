@@ -48,21 +48,33 @@ export class RoadCamera {
     return laneScale(y)*(.94+.115*Math.min(1,Math.max(0,y/DEPTH)));
   }
 
-  // Inverse mapping selects a single source scanline for each display row.
+  // Match a boot's counter-motion to the local slope of the road. At
+  // either edge even a purely vertical step includes lateral perspective.
+  stepVector(x:number,y:number,face:number,across:number,depth:number): readonly [number,number] {
+    const dy=.6*depth, scale=this.height(y);
+    return [
+      (this.x(x+across*face,y+dy)-this.x(x,y))*face/scale,
+      (this.y(y+dy)-this.y(y))/scale,
+    ];
+  }
+
   lane(row:number):number {
     const t=(row-this.horizon)/(FRONT-this.horizon);
     return DEPTH*t/(1-this.slope+this.slope*t);
   }
 
+  // Sample the centres of adjacent texture rows continuously. Rounding the
+  // source row or either edge independently makes the paving ripple on turns.
   floor(g:CanvasRenderingContext2D, road:HTMLCanvasElement):void {
     g.save();
     g.scale(1/DETAIL,1/DETAIL);
     g.imageSmoothingEnabled=true;
     for(let row=Math.round(this.horizon*DETAIL);row<VIEW_H*DETAIL;row++) {
       const y=this.lane((row+.5)/DETAIL);
-      const left=Math.round(this.x(-MARGIN,y)*DETAIL);
-      const right=Math.round(this.x(VIEW_W+MARGIN,y)*DETAIL);
-      g.drawImage(road,0,Math.floor(y*DETAIL),road.width,1,left,row,right-left,1);
+      const left=this.x(-MARGIN,y)*DETAIL;
+      const right=this.x(VIEW_W+MARGIN,y)*DETAIL;
+      const sample=Math.min(road.height-1,Math.max(0,y*DETAIL-.5));
+      g.drawImage(road,0,sample,road.width,1,left,row,right-left,1);
     }
     g.restore();
   }

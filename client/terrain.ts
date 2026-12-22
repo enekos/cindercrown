@@ -1,6 +1,8 @@
-import { sceneryLayer } from '@cindercrown/sprites';
+import { loaded, sceneImage, emblem, symbols } from './gallery.ts';
+import { STAGES } from '../shared/constants.ts';
+import { DETAIL, sceneryLayer } from '@cindercrown/sprites';
 import { paintSites } from './sites.ts';
-import { line, mulberry, oval, rect, type Ctx } from '@cindercrown/sprites/pixels';
+import { makeCanvas, line, mulberry, oval, rect, type Ctx } from '@cindercrown/sprites/pixels';
 import { paintRifts } from './rifts.ts';
 import { MARGIN } from './camera.ts';
 import { inlays } from './inlays.ts';
@@ -223,7 +225,88 @@ function palace(g: Ctx): void {
   }
 }
 
+// Each strip is a full screen and a half of unique paving. Reflect the
+// next repeat at the boundary, keeping cracks and the weave continuous.
+// Lighting, wear and the gaps in the road are anchored to world positions.
+function paved(stage:number, width:number, height:number, image:HTMLImageElement) {
+  const [canvas,g]=makeCanvas(width*DETAIL,height*DETAIL);
+  const w=image.naturalWidth,h=image.naturalHeight/5;
+  for (let x=0,i=0;x<canvas.width;x+=w,i++) {
+    g.save();
+    g.translate(x+(i%2?w:0),0);
+    if(i%2) g.scale(-1,1);
+    g.drawImage(image,0,h*stage,w,h,0,0,w,canvas.height);
+    g.restore();
+  }
+  g.save();
+  g.scale(DETAIL,DETAIL);
+  g.translate(MARGIN,0);
+  const rand=mulberry(75+stage);
+  const tint=['#5f212339','#05271c3a','#17244948','#697bc42c','#240c283d'][stage];
+  rect(g,tint,-MARGIN,0,width,height);
+  for(let x=55,i=0;x<width;x+=296,i++){
+    if(stage===0||stage===2) {
+      // The spark and glint emitters in shimmer() follow these slots.
+      const hot=stage===0;
+      const grilles=hot?[[x+134,8,13],...(i%3===2?[]:[[x+36,59,12]])]:[[x+100,47,19]];
+      for(const [u,v,n] of grilles) {
+        const color=hot?'#ca733e':'#7585a2';
+        rect(g,'#1c1425',u-3,v-2,n*6+6,21);
+        rect(g,color,u-2,v-1,n*6+4,.65);
+        rect(g,color,u-2,v+17,n*6+4,.6);
+        for(let j=0;j<n;j++){
+          const a=u+6*j;
+          rect(g,hot?'#852b19':'#26354e',a,v+1,4,15);
+          rect(g,hot?'#de5521':'#46597c',a+.5,v+3,3,11);
+          rect(g,hot?'#ffad38':'#8597b2',a+1,v+4+rand()*4,1.8,5);
+          rect(g,color,a+4,v+.6,.75,15);
+          rect(g,'#fff5d88a',a+4,v+.6,.4,3);
+        }
+        rect(g,'#211625',u-2,v+7,6*n+4,2);
+        rect(g,color,u-2,v+7,6*n+4,.5);
+        for(const a of [u-2,u+6*n]) for(const b of [v+1,v+14]) rect(g,'#c9ac83',a,b,1.2,1.2);
+      }
+    }
+    if(stage!==1 && stage!==3 && i%3!==2) {
+      g.save();
+      g.translate(x,43);
+      g.scale(1,.48);
+      g.globalAlpha=stage===4?.42:.57;
+      for(const [radius,color] of [[37,'#130e21'],[35,'#b48650'],[34,'#322231'],[31,'#b48650'],[30,'#221b2c']] as const){
+        g.fillStyle=color;g.beginPath();g.arc(0,0,radius,0,Math.PI*2);g.fill();
+      }
+      emblem(g,stage===4?symbols.crown:stage===2?symbols.paths:symbols.armory,-26,-26,52);
+      g.restore();
+    }
+    const glow=g.createRadialGradient(x+150,4,0,x+150,4,109);
+    glow.addColorStop(0,['#f4772049','#84ffb839','#82bdff37','#ebfcff62','#ffab4745'][stage]);
+    glow.addColorStop(1,'#eee8ff00');
+    g.fillStyle=glow;g.fillRect(x+40,0,220,height);
+  }
+  const shade=g.createLinearGradient(0,0,0,height);
+  shade.addColorStop(0,'#100921a4'); shade.addColorStop(.24,'#1c143318');
+  shade.addColorStop(.75,'#140c2814'); shade.addColorStop(1,'#130923bb');
+  g.fillStyle=shade;g.fillRect(-MARGIN,0,width,height);
+  for(const [x,y,type] of STAGES[stage].props) {
+    // Scuffs beneath breakables stay put after they have been destroyed.
+    const w=type>=6 ? 34:23;
+    const scuff=g.createRadialGradient(x,y,1,x,y,w);
+    scuff.addColorStop(0,'#190e2590');scuff.addColorStop(1,'#190e2500');
+    g.fillStyle=scuff;g.beginPath();g.ellipse(x,y,w,7,0,0,7);g.fill();
+    for(let i=0;i<28;i++) {
+      const u=x+w*(rand()*2-1),v=y+14*rand()-6;
+      rect(g,'#180b2591',u,v,1+3*rand(),.9);
+      rect(g,stage===3?'#e6f4ff':'#efd1a181',u,v-.33,1+rand(),.33);
+    }
+  }
+  paintRifts(g,stage,rand,height);
+  g.restore();
+  return canvas;
+}
+
 export function paintTerrain(g: Ctx, stage: number): HTMLCanvasElement {
+  const surfaces=sceneImage('surfaces');
+  if (loaded(surfaces)) return paved(stage,g.canvas.width,g.canvas.height,surfaces);
   const r = mulberry(600 + stage);
   const w = g.canvas.width, h = g.canvas.height;
   if (stage === 1) mire(g, r);

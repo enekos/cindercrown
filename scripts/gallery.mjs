@@ -21,7 +21,7 @@ try {
     return page.locator('#game').evaluate(c=>c.toDataURL());
   };
   const initial=await title();
-  const names=['insignia','title','cards','observatory','garden','veil',...STAGES.map((_,i)=>'horizon-'+i)];
+  const names=['insignia','title','cards','observatory','garden','veil',...STAGES.map((_,i)=>'horizon-'+i),'districts','surfaces'];
   const art=await page.evaluate(async keys=>{
     const images=await Promise.all(keys.map(async key=>{
       const image=new Image();
@@ -52,6 +52,8 @@ try {
     const [w,h]=art.size[6+i];
     assert.ok(w>=3*(VIEW_W+(len-VIEW_W)*.15+8) && h>=3*(GROUND_TOP+6),names[6+i]);
   });
+  assert.deepEqual(art.size.at(-2),[2048,1114]);
+  assert.deepEqual(art.size.at(-1),[2016,294*STAGES.length]);
   art.coverage.forEach((n,i)=>assert.ok(n>600 && n<23000,'transparent icon '+i+' has '+n+' filled pixels'));
   for(const [width,height] of [[1440,810],[844,390]]) {
     await page.setViewportSize({width,height});
@@ -86,7 +88,7 @@ try {
   await page.click('#homeStart');
   await page.waitForFunction(()=>document.querySelector('#game').getContext('2d').getTransform().a===3);
   assert.deepEqual(errors,[]);
-  console.log('Verified the 11 WebP sheets, 48 symbols, Hearth layout and full-size title before and after a match.');
+  console.log('Verified the 13 WebP sheets, 48 symbols, Hearth layout and full-size title before and after a match.');
 } finally {
   await browser.close();
 }

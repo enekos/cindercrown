@@ -3,7 +3,7 @@ import { line, oval, rect, type Ctx } from '@cindercrown/sprites/pixels';
 type Random = () => number;
 const iron = '#201327';
 
-function cable(g: Ctx, x: number, y: number, length: number, dy: number, sag: number, lamps = false): void {
+export function cable(g: Ctx, x: number, y: number, length: number, dy: number, sag: number, lamps = false): void {
   const height=(t:number)=>y+dy*t+4*t*(1-t)*sag;
   g.save();
   g.lineWidth=1.4; g.strokeStyle=iron;

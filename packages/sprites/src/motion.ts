@@ -5,7 +5,7 @@ import { strokeOf, type Key } from './strikes.ts';
 import type { Look, Weapon } from './costumes.ts';
 
 export type Figure = Pick<Actor, 'kind' | 'sub' | 'id' | 'face' | 'st' | 't' | 'vx' | 'vy' | 'vz' | 'z' |
-  'run' | 'combo' | 'flash' | 'buf' | 'atkN'>;
+  'run' | 'combo' | 'flash' | 'buf' | 'atkN'> & { stride?: Stride };
 
 // Draw once facing screen right, mirror at the sole pivot for the other half
 // of the compass. The simulation compresses lane speed to 60% of ground speed.
@@ -78,12 +78,79 @@ export const guards: Record<Weapon, Key> = {
   rod: [13, 10, -70, 0, 0, 1], drill: [11, 7, -28, 1, 4, 10],
 };
 
-// One sole travels back under load while the other passes the knee. The second
-// half of each cycle exchanges them, including the two flight cels of a run.
+// Short guarded shuffle while holding a charged weapon.
 const walk: Foot[] = [[9, 0], [5, 0], [0, 0], [-5, 0], [-9, 1], [-7, 5], [0, 7], [7, 4]];
-const run: Foot[] = [[13, 2], [9, 0], [2, 0], [-6, 0], [-13, 2], [-16, 8], [-12, 13], [-5, 15], [6, 12], [12, 7]];
-const walkDrop = [1, 3, 1, 0];
-const runDrop = [0, 3, 5, 3, 1];
+
+// Phase zero is lead-heel contact. The renderer carries this visual state
+// alongside its last observed position. It never enters a network snapshot.
+export interface Stride {
+  phase: number; // full cycles, including completed cycles for footfalls
+  weight: number;
+  sprint: number;
+  across: number;
+  depth: number;
+  floor?: readonly [number,number]; // projected stride vector, in drawing units
+}
+
+type StepOrigin = Pick<Actor,'x'|'y'|'st'|'t'> & {stride?:Stride};
+const distancePerCycle=(sprint:number)=>36+6*sprint;
+
+export function advanceStride(a:Actor, previous?:StepOrigin):Stride|undefined {
+  if (a.st!==C.ST_FREE || a.mount) return;
+  const last=previous?.stride;
+  if (!previous || previous.st!==C.ST_FREE || a.t<previous.t) {
+    return {phase:0,weight:0,sprint:0,across:1,depth:0};
+  }
+  const elapsed=a.t-previous.t;
+  if (!elapsed || a.frz) return last;
+  const x=(a.x-previous.x)*a.face, y=(a.y-previous.y)/.6;
+  // Diagonal movement gets the full simulation speed on each axis.
+  // Limit knockback and prediction corrections to the actor’s own speed.
+  const speed=Math.max(Math.abs(a.vx),Math.abs(a.vy)/.6);
+  const travel=Math.max(Math.abs(x),Math.abs(y));
+  const moving=speed>.15 && travel>.04 && travel<=speed*elapsed+2;
+  const weight=Math.max(0,Math.min(1,(last?.weight??0)+(moving?1:-1)*elapsed/5));
+  const approach=(v:number,target:number)=>v+(target-v)*Math.min(1,elapsed*.36);
+  const sprint=approach(last?.sprint??0,moving && a.run ? 1:0);
+  const distance=moving ? Math.min(speed*elapsed,travel) : 0;
+  return {
+    phase:weight ? (last?.phase??0)+distance/distancePerCycle(sprint) : 0,
+    weight,sprint,
+    across:moving ? approach(last?.weight ? last.across:x/travel,x/travel) : last?.across??1,
+    depth:moving ? approach(last?.weight ? last.depth:y/travel,y/travel) : last?.depth??0,
+  };
+}
+
+// A constant-speed support stroke cancels forward motion under the sole.
+// On the return stroke a cubic passes through both contacts with matching
+// velocity. A shorter support interval gives a runner two airborne beats.
+export function footfall(phase:number, sprint:number) {
+  const u=phase-Math.floor(phase);
+  const contact=.55-.19*sprint;
+  const swing=Math.max(0,(u-contact)/(1-contact));
+  const smooth=swing*swing*(3-2*swing);
+  const x=(contact*.5-u+smooth)*distancePerCycle(sprint);
+  const lift=Math.sin(swing*Math.PI)**2*(5.6+sprint*6.4)*(1+.25*Math.cos(swing*Math.PI));
+  const roll=(.45+sprint*.32)*Math.sin(2*Math.PI*swing)*Math.sin(Math.PI*swing);
+  return {x,lift,roll};
+}
+
+export function gait(a:Figure) {
+  const run=!!a.run || a.st===C.ST_TACKLE;
+  const stride=a.stride;
+  const sprint=stride?.sprint??(run?1:0);
+  const phase=stride?.phase??a.t/strideTicks(a,!!run);
+  const weight=stride ? stride.weight**2*(3-2*stride.weight) : 1;
+  const scale=Math.max(.15,Math.abs(a.vx),Math.abs(a.vy)/.6);
+  const across=stride?.across??(a.vx*a.face/scale);
+  const depth=stride?.depth??(a.vy/.6/scale);
+  const front=footfall(phase,sprint), rear=footfall(phase+.5,sprint);
+  const theta=phase*2*Math.PI;
+  const support=Math.cos(2*theta-1.42); // compression after the heel lands
+  const swing=Math.cos(theta-.35);
+  const [floorX,floorY]=stride?.floor??[across,depth*.5];
+  return {front,rear,weight,sprint,across,depth,theta,support,swing,floorX,floorY};
+}
 const breathe = [0, 1, 2, 2, 1, 0, -1, -1, -1, 0];
 const stream = [0, 1, 2, 3, 2, 1, 0, -1, -2, -2, -1, 0];
 
@@ -102,31 +169,19 @@ export function strideTicks(a: Pick<Figure, 'kind'|'sub'>, running: boolean): nu
 }
 
 function locomotion(pose: Pose, a: Figure, look: Look, guard: Key, clock: number): void {
-  const running = a.run || a.st === C.ST_TACKLE;
-  const stride = running ? run : walk;
-  const half = stride.length / 2;
-  const cycle = strideTicks(a, !!running);
-  const phase = (clock % cycle) * stride.length / cycle;
-  const index = Math.floor(phase);
-  const fraction = phase - index;
-  const lerp = (a:number,b:number) => a+(b-a)*fraction;
-  const scale = Math.min(1, look.leg / 20);
-  const foot = (i: number): Foot => {
-    const [x, y] = stride[i];
-    const [nextX,nextY] = stride[(i+1)%stride.length];
-    return [lerp(x,nextX)*scale,lerp(y,nextY)*scale];
-  };
-  pose.front = foot(index);
-  pose.rear = foot((index + half) % stride.length);
-  const drops = running ? runDrop : walkDrop;
-  const drop = lerp(drops[index%half],drops[(index+1)%half]);
-  const swing = pose.front[0] / 3;
-  const [x, y, angle, , , tilt] = guard;
-  const carry = look.weapon === 'spear' || look.weapon === 'glaive' ? -23 : angle + 10;
-  pose.key = [x - swing / 2, y + swing, (running ? carry : angle) + 2 * swing, 0, drop + 1, tilt + (running ? 18 : 6)];
-  pose.nod = Math.max(-1,Math.min(1,drop - 1));
-  pose.off = [-10 + swing, 10 - swing, 192 - swing * 6];
-  pose.profile = !!running;
+  const {front,rear,weight,sprint,support,swing}=gait(a);
+  const scale=Math.min(1,look.leg/20);
+  pose.front=[front.x*scale,front.lift*scale];
+  pose.rear=[rear.x*scale,rear.lift*scale];
+  const drop=(1.45+1.6*sprint)*support;
+  const reach=swing*(2.5+sprint*1.6)*weight;
+  const [x,y,angle,,,tilt]=guard;
+  const carry=look.weapon==='spear'||look.weapon==='glaive' ? -23:angle+10;
+  pose.key=[x-reach*.7,y+reach*.7,angle+(carry-angle)*sprint+2*reach,0,
+    (2+drop)*weight,tilt+(5+12*sprint)*weight];
+  pose.nod=-drop*.45*weight;
+  pose.off=[-10+reach,10-reach,192-reach*6];
+  pose.profile=sprint>.5;
   if (a.st === C.ST_TACKLE) {
     pose.key = [12, 8, -14, 2, 5 + drop, 36];
     pose.off = [-13, 4, 193];
@@ -239,7 +294,7 @@ export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, 
   const clock = t + a.id * 17;
   const tempo = hero ? [8, 4, 6, 7][sub] : kind === C.K_BOSS ? 9 : kind === C.K_BOMBER ? 3 : 6;
   const breath = breathe[Math.floor(clock / tempo) % breathe.length];
-  const moving = (st === C.ST_FREE && Math.abs(a.vx) + Math.abs(a.vy) > 0.15) || st === C.ST_TACKLE;
+  const moving = (st === C.ST_FREE && (a.stride ? a.stride.weight>0 : Math.abs(a.vx) + Math.abs(a.vy) > 0.15)) || st === C.ST_TACKLE;
   const pose: Pose = {
     key: guard, front: [spread, 0], rear: [-spread, 0], off: [-10, 11, 152],
     hair: stream[Math.floor(clock / (moving ? 2 : 4)) % stream.length], nod: 0,

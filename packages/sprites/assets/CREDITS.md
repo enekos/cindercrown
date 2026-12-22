@@ -25,6 +25,12 @@ holds 48 transparent symbols, arranged in eight rows of six 160×160 cells.
 See `client/gallery.ts` for their registration and `scripts/gallery.mjs` for
 a browser check. The workshop uses its own offline character sheets.
 
+Two more sheets contain original scenery created with Gemini for Cindercrown.
+`districts.webp` holds 24 transparent buildings, plants, machines and props.
+`client/districts.ts` registers their source rectangles. The five 2016×294
+strips in `surfaces.webp` follow stage order. `client/terrain.ts` adds lighting
+and fixtures to each road before the camera projects it.
+
 The following three packs carry the [CC0 1.0 dedication](CC0.txt).
 Their PNG files are unmodified. The folder and file names below are local.
 

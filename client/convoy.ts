@@ -1,3 +1,4 @@
+import { district } from './districts.ts';
 import { decoration, detail, fixtures, wheel } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
 import * as Ops from '../shared/sorties.ts';
@@ -126,6 +127,24 @@ export function crawler(g:Ctx,a:Actor) {
     return;
   }
   const bounce=a.vx ? Math.sin(t*.42)*.55 : 0;
+  if (mortar) {
+    const shot=Ops.GUN_TICKS.find(n=>t>=n-24 && t<n+12);
+    const age=shot===undefined ? 99 : t-shot;
+    const kick=age>=0 && age<8 ? 2*(1-age/8)**2:0;
+    if (district(g,'mortar',-26-kick,-39+bounce+kick,52,40)) {
+      if(age<10) {
+        const radius=age<0 ? 6+1.6*Math.cos(t*.55):18-age*1.6;
+        const x=17-kick+Math.max(0,age)*.5,y=-36+kick-Math.max(0,age);
+        const flare=g.createRadialGradient(x,y,0,x,y,radius);
+        flare.addColorStop(0,'#fffde4'); flare.addColorStop(.4,'#ffb534'); flare.addColorStop(1,'#ff531500');
+        g.fillStyle=flare;g.fillRect(x-radius,y-radius,2*radius,2*radius);
+      }
+      if(a.hp<3) smoke(g,-11,-29,t+9);
+      for(let i=0;i<a.maxHp;i++) rect(g,i<a.hp?steel.G:steel.d,i*5-9,3,4,2);
+      g.restore();
+      return;
+    }
+  }
   if (!mortar && decoration(g,'cart',-27,-40+bounce,54,41)) {
     for(let i=0;i<a.maxHp;i++) rect(g,i<a.hp?steel.G:steel.d,i*5-9,3,4,2);
     g.restore();
@@ -203,30 +222,36 @@ export function crawler(g:Ctx,a:Actor) {
 export function airDrop(g:Ctx,it:Item,cam:number,lens:RoadCamera) {
   const f=it.t/(it.a ? Ops.AIR_TIME : Ops.SHELL_TIME);
   const lane=it.y+it.vz*f;
-  const x=Math.round(lens.x(it.x-cam+it.vx*f,lane));
-  const y=Math.round(lens.y(lane)-it.z*f);
-  const dx=Math.round(lens.x(it.x-cam,it.y)), dy=Math.round(lens.y(it.y));
+  const x=lens.x(it.x-cam+it.vx*f,lane);
+  const y=lens.y(lane)-it.z*f;
+  const dx=lens.x(it.x-cam,it.y), dy=lens.y(it.y);
   g.save();
   g.translate(dx,dy);
-  for(let i=0;i<20;i++) {
-    const a=it.t*.06+i*.314;
-    const r=(it.a?16:56)*lens.width(it.y);
-    rect(g,it.a ? steel.G : steel.A,Math.round(Math.cos(a)*r),Math.round(Math.sin(a)*r*.45),3);
+  const radius=(it.a?16:56)*lens.width(it.y);
+  g.lineWidth=1.15; g.strokeStyle=it.a?steel.G:steel.A;
+  for(let i=0;i<20;i++){
+    const a=it.t*.06+i*Math.PI/10;
+    g.beginPath();g.ellipse(0,0,radius,radius*.45,0,a,a+.18);g.stroke();
   }
   g.restore();
   g.save();
   g.translate(x,y);
   if (it.a) {
-    const drift=Math.round(5*Math.sin(it.t*.12)*f);
+    const drift=5*Math.sin(it.t*.12)*f;
+    g.strokeStyle=steel.S; g.lineWidth=.55;
     for(const i of [-1,0,1]) {
-      const u=i*10+drift;
-      line(g,steel.S,i*4,-6,u,-18);
-      oval(g,INK,u,-21,8,7);
-      oval(g,i ? steel.R : steel.g,u,-21,7,6);
-      oval(g,i ? steel.h : steel.G,u,-23,6,4);
-      rect(g,steel.w,u-3,-26,4,2);
+      g.beginPath();g.moveTo(i*4,-6);g.lineTo(i*16+drift,-18);g.stroke();
     }
-    g.drawImage(fixtures[C.PROP_CRATE],-7,-12,14,13);
+    g.save();
+    g.translate(drift,-18);
+    g.strokeStyle=INK;g.lineWidth=.8;
+    const silk=new Path2D('M-18 1 C-17 -20 17 -20 18 1 Q13 -4 7 0 Q0 -4 -7 0 Q-13 -4 -18 1Z');
+    g.fillStyle=steel.R;g.fill(silk);g.stroke(silk);
+    g.fillStyle=steel.G;g.fill(new Path2D('M-7 0 Q-6 -14 0 -15 Q6 -14 7 0 Q0 -4 -7 0'));
+    g.fillStyle=steel.h;g.fill(new Path2D('M-17 -3 Q-12 -14 -2 -14 Q-9 -10 -10 -4Z'));
+    g.fillStyle=steel.w;g.fill(new Path2D('M-5 -6 Q-3 -14 0 -14 L-2 -7Z'));
+    g.restore();
+    if (!district(g,'crates',-8,-13,16,14)) g.drawImage(fixtures[C.PROP_CRATE],-7,-12,14,13);
     if (it.a===C.IT_FLASK) rect(g,steel.A,-1,-8,3,6);
   } else {
     for(let j=1;j<8;j++) rect(g,j%2 ? steel.G : steel.R,Math.round(it.vx*j/30),-j*3,3,5);

@@ -3,8 +3,8 @@ import { fill, path } from '../art/ink.ts';
 import { company } from './company.ts';
 import { armament, buckler } from './armory.ts';
 import type { Look } from './costumes.ts';
-import { depthView, guards, rigTicks, strideTicks, type Figure, type Pose } from './motion.ts';
-import { part, type Point } from './parts.ts';
+import { depthView, gait, guards, rigTicks, type Figure, type Pose } from './motion.ts';
+import { boot, part, type Point } from './parts.ts';
 import { trail } from './trails.ts';
 import type { Ctx } from './pixels.ts';
 
@@ -19,14 +19,16 @@ function length(a:Point,b:Point) {return Math.hypot(b[0]-a[0],b[1]-a[1]);}
 // Solve against the painted proportions. Bias planted knees and bent
 // elbows to the same side of the joint throughout a stride.
 function articulate(g:Ctx, image:HTMLImageElement, limb:Limb, root:Point, tip:Point,
-  bend:number, width:number, fabric:string, rest:boolean) {
+  bend:number, width:number, fabric:string, rest:boolean, blend=1, roll?:number) {
   const [x,y,a,b,u,v]=limb.joint;
   const from:Point=[x,y], hinge:Point=[a,b], to:Point=[u,v];
   const upper=length(from,hinge), lower=length(hinge,to);
   const reach=Math.max(.01,length(root,tip));
   const cos=(upper*upper+reach*reach-lower*lower)/(2*upper*reach);
   const theta=angle(root,tip)+bend*Math.acos(Math.max(-1,Math.min(1,cos)));
-  const mid=rest ? plus(root,a-x,b-y) : plus(root,upper*Math.cos(theta),upper*Math.sin(theta));
+  const amount=rest?0:blend;
+  const mid=plus(root,(a-x)*(1-amount)+amount*upper*Math.cos(theta),
+    (b-y)*(1-amount)+amount*upper*Math.sin(theta));
   g.beginPath();
   g.moveTo(...root);
   g.lineTo(...mid);
@@ -36,7 +38,9 @@ function articulate(g:Ctx, image:HTMLImageElement, limb:Limb, root:Point, tip:Po
   g.lineWidth=width;
   g.stroke();
   part(g,image,limb.upper,from,root,angle(root,mid)-angle(from,hinge));
-  part(g,image,limb.lower,to,tip,angle(tip,mid)-angle(to,hinge));
+  const rotation=angle(tip,mid)-angle(to,hinge);
+  if (roll===undefined) part(g,image,limb.lower,to,tip,rotation);
+  else boot(g,image,limb.lower,to,tip,rotation,roll);
 }
 
 // The front-view painting hides fabric under the near elbow. Continue
@@ -68,13 +72,13 @@ export function adversary(g:Ctx, image:HTMLImageElement, a:Figure, look:Look, p:
   const walking=guard && p.moving && !mounted;
   const direction=depthView(a);
   const away=!!direction?.startsWith('up');
-  const straight=direction==='down'||direction==='up';
-  const cycle=walking ? 2*Math.PI*a.t/strideTicks(a,!!a.run) : 0;
-  const clock=walking ? cycle : 2*Math.PI*(a.t+11*a.id)/rigTicks.guard;
-  const breath=guard ? (walking ? .75 : 2.2)*Math.sin(clock) : 0;
-  const swing=walking ? Math.cos(cycle) : 0;
-  const lean=guard ? (walking ? .065 : 0) : tilt*rad*.82;
-  const bob=walking ? 3*Math.cos(2*cycle) : 0;
+  const step=walking ? gait(a):undefined;
+  const weight=step?.weight??0;
+  const clock=2*Math.PI*(a.t+11*a.id)/rigTicks.guard;
+  const breath=guard ? (2.2-1.6*weight)*Math.sin(clock) : 0;
+  const swing=step ? step.swing*weight:0;
+  const lean=guard ? weight*.055+swing*.019 : tilt*rad*.82;
+  const bob=step ? (3.4+4.5*step.support)*weight:0;
   const float=p.hover ? 3+.92*Math.sin(clock) : 0;
   const offset=guard ? 0 : drop*unit;
   const hip=plus(waist,guard?0:shift*unit,offset+bob+(mounted?21:0));
@@ -114,17 +118,19 @@ export function adversary(g:Ctx, image:HTMLImageElement, a:Figure, look:Look, p:
     const d=side ? 1 : -1;
     let foot:Point=[u,v];
     if (mounted) foot=plus(hip,d*36,59);
-    else if (walking) {
-      const travel=d*swing;
-      const up=Math.max(0,d*Math.sin(cycle));
-      const stride=straight ? d*27 : d*22+travel*(direction?24:48);
-      const depth=direction ? travel*(away?-1:1)*(straight?18:11) : 0;
-      foot=[waist[0]+stride,v+depth-26*up*up];
+    else if (step) {
+      const {x:stride,lift}=side?step.front:step.rear;
+      const span=(thin?.8:1)*unit/look.scale;
+      const width=10+16*Math.abs(step.depth);
+      const travel=waist[0]+d*width+stride*step.floorX*span;
+      const depth=stride*step.floorY*span;
+      foot=[u+(travel-u)*weight,v+(depth-lift*unit*.86)*weight];
     } else if (!guard) {
       const [stride,lift]=side ? p.front : p.rear;
       foot=plus(foot,(stride-d*Math.ceil(look.w*.54))*unit,-lift*unit);
     }
-    articulate(g,image,limb,root,foot,-1,thin?7:heavy?29:19,look.legs,guard&&!walking&&!mounted);
+    articulate(g,image,limb,root,foot,-1,thin?7:heavy?29:19,look.legs,guard&&!walking&&!mounted,
+      step?weight:1,step ? (side?step.front:step.rear).roll*weight*.82 : undefined);
   }
   leg(1);
   leg(0);
@@ -146,7 +152,7 @@ export function adversary(g:Ctx, image:HTMLImageElement, a:Figure, look:Look, p:
     }
     if (blocking && near) hand=plus(neck,unit*8,unit*6);
     articulate(g,image,limb,shoulder,hand,1,thin?6:heavy?25:14,
-      look.shade,guard&&!walking&&(near||thin)&&!blocking);
+      look.shade,guard&&!walking&&(near||thin)&&!blocking,step&&(near||thin)&&!blocking?weight:1);
     return hand;
   }
   const main=arm(3);

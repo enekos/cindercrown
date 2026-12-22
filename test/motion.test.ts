@@ -7,7 +7,7 @@ import * as C from '../shared/constants.ts';
 import { addPlayer, byId, createState, step, swingOf } from '../shared/simulation.ts';
 import { encodeState, decodeState } from '../shared/protocol.ts';
 import { lookOf, WEAPON_SPRITE } from '@cindercrown/sprites/costumes';
-import { depthView, depthViews, gaitAction, laneScale, poseOf, strideTicks, travelAngle, turnStep } from '@cindercrown/sprites/motion';
+import { advanceStride, footfall, depthView, depthViews, gaitAction, laneScale, poseOf, strideTicks, travelAngle, turnStep } from '@cindercrown/sprites/motion';
 import { attackTick, cellAt, spark, spin, studyFrame, type Clip } from '@cindercrown/sprites/sheets';
 import { wardrobe } from '../packages/sprites/src/wardrobe.ts';
 import { assets, spriteSheets } from '@cindercrown/sprites/build';
@@ -157,6 +157,64 @@ test('sheets honor variable holds, loop only when requested, and stay inside the
     const rows = png.readUInt32BE(20) / sheet.height;
     assert.ok(Number.isInteger(cols) && Number.isInteger(rows));
     for (const [cell, ticks] of frames) assert.ok(cell >= 0 && cell < cols * rows && ticks > 0, sheet.file);
+  }
+});
+
+test('stance cancels travel and a run has a flight phase',()=>{
+  for(const speed of [0,.5,1]){
+    const distance=36+6*speed;
+    const contact=.55-.19*speed;
+    const start=footfall(0,speed).x;
+    for(let i=0;i<20;i++) {
+      const t=contact*i/20;
+      const foot=footfall(t,speed);
+      assert.equal(foot.lift,0);
+      assert.equal(Math.abs(foot.roll),0);
+      assert.ok(Math.abs(foot.x+t*distance-start)<1e-8);
+      assert.ok(Math.abs(footfall(1+t,speed).x-foot.x)<1e-8);
+    }
+    const epsilon=1e-5;
+    const velocity=(footfall(epsilon,speed).x-footfall(1-epsilon,speed).x)/(2*epsilon);
+    assert.ok(Math.abs(velocity+distance)<.01,'continuous velocity through contact');
+  }
+  assert.ok([.43,.93].every(t=>footfall(t,1).lift>0));
+  for(let i=0;i<100;i++) assert.equal(footfall(i/100,0).lift*footfall(i/100+.5,0).lift,0);
+});
+
+test('accelerating into a run preserves the planted foot and stride phase', () => {
+  const { a } = actor(0);
+  const last = { ...a, t: 90, vx: 1.1, stride: { phase: .23, weight: 1, sprint: 0, depth: 0, across: 1 } };
+  const fast = { ...a, t: 91, x: a.x + 2.2, vx: 2.2, run: 1 };
+  const next = advanceStride(fast, last)!;
+  assert.ok(next.sprint > 0 && next.sprint < 1);
+  assert.ok(next.phase > last.stride.phase && next.phase < .30);
+  assert.equal(footfall(next.phase, next.sprint).lift, 0);
+});
+
+test('the visual stride respects actual travel, stops, lane turns, freeze and replay',()=>{
+  for(const cls of [0,1,2,3]) {
+    const {a}=actor(cls);
+    const pace=C.HERO[cls].walk;
+    const start={...a,t:320,vx:0,vy:0};
+    let prev={...start,stride:advanceStride(start)};
+    for(let i=1;i<=16;i++) {
+      const moving={...start,t:start.t+i,x:start.x+i*pace,vx:pace};
+      prev={...moving,stride:advanceStride(moving,prev)};
+    }
+    assert.ok(Math.abs(prev.stride!.phase-pace*16/36)<1e-6);
+    assert.equal(prev.stride!.weight,1);
+    assert.deepEqual(advanceStride(prev,prev),prev.stride);
+    const turned={...prev,vx:0,vy:pace*.6,y:prev.y+pace*.6,t:prev.t+1};
+    const next=advanceStride(turned,prev)!;
+    assert.ok(next.phase>prev.stride!.phase && next.across>0 && next.depth>0);
+    assert.deepEqual(advanceStride({...turned,frz:4},prev),prev.stride);
+    const stopped=advanceStride({...prev,t:prev.t+6},prev)!;
+    assert.equal(stopped.weight,0);
+    assert.equal(stopped.phase,0);
+    const fresh=advanceStride(start,prev)!;
+    assert.equal(fresh.phase,0);
+    assert.equal(advanceStride({...prev,st:C.ST_ATTACK},prev),undefined);
+    assert.equal(advanceStride({...prev,mount:5},prev),undefined);
   }
 });
 

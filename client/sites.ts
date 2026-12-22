@@ -1,4 +1,5 @@
 import * as C from '../shared/constants.ts';
+import { district } from './districts.ts';
 import type { State } from '../shared/types.ts';
 import { INK, line, mulberry, oval, rect, type Ctx } from '@cindercrown/sprites/pixels';
 
@@ -115,15 +116,21 @@ export function drawRubble(g: Ctx, s: State, cam: number): void {
         (type !== C.PROP_CAGE || v.hp))) continue;
     const u = x - cam, v = C.GROUND_TOP + y;
     const metal = type === C.PROP_CAGE || (type >= C.PROP_SPIKES && type !== C.PROP_BLOOM);
+    if (!metal && type!==C.PROP_CRYSTAL && type!==C.PROP_URN &&
+      district(g,'lumber',u-22,v-8,44,16)) continue;
     const highlight = metal ? '#9a939f' : type === C.PROP_CRYSTAL ? '#89eaff' : '#dd9458';
     const base = metal ? '#584762' : type === C.PROP_CRYSTAL ? '#2b729c' : '#803e32';
     const r = mulberry(x);
+    g.save();
     for (let i = 0; i < 13; i++) {
       const dx = u + Math.floor(r() * 42) - 21, dy = v + Math.floor(r() * 12) - 5;
       const end = dx + Math.floor(r() * 10) - 4, top = dy - Math.floor(r() * 8);
-      line(g, INK, dx - 1, dy, end - 1, top, 4);
-      line(g, base, dx, dy, end, top, 2);
-      line(g, highlight, dx, dy - 1, end, top - 1);
+      g.strokeStyle=INK;g.lineWidth=2.3;
+      g.beginPath();g.moveTo(dx,dy);g.lineTo(end,top);g.stroke();
+      g.strokeStyle=base;g.lineWidth=1.6;g.stroke();
+      g.strokeStyle=highlight;g.lineWidth=.55;
+      g.beginPath();g.moveTo(dx-.4,dy-.55);g.lineTo(end-.4,top-.55);g.stroke();
     }
+    g.restore();
   }
 }

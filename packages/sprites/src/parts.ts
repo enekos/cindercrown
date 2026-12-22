@@ -46,6 +46,24 @@ export function part(g: Ctx, image: HTMLImageElement, cut: Cut, anchor: Point,
   g.restore();
 }
 
+// Boots and shin guards share one painted cut. Overlap the two
+// samples around the ankle so knee flexion never tips a planted sole.
+// The hero and enemy atlases use different source pixels per joint unit.
+export function boot(g:Ctx, image:HTMLImageElement, cut:Cut, ankle:Point,
+  at:Point, shin:number, toe:number, density=samples) {
+  const [u,v,w,h,x,y]=cut;
+  const split=Math.round(ankle[1]*density-y);
+  const left=x-ankle[0]*density;
+  g.save();
+  g.translate(...at);
+  g.scale(1/density,1/density);
+  g.rotate(shin);
+  g.drawImage(image,u,v,w,split+3,left,-split,w,split+3);
+  g.rotate(toe-shin);
+  g.drawImage(image,u,v+split-6,w,h-split+6,left,-6,w,h-split+6);
+  g.restore();
+}
+
 export function decoration(g:Ctx, id:keyof typeof menagerie, x:number,y:number,width:number,height:number) {
   const image=costumeTexture('menagerie');
   if (!image) return false;

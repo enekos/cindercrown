@@ -1,3 +1,5 @@
+import { rescueMarker } from './signals.ts';
+import { district } from './districts.ts';
 import { costumeTexture } from '@cindercrown/sprites/sheets';
 import { decoration, detail, fixtures, wheel } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
@@ -179,16 +181,28 @@ const dragon = pixels(palette, `
   .........bbbbbbbbbb`);
 
 function pennant(g: Ctx, x: number, y: number, tick: number): void {
-  rect(g, '#8a513b', x, y, 2, 28);
-  rect(g, '#ffbe55', x - 1, y - 2, 4, 4);
-  for (let i = 0; i < 17; i++) {
-    const v = y + 3 + Math.round(1.7 * Math.sin(i / 4 - tick / 8));
-    const h = 12 - (i >> 1);
-    rect(g, i > 7 ? '#b62131' : '#f03b25', x - i, v, 1, h);
-    rect(g, '#ff963f', x - i, v);
-    rect(g, '#88142d', x - i, v + h - 2, 1, 2);
-    if (i > 2 && i < 10) rect(g, '#ffdd6c', x - i, v + 3, 1, 2);
+  g.save();
+  g.translate(x,y);
+  g.scale(1/3,1/3);
+  rect(g,INK,-2,0,9,83); rect(g,'#8a513b',0,0,5,80); rect(g,'#ffb25d',1,0,1,80);
+  oval(g,'#612732',2,-1,6,6); oval(g,'#eb9141',2,-2,4,4);
+  rect(g,'#fff9a4',0,-4,3,2);
+  for(let i=0;i<56;i++){
+    const t=i/55, wave=tick*.105-i*.14;
+    const top=Math.round(5+t*(7+7*Math.sin(wave)));
+    const h=Math.round(34-32*t);
+    const color=Math.cos(wave)>.2?'#ee4329':Math.cos(wave)<-.48?'#9c1932':'#cf2230';
+    rect(g,'#41172b',-i,top-1,1,h+3);
+    rect(g,color,-i,top,1,h);
+    rect(g,'#ffb542',-i,top,1,2);
+    rect(g,'#f68939',-i,top+h-1);
+    if(i>7 && i<28) {
+      const d=Math.round((10-Math.abs(17-i))*.85);
+      rect(g,'#ffd265',-i,top+12-d,1,2*d+1);
+      if(d>=4) rect(g,color,-i,top+15-d,1,2*d-5);
+    }
   }
+  g.restore();
 }
 
 function howitzer(g: Ctx, a: Actor, tick: number): void {
@@ -344,7 +358,7 @@ function cage(g: Ctx, a: Actor, tick: number): void {
     if (!a.hp) return;
     decoration(g,'cage',-22,-47,44,48);
     for (let i=0;i<a.maxHp;i++) rect(g,i<a.hp?'#ffda4e':INK,-5+i*4,-7,3,2);
-    helpBubble(g,tick);
+    rescueMarker(g, tick);
     return;
   }
   if (a.hp) {
@@ -413,19 +427,7 @@ function cage(g: Ctx, a: Actor, tick: number): void {
   rect(g, INK, 0, -8, 1, 2);
   if (a.hp === 1) rect(g, INK, -3, -7, 5);
   g.restore();
-  helpBubble(g,tick);
-}
-
-function helpBubble(g:Ctx,tick:number) {
-  if (tick % 96 < 64) {
-    const y = -60 - Math.round(Math.sin(tick * 0.15));
-    rect(g, '#fff7cd', -6, y, 13, 9);
-    rect(g, '#fff7cd', -4, y + 9, 3, 2);
-    for (const x of [-3, 1]) {
-      rect(g, '#c4212c', x, y + 1, 2, 4);
-      rect(g, '#c4212c', x, y + 6, 2, 2);
-    }
-  }
+  rescueMarker(g, tick);
 }
 
 function spikes(g: Ctx, t: number): void {
@@ -517,7 +519,11 @@ export function paintProp(g: Ctx, a: Actor, tick: number, stage: number): void {
     case C.PROP_BARRIER: return rampart(g, a.hp, stage);
     case C.PROP_CANNON: return howitzer(g, a, tick);
     case C.PROP_BELL: return shrine(g, a, tick, stage);
+    case C.PROP_URN:
+      if (!district(g,'urn',-11,-29,22,30)) g.drawImage(fixtures[a.sub],-11,-30,22,30);
+      return;
     case C.PROP_CRATE:
+      if (district(g,'crates',-20,-34,40,36)) return;
       g.drawImage(fixtures[a.sub], -12, -32, 22, 21);
       g.drawImage(fixtures[a.sub], 0, -20, 20, 20);
       g.drawImage(fixtures[a.sub], -19, -18, 19, 19);
@@ -529,6 +535,7 @@ export function paintProp(g: Ctx, a: Actor, tick: number, stage: number): void {
       if (stage === 3) rect(g, '#edffff', -13, -34, 24, 3);
       return;
     case C.PROP_BARREL:
+      if (district(g,'barrels',-16,-27,33,29)) return;
       g.drawImage(fixtures[a.sub], 1, -25, 20, 23);
       g.drawImage(fixtures[a.sub], -15, -20, 20, 21);
       rect(g, '#ffb452', -10, -21, 10, 2);
@@ -537,7 +544,8 @@ export function paintProp(g: Ctx, a: Actor, tick: number, stage: number): void {
       const sprite = fixtures[a.sub];
       const w = a.sub === C.PROP_CHEST ? 32 : 22;
       const h = a.sub === C.PROP_CHEST ? 24 : 30;
-      g.drawImage(sprite, -w / 2, -h, w, h);
+      if (a.sub!==C.PROP_CHEST || !district(g,'chest',-16,-26,32,27))
+        g.drawImage(sprite,-w/2,-h,w,h);
       if (a.sub === C.PROP_CHEST) {
         for (let i = 0; i < 3; i++) rect(g, i < a.hp ? '#ffffb9' : INK, i * 4 - 5, -5, 3, 2);
       }
@@ -593,26 +601,43 @@ const icicle = pixels(palette, `
 export function dangerZone(g: Ctx, x: number, y: number, kind: number, ticks: number): string {
   const color = ['#ff8a2a', '#9dff7a', '#eaf2ff', '#88ebff', '#ff6a2a', '#d08aff'][kind] ?? '#fff';
   const fill = Math.max(0, 1 - ticks / 60);
-  const flash = ticks < C.ROLL_INVULNERABLE && (ticks & 4);
-  const u = Math.round(x), v = Math.round(y);
-  oval(g, '#130a1dbb', u, v, 27, 14);
-  oval(g, flash ? '#fff' : color, u, v, 26, 13);
-  oval(g, '#341932', u, v, 24, 12);
-  g.globalAlpha = .32 + fill * .3;
-  oval(g, color, u, v, Math.round(24 * fill), Math.round(12 * fill));
-  g.globalAlpha = 1;
-  for (const dir of [-1, 1]) {
-    const d = u + dir * (17 - Math.floor(fill * 8));
-    for (let i = 0; i < 5; i++) {
-      rect(g, color, d + dir * i, v - i, 2, 2);
-      rect(g, color, d + dir * i, v + i, 2, 2);
-    }
+  const pulse=ticks<C.ROLL_INVULNERABLE ? .68+.29*Math.cos(ticks*.7) : .42;
+  const u=x, v=y;
+  g.save();
+  g.translate(u,v);
+  const ring=(radius:number,ink:string)=>{
+    g.beginPath();g.ellipse(0,0,radius,radius*.5,0,0,Math.PI*2);
+    g.fillStyle=ink;g.fill();
+  };
+  ring(27,'#130a1dbb'); ring(26,color); ring(24.6,'#341932');
+  g.globalAlpha=.32+fill*.32;
+  ring(24*fill,color);
+  g.globalAlpha=pulse;
+  for(let i=0;i<24;i++){
+    const t=i*Math.PI/12;
+    g.beginPath();g.ellipse(0,0,25.5,12.75,0,t,t+.13);
+    g.strokeStyle='#fffbd1';g.lineWidth=1.1;g.stroke();
   }
-  rect(g, '#fff4bd', u - 1, v - 6, 3, 7);
-  rect(g, '#fff4bd', u - 1, v + 3, 3, 3);
+  g.globalAlpha=1;
+  for(const d of [-1,1]){
+    g.save();
+    g.scale(d,1);
+    g.translate(17-fill*8,0);
+    g.lineWidth=1.6;g.strokeStyle=color;
+    g.stroke(new Path2D('M5 -4 L0 0 L5 4'));
+    g.restore();
+  }
+  g.fillStyle='#fff2ae';g.fill(new Path2D('M-2 -7 L2 -7 L1 1 L-1 1 Z'));
+  g.beginPath();g.arc(0,4,1.6,0,7);g.fill();
+  g.restore();
   if (kind === 0 || kind === 3) {
     const sprite = kind === 0 ? fallingSlag : icicle;
-    detail(g, sprite, u - (sprite.width >> 1), v - ticks * 5 - sprite.height);
+    g.save();
+    g.translate(u,v-ticks*5);
+    if (kind===3) g.scale(1,-1);
+    const painted=kind===0 ? district(g,'lava',-10,-19,20,19) : decoration(g,'quartz',-9,0,18,24);
+    g.restore();
+    if (!painted) detail(g,sprite,u-(sprite.width>>1),v-ticks*5-sprite.height);
   }
   return color;
 }

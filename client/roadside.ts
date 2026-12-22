@@ -1,7 +1,8 @@
 import { DETAIL, sceneryLayer, wheel } from '@cindercrown/sprites';
+import { district, districtReady, type Piece } from './districts.ts';
 import { mulberry } from '@cindercrown/sprites/pixels';
 import { emblem, symbols } from './gallery.ts';
-import { foundry, cottage, watchtower, sentinel } from './landmarks.ts';
+import { cable, foundry, cottage, watchtower, sentinel } from './landmarks.ts';
 import { GROUND_TOP, VIEW_W } from '../shared/constants.ts';
 
 type Brush = CanvasRenderingContext2D;
@@ -280,7 +281,104 @@ function treasurePile(g:Brush) {
   emblem(g,symbols.trophy,30,-32,23);
 }
 
+// Bake the street once at the same density as the cast. Use a single
+// horizon for all feet, cables and the moving sparks from the ladles.
+function street(source:Brush,stage:number,r:()=>number) {
+  const width=source.canvas.width;
+  const near=sceneryLayer(source);
+  const g=near.getContext('2d')!;
+  g.scale(DETAIL,DETAIL);
+  g.translate(0,GROUND_TOP);
+  const ladles:number[]=[];
+  const place=(piece:Piece,x:number,w:number,h:number,flip=false,base=0)=>{
+    g.save();
+    g.translate(x,base);
+    if(flip) g.scale(-1,1);
+    district(g,piece,-w/2,-h,w,h);
+    g.restore();
+  };
+  if(stage===4) {
+    for(let x=96;x<width;x+=210) place('brazier',x,25,39);
+  }
+  for(let x=0,i=0;x<width;i++,x+=stage===4?420:403+Math.round(r()*72)) {
+    const flip=i%2===1;
+    g.save();
+    if(stage===0) {
+      const centre=x+(flip?173:218), crane=x+(flip?325:61);
+      cable(g,x-36,-51,centre-x+36,-41,37);
+      cable(g,centre,-89,420-(centre-x),37,41);
+      cable(g,centre,-92,420-(centre-x),40,54);
+      const h=flip?117:139;
+      place('kiln',centre,h*1.07,h,flip);
+      place('crane',crane,90,100,flip);
+      ladles.push(crane+(flip?-33:33));
+      place('mill',x+(flip?48:342),43,45,flip);
+      place('cart',x+(flip?233:392),39,33,flip);
+    } else if(stage===1 || stage===3) {
+      const snow=stage===3, home=x+(flip?165:271), edge=x+(flip?331:85);
+      if(snow) {
+        place('fir',home-78,55,83,flip);
+        place('fir',home+84,43,59,!flip);
+        place('drift',edge-47,49,32);
+        place('drift',edge+43,63,38,true);
+      } else {
+        for(let j=0;j<7;j++) {
+          const h=14+r()*18;
+          place('reeds',x+j*68+r()*37,h,h,j%2===0,3);
+        }
+      }
+      for(const d of [-1,1]) {
+        const post=home+d*129;
+        box(g,ink,post-2,-43,4,43);
+        box(g,snow?'#6c7792':'#4c4531',post-1,-42,1,42);
+        box(g,snow?'#c3d5ec':'#906639',post-3,-43,6,2);
+      }
+      cable(g,home-129,-41,95,-19,16,true);
+      cable(g,home+30,-59,99,18,14,true);
+      place(snow?'chalet':'hut',home,snow?141:115,snow?121:123,flip,5);
+      if(!snow) place('fungus',edge,55,73,flip);
+      else {
+        g.translate(edge,0);
+        if(flip) wreckage(g,stage,r); else camp(g);
+      }
+    } else if(stage===2) {
+      const pier=x+184+Math.round(r()*53);
+      for(const d of [-1,1]) {
+        g.save();
+        g.translate(pier,0); g.scale(d,1);
+        cable(g,6,-109,179,93,26);
+        cable(g,6,-102,179,91,24);
+        for(let j=24;j<170;j+=18) {
+          const t=j/179;
+          const h=109-93*t-104*t*(1-t);
+          box(g,'#121329',6+j,-h,1,h);
+        }
+        g.restore();
+      }
+      place('tower',pier,90,142,flip,3);
+      place('navy',pier+(flip?-97:94),46,77,flip);
+    } else {
+      place('statue',x+174,73,146,flip);
+      box(g,ink,x+249,-89,3,89);
+      box(g,'#aa7242',x+250,-89,.7,89);
+      place('crimson',x+250,52,81,false,-8);
+      place('hoard',x+377,68,42,flip,2);
+    }
+    g.restore();
+  }
+  // Recede behind the fighters without darkening the sky in the gaps.
+  g.globalCompositeOperation='source-atop';
+  const shade=g.createLinearGradient(0,-140,0,0);
+  shade.addColorStop(0,['#7423353b','#07363942','#182c5766','#2c478639','#641c2147'][stage]);
+  shade.addColorStop(1,['#260c277a','#04202866','#151b3d8c','#2032594d','#240e2388'][stage]);
+  g.fillStyle=shade;g.fillRect(0,-GROUND_TOP,width,GROUND_TOP);
+  g.globalCompositeOperation='source-over';
+  g.resetTransform();
+  return {near,ladles};
+}
+
 export function paintRoadside(source: Brush, stage: number, r: () => number) {
+  if(districtReady()) return street(source,stage,r);
   const width=source.canvas.width;
   // Villages draw directly into the dense layer. Ironwork and ramparts
   // keep their contour pass before the final decorative work.
@@ -369,15 +467,22 @@ export function slag(g: Brush, cam: number, frame: number, positions: number[]):
   for (const worldX of positions) {
     const x = worldX - cam;
     if (x < -40 || x > VIEW_W + 40) continue;
-    for (let i = 0; i < 5; i++) {
-      const t = (frame + i * 17) % 46;
-      if (t > 26) continue;
-      const dx = (i * 13 % 25) - 12;
-      box(g, '#ff6f1a', x + dx, GROUND_TOP - 31 + Math.floor(t * t / 24), 2, 4);
-      box(g, '#ffcf58', x + dx, GROUND_TOP - 29 + Math.floor(t * t / 24), 1, 2);
+    g.save();
+    g.translate(x,GROUND_TOP);
+    const hot=g.createRadialGradient(0,-4,1,0,-4,22);
+    hot.addColorStop(0,'#ffb74686');hot.addColorStop(1,'#ff340400');
+    g.fillStyle=hot;g.fillRect(-22,-26,44,26);
+    for(let i=0;i<5;i++){
+      const t=(frame+i*17)%46;
+      if(t>26) continue;
+      const dx=(i*13%21)-10, y=-31+t*t/24;
+      box(g,'#ff6f1a',dx,y,1,.6+t*.1);
+      box(g,'#ffdf67',dx,y+1,.65,1);
     }
-    box(g, '#903225', x - 17, GROUND_TOP - 4, 34, 4);
-    box(g, '#ff752b', x - 14, GROUND_TOP - 4, 28, 2);
-    box(g, '#ffd354', x - 7, GROUND_TOP - 4, 14 + (frame % 3), 1);
+    for(const [w,h,color] of [[17,3,'#54243a'],[15,2.1,'#cf4321'],[11,1.3,'#ff9832'],[7,.65,'#fff686']] as const) {
+      g.fillStyle=color;
+      g.beginPath();g.ellipse(0,-3,w+.65*Math.sin(frame*.1),h,0,0,7);g.fill();
+    }
+    g.restore();
   }
 }

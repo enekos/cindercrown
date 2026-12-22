@@ -4,10 +4,11 @@ import type { Actor, Item, Player, RevenantInfo, RosterEntry, State } from '../s
 import { DETAIL, plume, detail, drop, treasure, apparition, field, fork, invite, seal, wake, CLASS_COLORS, ELEMENT_COLORS, partyFace, gather, discharge, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
   bridle, drawWeapon, drawWisp, lookOf, preloadSheets, spark } from '@cindercrown/sprites';
 import { INK, makeCanvas, outline, pixels, rect } from '@cindercrown/sprites/pixels';
-import { strideTicks, travelAngle, turnStep } from '@cindercrown/sprites/motion';
+import { advanceStride, travelAngle, turnStep, type Stride } from '@cindercrown/sprites/motion';
 import { hasArt } from '../shared/combat.ts';
 import { Magic, lightning, spiritX } from './magic.ts';
 import { MARGIN, RoadCamera } from './camera.ts';
+import { advanceMarker } from './signals.ts';
 import { shimmer } from './inlays.ts';
 import { drawRubble } from './sites.ts';
 import { pylonArcs, trapFloors } from './machines.ts';
@@ -107,7 +108,7 @@ export class Renderer {
   private floaters: Floater[] = [];
   private bursts: Burst[] = [];
   private seen = new Map<number, Pick<Actor, 'hp'|'st'|'atkN'|'kind'|'sub'|'x'|'y'|'z'|'frz'|'buf'|'t'|'face'|'vz'>
-    & { angle: number; turned: number }>();
+    & { angle: number; turned: number; stride?: Stride }>();
   private seenItems = new Map<number, { t:number; kind: number; a: number; c: number; x: number; y: number; z: number }>();
   private lastStage = -1;
   private radio?: { title:string; line:string; color:string; until:number };
@@ -343,6 +344,7 @@ export class Renderer {
           if (a.st === C.ST_WINDUP && a.kind === C.K_BOMBER) play('fuse');
         }
       }
+      const stride=a.kind===C.K_HERO || isFoe(a.kind) ? advanceStride(a,p) : undefined;
       const target = travelAngle(a);
       const angle = p && p.st === C.ST_FREE && a.st === C.ST_FREE && a.t >= p.t
         ? turnStep(p.angle,target,a.t-p.turned) : target;
@@ -351,15 +353,16 @@ export class Renderer {
       const turned = angle !== target && p && p.angle === angle && p.st === a.st && a.t >= p.t ? p.turned : a.t;
       if (p && a.kind === C.K_HERO && a.st === C.ST_FREE && p.st === C.ST_FREE && !a.z &&
         !a.frz && a.t > p.t && (a.x !== p.x || a.y !== p.y) && (a.mount || a.sub !== C.CLS_RIME)) {
-        const cycle = a.mount ? 16 : strideTicks(a,!!a.run);
-        const beat = Math.floor(a.t*2/cycle);
-        if (beat !== Math.floor(p.t*2/cycle)) {
+        const beat=Math.floor(a.mount ? a.t/8 : (stride?.phase??0)*2);
+        const before=Math.floor(a.mount ? p.t/8 : (p.stride?.phase??0)*2);
+        if (beat > before) {
           const side = beat%2 ? -1 : 1;
-          this.dust(a.x - a.vx*4 + (angle ? side*4 : 0), a.y-a.vy*5, a.mount || a.run ? 3 : 1);
+          this.dust(a.x+(stride ? a.face*stride.across*8 : -a.vx*4)+(angle ? side*4 : 0),
+            a.y+(stride ? stride.depth*4 : -a.vy*5), a.mount || a.run ? 3 : 1);
         }
       }
       this.seen.set(a.id, { hp, st: a.st, atkN: a.atkN, kind: a.kind, sub: a.sub, x: a.x, y: a.y, z: a.z,
-        frz: a.frz, buf: a.buf, t: a.t, face: a.face, vz:a.vz, angle, turned });
+        frz: a.frz, buf: a.buf, t: a.t, face: a.face, vz:a.vz, angle, turned, stride });
     }
     for (const [id, p] of this.seen) {
       if (now.has(id)) continue;
@@ -430,8 +433,12 @@ export class Renderer {
   }
 
   private dust(x: number, y: number, n: number): void {
-    for (let i = 0; i < n; i++) {
-      this.particles.push({ x: x + (Math.random() - 0.5) * 10, y, z: 0, vx: (Math.random() - 0.5) * 1.6, vy: 0, vz: 0.3 + Math.random() * 0.6, life: 0, max: 16 + Math.random() * 8, color: 'rgba(220,200,180,0.7)', size: 2, grav: 0 });
+    const color=['#fbc991aa','#95e8ddac','#bac8efa8','#e5fbffcf','#ffcb8f99'][this.lastStage];
+    for(let i=0;i<n;i++) {
+      const wet=this.lastStage===1 || this.lastStage===3;
+      this.particles.push({x:x+(Math.random()-.5)*6,y,z:0,vx:(Math.random()-.5)*1.3,vy:0,
+        vz:.26+Math.random()*(wet?.93:.55),life:0,max:12+Math.random()*9,
+        color:color??'#edd1b8aa',size:.55+Math.random()*.9,grav:wet?.105:.02});
     }
   }
 
@@ -629,13 +636,14 @@ export class Renderer {
   // Keep the local player's pointer visible behind taller fighters and spell effects.
   private drawMarker(sx: number, sy: number): void {
     if (!this.marker) return;
-    const x = this.marker.x + sx;
-    const y = this.marker.y + sy;
-    for (let i = 0; i < 4; i++) {
-      rect(this.main, INK, x - 4 + i, y + i, 9 - i * 2, 2);
-      rect(this.main, this.marker.color, x - 3 + i, y + i, 7 - i * 2, 1);
-    }
-    rect(this.main, '#fffcd2', x - 3, y, 7);
+    const g=this.main;
+    g.save();
+    g.translate(this.marker.x+sx,this.marker.y+sy);
+    const badge=new Path2D('M-6 -2 L0 0 L6 -2 L5 1 L0 5 L-5 1Z');
+    g.strokeStyle=INK; g.lineWidth=1.8; g.lineJoin='round';g.stroke(badge);
+    g.fillStyle=this.marker.color;g.fill(badge);
+    g.fillStyle='#fff5bd';g.fill(new Path2D('M-5 -1 L0 .6 L5 -1 L0 2Z'));
+    g.restore();
   }
 
   private drawBursts(cam: number): void {
@@ -874,9 +882,13 @@ export class Renderer {
       g.globalAlpha = 1;
     }
     this.begin(true);
-    const angle = this.seen.get(a.id)!.angle;
+    const {angle,stride:step}=this.seen.get(a.id)!;
+    const stride=step?.weight ? {
+      ...step, floor:this.lens.stepVector(wx-cam,wy,a.face,step.across,step.depth),
+    } : step;
     const pose = a.st === C.ST_FREE && angle !== travelAngle(a)
-      ? { ...a, vx: Math.abs(angle) === 2 ? 0 : a.face, vy: Math.sign(angle)*.6 } : a;
+      ? { ...a, stride, vx: Math.abs(angle) === 2 ? 0 : a.face, vy: Math.sign(angle)*.6 }
+      : stride ? {...a,stride} : a;
     const seat = mount ? drawMount(this.sp, mount, pose) : 0;
     const weapon = p && WEAPON_SPRITE[p.wpn] || look.weapon;
     const color = a.kind === C.K_HERO ? (p && p.wpn ? WEAPON_COLOR[p.wpn] : ELEMENT_COLORS[a.sub])
@@ -921,8 +933,8 @@ export class Renderer {
     }
     if (a.frz > 0 && this.frame % 8 === 0) this.particles.push({ x: wx + (Math.random() - 0.5) * 14, y: wy, z: wz + Math.random() * 30, vx: 0, vy: 0, vz: -0.2, life: 0, max: 20, color: '#eaf8ff', size: 1, grav: 0 });
     if (a.kind === C.K_HERO && a.slot === view.you && !view.attract && !clip) {
-      const ty = crown - 9 + Math.round(Math.sin(this.frame * 0.15));
-      this.marker = { x, y: Math.round(ty), color: CLASS_COLORS[a.sub] };
+      const ty = crown - 9 + (this.still.matches ? 0 : Math.sin(s.tick*.11));
+      this.marker = { x, y: snap(ty), color: CLASS_COLORS[a.sub] };
     }
     if (isFoe(a.kind) && a.kind !== C.K_BOSS && a.kind !== C.K_REVENANT && a.hp < a.maxHp && a.hp > 0) {
       const w = 16;
@@ -1007,13 +1019,21 @@ export class Renderer {
         g.restore();
       } else if (it.a === C.PR_SHOT) {
         this.amb.glow(g, x, y, 22, '#ff6b22', 0.76);
-        rect(g, '#f63a12', x - 29, y - 3, 32, 6);
-        rect(g, '#ffce32', x - 22, y - 5, 26, 10);
-        rect(g, '#fffdd9', x - 36, y - 1, 38, 2);
-        rect(g, INK, x - 5, y - 4, 11, 8);
-        rect(g, INK, x - 4, y - 5, 9, 10);
-        rect(g, '#7f6880', x - 3, y - 4, 6, 4);
-        rect(g, '#fff5db', x - 2, y - 4, 3, 2);
+        g.save();
+        g.translate(x,y);g.scale(dir,1);
+        for(let i=0;i<8;i++){
+          const v=4*Math.sin(i*1.63+it.t*.23);
+          const length=23+12*Math.sin(i*4.5+it.t*.33);
+          g.fillStyle=['#ed3b1a','#ff8027','#ffe57b','#fff7cc'][i%4];
+          g.beginPath();
+          g.moveTo(0,v-2);g.quadraticCurveTo(-15,v*2,-length,v*.65);
+          g.quadraticCurveTo(-12,v*.85,0,v+2);g.fill();
+        }
+        const steel=g.createRadialGradient(-1.6,-2,.1,0,0,5.4);
+        steel.addColorStop(0,'#ffefcc');steel.addColorStop(.28,'#866777');
+        steel.addColorStop(.84,'#261930');steel.addColorStop(1,'#da531f');
+        g.fillStyle=steel;g.beginPath();g.arc(0,0,5.5,0,7);g.fill();
+        g.restore();
       } else if (it.a === C.PR_ARROW) {
         g.save();
         g.translate(x,y);
@@ -1238,8 +1258,10 @@ export class Renderer {
 
     const foes = s.actors.some((a) => isFoe(a.kind));
     if (s.phase === C.PH_PLAY && !s.locked && !foes && s.wave < C.STAGES[s.stage].waves.length) {
-      const slide=this.still.matches ? 0 : 3*Math.sin(this.frame*.09);
-      this.text('GO >>', C.VIEW_W - 12 + slide, 120, 14, '#ffd24a', 'right');
+      const tick = this.still.matches ? 0 : s.tick;
+      const x = Math.round((C.VIEW_W - 32 + 2 * Math.sin(tick * .09)) * this.hudScale) / this.hudScale;
+      advanceMarker(h, x, 127, tick);
+      this.text('GO', x - 10, 121, 11, '#fff3a7', 'center');
     }
     if (s.stage === 0 && s.wave === 0 && s.phase === C.PH_PLAY && s.tick < 750 && !this.touch.matches) {
       this.text('WASD move   J attack / use   Hold J charge   K jump   L ritual   Down + L spell   I evade', C.VIEW_W / 2, 259, 6, '#ffe5ae', 'center');
