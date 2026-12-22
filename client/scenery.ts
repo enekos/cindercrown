@@ -431,24 +431,48 @@ function helpBubble(g:Ctx,tick:number) {
 function spikes(g: Ctx, t: number): void {
   const active = t < C.SPIKE_ACTIVE;
   const warning = t <= C.SPIKE_ACTIVE + C.SPIKE_WARNING;
-  const glow = active ? '#ff4b23' : warning ? '#ff9944' : '#873247';
-  rect(g, '#403347', -20, -9, 40, 14);
-  rect(g, '#b9a2a3', -20, -9, 40, 2);
-  for (const x of [-20, 17]) {
-    rect(g, '#74617c', x, -10, 4, 14);
-    rect(g, '#ffe08a', x, -9, 3, 2);
-    rect(g, glow, x, -4, 3, 4);
+  const glow = active ? '#ff4b23' : warning ? '#ffae34' : '#873247';
+  // Recessed sockets, six steel teeth and separate brass warning lamps.
+  g.save();
+  g.scale(1/3,1/3);
+  g.fillStyle=INK;
+  g.fill(new Path2D('M-54 -30 H54 L62 -13 V10 L54 17 H-54 L-62 10 V-13Z'));
+  rect(g,'#695471',-53,-27,106,38);
+  rect(g,'#cab6b0',-52,-27,104,3);
+  rect(g,INK,-50,-21,100,20);
+  rect(g,'#43304c',-51,3,102,9);
+  for (const d of [-1,1]) {
+    const x=54*d;
+    rect(g,INK,x-7,-31,15,44);
+    rect(g,'#a76444',x-5,-29,11,39);
+    rect(g,'#fcd081',x-5,-29,11,3);
+    rect(g,'#ffecaf',x-5,-26,2,27);
+    rect(g,'#392239',x-4,-23,9,20);
+    rect(g,glow,x-2,-21,5,16);
+    oval(g,INK,x,4,3,3); oval(g,'#c9b2b5',x,3,2,1);
   }
-  rect(g, INK, -16, -6, 33, 6);
-  for (let x = -13; x <= 13; x += 5) {
-    const h = active ? 20 + x % 4 : 5;
-    rect(g, glow, x - 1, 2, 3, 2);
-    rect(g, '#af3346', x - 1, -h, 4, h - 1);
-    rect(g, '#ffc994', x - 1, -h, 2, h - 1);
-    rect(g, '#fff9b7', x, -h - 5, 1, 6);
-    rect(g, '#ee7363', x + 1, -h - 3, 1, 4);
-    if (warning && !active) rect(g, glow, x - 1, -10 - (t % 9), 2, 2);
+  for(let i=0;i<6;i++) {
+    const x=i*16-40;
+    const rise=active? 71-(i%3)*4 : warning? 31+(i%2)*3 : 24;
+    oval(g,'#b68d88',x,-8,8,6);
+    oval(g,INK,x,-9,7,5);
+    rect(g,glow,x-5,6,10,3); rect(g,'#ffeaaa80',x-5,6,10);
+    for(let k=0;k<rise-9;k++) {
+      const w=Math.min(6,Math.floor(k*.36));
+      const y=k-rise;
+      rect(g,INK,x-w-1,y,2*w+3);
+      rect(g,active?'#ce4435':'#8c8096',x-w,y,2*w+1);
+      rect(g,active?'#ffd477':'#d6e0e9',x-w,y,w+1);
+      rect(g,'#fffad7',x-w,y);
+      if (w>3) rect(g,'#4e3043',x+w-1,y,2);
+    }
+    rect(g,'#fffbea',x,-rise,1,11);
+    if(warning && !active) {
+      const y=-rise-8-(30-(t+i*7)%30);
+      oval(g,glow,x,y,2,3); rect(g,'#fffac8',x,y-2,1,4);
+    }
   }
+  g.restore();
 }
 
 export function paintProp(g: Ctx, a: Actor, tick: number, stage: number): void {
@@ -614,27 +638,5 @@ export function interactionHint(s: State, hero: Actor): { x: number; y: number; 
       : v.sub === C.PROP_MORTAR ? 'Wreck mortar' : v.sub === C.PROP_PAYROLL ? 'Raid payroll'
       : v.sub === C.PROP_CRYSTAL ? 'Freeze' : v.sub === C.PROP_SPIKES ? 'Disarm' : '');
     if (action) return { x: v.x, y: v.y, action, use: false };
-  }
-}
-
-// A hot core, several overlapping fireballs and a rising column of cooled soot.
-export function plume(g: Ctx, x: number, y: number, age: number, radius: number): void {
-  for (let i = 0; i < 10; i++) {
-    const t = age * 1.4 - (i % 5) * 0.085;
-    if (t <= 0 || t >= 1) continue;
-    const cx = x + Math.round(Math.sin(i * 5) * radius * (0.25 + t * 0.65));
-    const cy = y - Math.round(radius * (0.45 + t * (i % 3 + 1.3)));
-    const size = Math.round(radius * (i % 2 ? 0.55 : 0.74) * Math.sin(Math.sqrt(t) * Math.PI));
-    const colors = t < 0.3 ? ['#d73317', '#ff9428', '#ffed81', '#fffde6']
-      : t < 0.53 ? ['#591d32', '#c43620', '#ff7921', '#ffd442']
-      : ['#2a192a', '#503045', '#764048', '#985245'];
-    for (let j = 0; j < 4; j++) {
-      const r = Math.round(size * (1 - 0.23 * j));
-      const d = Math.round(r * 0.65);
-      const top = cy - j;
-      rect(g, colors[j], cx - d, top - r, 2 * d, 2 * r);
-      rect(g, colors[j], cx - r, top - d, 2 * r, 2 * d);
-      if (r > 5) rect(g, colors[j], cx - r + 2, top - r + 2, 2 * r - 4, 2 * r - 4);
-    }
   }
 }

@@ -16,3 +16,4 @@ export { FlowArt } from './flow-art.ts';
 export { apparition, field, fork, invite, seal, wake } from './rituals.ts';
 export { lookOf, WEAPON_SPRITE } from './costumes.ts';
 export { preloadSheets, blit, spark } from './sheets.ts';
+export { jets, plume } from './pyro.ts';

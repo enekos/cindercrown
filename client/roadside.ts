@@ -1,3 +1,6 @@
+import { DETAIL, sceneryLayer, wheel } from '@cindercrown/sprites';
+import { mulberry } from '@cindercrown/sprites/pixels';
+import { emblem, symbols } from './gallery.ts';
 import { foundry, cottage, watchtower, sentinel } from './landmarks.ts';
 import { GROUND_TOP, VIEW_W } from '../shared/constants.ts';
 
@@ -71,16 +74,35 @@ function winch(g: Brush): void {
 }
 
 function fungus(g: Brush, x: number, h: number, r: number): void {
-  box(g, '#163b3b', x - 4, -h, 8, h);
-  box(g, '#32726a', x, -h, 3, h);
-  for (let i = -r; i <= r; i++) {
-    const height = Math.round(Math.sqrt(r * r - i * i) * 0.62);
-    box(g, '#17403b', x + i, -h - height, 1, height + 5);
-    box(g, i > 0 ? '#3d8d62' : '#2d7356', x + i, -h - height, 1, height + 1);
-    box(g, '#7aba6e', x + i, -h - height, 1, 2);
-    box(g, i % 3 ? '#80e7ae' : '#56be94', x + i, -h + 2, 1, 2);
+  g.save();
+  g.translate(x, -h);
+  g.rotate(x === 22 ? .07 : -.15);
+  g.fillStyle = '#0c2830';
+  g.fill(new Path2D('M-3 0 Q1 14 -8 50 H8 Q1 32 4 0Z'));
+  for (let i=-2; i<=3; i++) {
+    g.strokeStyle = ['#22504b','#468370','#265557'][(i+2)>>1];
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(i,1); g.quadraticCurveTo(i+1,19,i*3,50); g.stroke();
   }
-  for (const p of [-6, 0, 7]) box(g, '#d4f798', x + p, -h - (p ? 3 : 6), p ? 2 : 4, 2);
+  g.scale(r/20,r/20);
+  g.fillStyle='#063036'; g.beginPath(); g.ellipse(0,0,20,5,0,0,7); g.fill();
+  for(let i=-17;i<=17;i++) {
+    g.strokeStyle= i%3 ? '#58ae84':'#a0f1a4';
+    g.lineWidth=.6;
+    g.beginPath(); g.moveTo(i,0); g.lineTo(i*.66,4-Math.abs(i)*.1); g.stroke();
+  }
+  const cap=g.createRadialGradient(-5,-11,0,2,-5,19);
+  cap.addColorStop(0,'#87b957'); cap.addColorStop(.52,'#31875d'); cap.addColorStop(1,'#0c3940');
+  g.fillStyle=cap;
+  const shape=new Path2D('M-20 1 C-21 -10 -4 -16 3 -14 Q18 -12 20 1 Q8 3 2 1 Q-6 0 -20 1Z');
+  g.fill(shape); g.strokeStyle='#83d887'; g.lineWidth=.8; g.stroke(shape);
+  for (let i=0;i<16;i++) {
+    const u=(i*17%33)-16, v=-(1+i*3%10)*(1-u*u/310)-1;
+    const size=.6+i%4*.39;
+    g.fillStyle= i%3 ? '#bbf58f':'#eef8c6';
+    g.beginPath(); g.ellipse(u,v,size,size*.6,u*.04,0,7); g.fill();
+  }
+  g.restore();
 }
 
 function standard(g: Brush, palace: boolean): void {
@@ -117,27 +139,39 @@ function standard(g: Brush, palace: boolean): void {
 
 function camp(g: Brush): void {
   // A retired soldier's helm on the snowman.
-  const blue = '#7596c9';
-  for (let i = 0; i < 14; i++) {
-    box(g, '#4b3341', -10 - i, -16 - i, 3, 3);
-    box(g, '#4b3341', 10 + i, -16 - (i >> 1), 3, 3);
+  g.save();
+  g.lineCap='round';
+  for (const d of [-1,1]) {
+    g.save(); g.scale(d,1);
+    const branch=new Path2D('M8 -13 L17 -20 L23 -25 M18 -21 L19 -27 M16 -20 L22 -21');
+    g.strokeStyle='#352134'; g.lineWidth=2; g.stroke(branch);
+    g.strokeStyle='#98615b'; g.lineWidth=.6; g.stroke(branch); g.restore();
   }
-  for (const [cy, r] of [[-8, 14], [-27, 10]]) {
-    for (let i = -r; i <= r; i++) {
-      const w = Math.floor(Math.sqrt(r * r - i * i));
-      box(g, blue, -w, cy + i, w * 2);
-      if (w > 3) box(g, '#e3f6ff', -w + 4, cy + i, w * 2 - 4);
-    }
+  for(const [cy,r] of [[-5,14],[-18,10],[-30,8]]) {
+    const ice=g.createRadialGradient(3,cy-4,1,1,cy,r);
+    ice.addColorStop(0,'#fffdf4'); ice.addColorStop(.61,'#d7efff');
+    ice.addColorStop(.87,'#acc4e7'); ice.addColorStop(1,'#7292bf');
+    g.fillStyle=ice; g.beginPath(); g.arc(0,cy,r,0,7); g.fill();
+    g.lineWidth=.7; g.strokeStyle='#3f5584'; g.stroke();
   }
-  box(g, '#982642', -12, -20, 24, 5);
-  box(g, '#c3413d', 8, -20, 16, 4);
-  box(g, '#dd7431', 2, -27, 12, 2);
-  for (const [x, y] of [[0, -11], [0, -6], [-3, -30], [5, -30]]) box(g, ink, x, y, 3, 3);
-  box(g, '#22335b', -9, -38, 18, 7);
-  box(g, '#3a4f7e', -6, -41, 12, 10);
-  box(g, '#af7740', -11, -34, 22, 3);
-  box(g, '#e2b664', 1, -41, 3, 10);
-  box(g, '#efffff', -7, -42, 15, 2);
+  g.fillStyle='#841d3c';
+  g.fill(new Path2D('M-9 -25 Q1 -22 9 -26 L10 -22 Q16 -23 20 -19 L17 -18 L20 -16 Q14 -20 8 -19 L6 -9 L2 -10 L4 -20 Q-4 -18 -9 -21Z'));
+  g.strokeStyle='#e65b47'; g.lineWidth=1.3;
+  g.stroke(new Path2D('M-8 -24 Q-2 -21 9 -25 M5 -19 L4 -12 M10 -21 Q15 -22 17 -20'));
+  for (const [x,y] of [[0,-6],[0,-11],[0,-16],[-2,-30],[5,-30]]) {
+    g.fillStyle=ink; g.beginPath(); g.arc(x,y,1.3,0,7); g.fill();
+    box(g,'#dbe1ff',x,y-.8,.6,.6);
+  }
+  g.fillStyle='#d06027'; g.fill(new Path2D('M1 -30 L12 -28 L1 -27Z'));
+  box(g,'#ffb44c',2,-29,5,.65);
+  g.fillStyle='#222343';
+  g.fill(new Path2D('M-11 -33 Q-10 -43 0 -43 Q9 -42 10 -33 L8 -32 H-10Z'));
+  g.fillStyle='#426393'; g.fill(new Path2D('M-6 -35 Q-6 -42 0 -42 Q6 -41 7 -35Z'));
+  box(g,'#bb773a',-10,-35,20,2); box(g,'#ffdc84',-9,-35,18,.65);
+  box(g,'#e3ac60',0,-43,2,10);
+  for(let x=-8;x<=8;x+=4) box(g,'#59343e',x,-34,1,.65);
+  g.fillStyle='#e6f4ff'; g.fill(new Path2D('M-9 -39 Q-4 -47 5 -42 L7 -40 Q6 -39 3 -40 Q-1 -38 -3 -40Z'));
+  g.restore();
 }
 
 function wreckage(g: Brush, stage: number, r: () => number): void {
@@ -164,10 +198,100 @@ function wreckage(g: Brush, stage: number, r: () => number): void {
   }
 }
 
-export function paintRoadside(g: Brush, stage: number, r: () => number): number[] {
+// Fine metalwork is stamped after the silhouette pass. It stays registered
+// with its own building, even where placement varies from district to district.
+function machinery(g:Brush) {
+  for(const x of [1,52]) {
+    g.drawImage(wheel,x-10,-87,21,21);
+    box(g,'#f1bc64',x-1,-78,2,1.3);
+  }
+  for(const y of [-69,-62,-24,-16,-6]) {
+    for(let i=0;i<5;i++) {
+      box(g,ink,-8+4*i,y+1,2.4,2.3);
+      box(g,'#cc7045',-8+4*i,y+1,1.7,.8);
+    }
+  }
+  for(let i=0;i<5;i++) box(g,'#f9a462',48+i*5,-28,.7,9);
+  box(g,'#f6b543',44,-27,28,.65);
+  box(g,'#e06d33',46,-21,25,.7);
+}
+
+function dial(g:Brush) {
+  for(const [r,color] of [[17,'#16203e'],[16,'#a17243'],[15,'#2d4269'],[12,'#191833']] as const) {
+    g.fillStyle=color; g.beginPath(); g.arc(0,-40,r,0,7); g.fill();
+  }
+  for(let i=0;i<24;i++) {
+    const a=i*Math.PI/12;
+    box(g,i%3?'#ae885e':'#ffe6ad',13*Math.cos(a)-.5,-40.5+13*Math.sin(a),1,i%3?1:1.6);
+  }
+  emblem(g,symbols.paths,-11,-51,22);
+}
+
+function regalia(g:Brush) {
+  for (const dir of [-1,1]) {
+    g.save(); g.scale(dir,1);
+    for(let n=0;n<3;n++) {
+      const y=-57+n*8;
+      g.strokeStyle='#aa4b31'; g.lineWidth=.85;
+      g.beginPath(); g.moveTo(6,y); g.lineTo(22,y-6); g.stroke();
+      for(let x=9;x<23;x+=4) box(g,'#b66f43',x,y-x*.35,1,1);
+    }
+    for(let i=0;i<4;i++) {
+      const w=42-i*5;
+      box(g,'#da8b42',0,-7-8*i,w,.65);
+      for(let x=4;x<w;x+=5) box(g,'#974125',x,-5-8*i,1.5,2);
+    }
+    box(g,'#ffde81',3,-63,.7,28);
+    g.strokeStyle='#f28a42'; g.lineWidth=.8;
+    g.beginPath(); g.arc(25,-90,11,Math.PI,2*Math.PI); g.stroke();
+    emblem(g,symbols.flame,18,-98,15);
+    g.restore();
+  }
+  emblem(g,symbols.crown,-13,-137,26);
+  emblem(g,symbols.eye,-8,-73,16);
+}
+
+function brocade(g:Brush,palace:boolean) {
+  const edge=palace?'#e7a34f':'#9aafdc';
+  box(g,palace?'#971f34':'#2e447b',-9,-56,19,23);
+  for(let i=-12;i<=12;i++) {
+    const h=44-Math.abs(i)-(!palace && i%5===0?5:0);
+    box(g,'rgba(23,7,30,'+(.17+.16*Math.cos(i*.86))+')',i,-60,1,h);
+    if(i%3===0) box(g,edge,i,-65,.7,6);
+  }
+  for(const d of [-1,1]) {
+    box(g,edge,d*10,-60,.5,30);
+    box(g,edge,d*8,-57,.5,20);
+    for(let y=-55;y<=-30;y+=5) box(g,edge,d*11.4,y,.8,.8);
+  }
+  box(g,edge,-9,-57,19,.6);
+  emblem(g,palace?symbols.crown:symbols.storm,-9,-55,19);
+}
+
+function treasurePile(g:Brush) {
+  const r=mulberry(52);
+  for(let i=0;i<160;i++) {
+    const x=r()*74;
+    const y=-(22-Math.abs(x-37)*.5)*r();
+    box(g,'#703332',x,y,5,2);
+    box(g,i%3?'#d67827':'#ad4b21',x,y,4.6,1.4);
+    box(g,i%4?'#ffbf43':'#fff79a',x+.3,y,3.8,.7);
+  }
+  emblem(g,symbols.trophy,30,-32,23);
+}
+
+export function paintRoadside(source: Brush, stage: number, r: () => number) {
+  const width=source.canvas.width;
+  // Villages draw directly into the dense layer. Ironwork and ramparts
+  // keep their contour pass before the final decorative work.
+  const village=stage===1 || stage===3;
+  const g=village ? sceneryLayer(source).getContext('2d')! : source;
+  if (village) g.scale(DETAIL,DETAIL);
+  const inlays: {x:number,paint:(g:Brush)=>void}[]=[];
+  const place=(paint:(g:Brush)=>void)=>inlays.push({x:g.getTransform().e,paint});
   const ladles: number[] = [];
   let index = 0;
-  for (let x = 0; x < g.canvas.width; x += stage === 4 ? 420 : 408 + Math.round(68 * r()), index++) {
+  for (let x = 0; x < width; x += stage === 4 ? 420 : 408 + Math.round(68 * r()), index++) {
     g.save();
     g.translate(x, GROUND_TOP);
     if (stage === 0) {
@@ -177,6 +301,7 @@ export function paintRoadside(g: Brush, stage: number, r: () => number): number[
       foundry(g, r, index % 2 === 0);
       g.translate(crane - kiln, 0);
       winch(g);
+      place(machinery);
       ladles.push(x + crane + 58);
       g.translate((index % 2 ? 22 : 356) - crane, 0);
     } else if (stage === 1 || stage === 3) {
@@ -192,16 +317,21 @@ export function paintRoadside(g: Brush, stage: number, r: () => number): number[
     } else if (stage === 2) {
       g.translate(200 + Math.floor(r() * 56), 0);
       watchtower(g, r);
+      place(dial);
       g.translate(index % 2 ? -92 : 87, 0);
       standard(g, false);
+      place(ctx=>brocade(ctx,false));
       g.translate(index % 2 ? 224 : -260, 0);
       wreckage(g, stage, r);
     } else {
       g.translate(164, 0);
       sentinel(g);
+      place(regalia);
       g.translate(88, 0);
       standard(g, true);
+      place(ctx=>brocade(ctx,true));
       g.translate(73, 0);
+      place(treasurePile);
       for (let j = 0; j < 65; j++) {
         const dx = Math.round(r() * 76);
         const h = Math.round(r() * (21 - Math.abs(dx - 38) / 2));
@@ -225,7 +355,14 @@ export function paintRoadside(g: Brush, stage: number, r: () => number): number[
     }
     g.restore();
   }
-  return ladles;
+  const near=village ? g.canvas : sceneryLayer(g);
+  const context=near.getContext('2d')!;
+  for(const {x,paint} of inlays) {
+    context.setTransform(DETAIL,0,0,DETAIL,x*DETAIL,GROUND_TOP*DETAIL);
+    paint(context);
+  }
+  context.resetTransform();
+  return {near,ladles};
 }
 
 export function slag(g: Brush, cam: number, frame: number, positions: number[]): void {

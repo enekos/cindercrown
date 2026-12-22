@@ -1,7 +1,7 @@
 import * as C from '../shared/constants.ts';
 import { boonLevel, boonOption, byId, isFoe, isMount } from '../shared/simulation.ts';
 import type { Actor, Item, Player, RevenantInfo, RosterEntry, State } from '../shared/types.ts';
-import { DETAIL, detail, drop, treasure, apparition, field, fork, invite, seal, wake, CLASS_COLORS, ELEMENT_COLORS, partyFace, gather, discharge, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
+import { DETAIL, plume, detail, drop, treasure, apparition, field, fork, invite, seal, wake, CLASS_COLORS, ELEMENT_COLORS, partyFace, gather, discharge, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
   bridle, drawWeapon, drawWisp, lookOf, preloadSheets, spark } from '@cindercrown/sprites';
 import { INK, makeCanvas, outline, pixels, rect } from '@cindercrown/sprites/pixels';
 import { strideTicks, travelAngle, turnStep } from '@cindercrown/sprites/motion';
@@ -17,7 +17,8 @@ import * as Ops from '../shared/sorties.ts';
 import { traps } from '../shared/encounters.ts';
 import { animateRifts } from './rifts.ts';
 import { slag } from './roadside.ts';
-import { dangerZone, paintProp, interactionHint, plume } from './scenery.ts';
+import { dangerZone, paintProp, interactionHint } from './scenery.ts';
+import { emblem, loaded, sceneImage, symbols } from './gallery.ts';
 import { BOON_ICONS } from './details.ts';
 import { LAST_LEVEL, levelOf, xpAt, type Home, type Journey } from './progression.ts';
 import type { Audio, Sfx } from './audio.ts';
@@ -51,6 +52,30 @@ const HEART = pixels({ r: '#ee4658', h: '#ffac90', d: '#ad2851' }, `
   ...d...`);
 // Every sprite shares the 1440 × 810 art grid. Small props use a smaller
 // surface at the same density to bound the cost of the silhouette passes.
+const gems = {
+  jade:['#c1ffc3','#50d695','#3caa75','#155256'],
+  ruby:['#ffc486','#ff6756','#d13a4a','#7f2341'],
+  violet:['#ffc6fc','#e268ee','#b12fdb','#551c83'],
+};
+function vitality(g:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,fraction:number,key:keyof typeof gems) {
+  const full=Math.min(1,Math.max(0,fraction))*w;
+  const [light,mid,base,shade]=gems[key];
+  rect(g,'#0e0719',x-1,y-1,w+2,h+2);
+  rect(g,'#815569',x-.5,y-.5,w+1,h+1);
+  rect(g,'#42172e',x,y,w,h);
+  rect(g,shade,x,y,full,h);
+  rect(g,base,x,y,full,h*.77);
+  rect(g,mid,x,y,full,h*.39);
+  rect(g,light,x,y,full,h*.15);
+  for(let i=1;i<5;i++) {
+    rect(g,'#190d29a6',x+i*w/5-.5,y,.7,h);
+    rect(g,'#ffffff50',x+i*w/5+.2,y,.4,h);
+  }
+  for(const u of [x-1,x+w]) {
+    rect(g,'#c18255',u,y,1,h);
+    rect(g,'#ffe5ac',u,y+1,1,h-2);
+  }
+}
 function snap(x: number) { return Math.round(x*DETAIL)/DETAIL; }
 function layers(width: number, height: number, floor: number) {
   const [spr, sp] = makeCanvas(width*DETAIL, height*DETAIL);
@@ -480,11 +505,31 @@ export class Renderer {
     const sx = this.shake > 0.3 ? Math.round((Math.random() - 0.5) * this.shake * 2) : 0;
     const sy = this.shake > 0.3 ? Math.round((Math.random() - 0.5) * this.shake) : 0;
     this.shake *= 0.86;
-    g.drawImage(b.sky, 0, 0);
+    const vista=sceneImage('horizon-'+s.stage);
+    if (s.stage+1<C.STAGES.length && cam>C.STAGES[s.stage].len*.64) sceneImage('horizon-'+(s.stage+1));
+    const painted=loaded(vista);
+    if (painted) {
+      // Render at one texture pixel per art pixel. Overscan covers both
+      // ends of the road while the camera tilts and during impact shake.
+      const left=Math.min(0,Math.max(C.VIEW_W-vista.naturalWidth/DETAIL,sx-4-snap(cam*FAR)));
+      const top=Math.min(0,sy-3+snap(tilt*.2));
+      g.drawImage(vista,left,top,
+        vista.naturalWidth/DETAIL,vista.naturalHeight/DETAIL);
+    } else g.drawImage(b.sky,0,0);
     if (this.amb.sky(g, s.stage, this.frame)) this.flashScreen = Math.max(this.flashScreen, 3);
     g.translate(sx, sy);
-    g.drawImage(b.far, -snap(cam * FAR), snap(tilt*.2));
+    if (!painted) g.drawImage(b.far, -snap(cam * FAR), snap(tilt*.2));
+    g.save();
+    if (painted) {
+      // Keep the silhouettes as a separate moving plane below the skyline.
+      const rise=[.68,.78,.62,.65,1][s.stage];
+      g.globalAlpha=[.74,.7,.62,.69,.58][s.stage];
+      g.translate(0,C.GROUND_TOP*(1-rise));
+      g.scale(1,rise);
+      g.imageSmoothingEnabled=true;
+    }
     g.drawImage(b.mid, -snap(cam * MID), snap(tilt*.53), b.mid.width/DETAIL,b.mid.height/DETAIL);
+    g.restore();
     g.drawImage(b.near, -snap(cam * NEAR), tilt, b.near.width/DETAIL,b.near.height/DETAIL);
     const road=this.road;
     road.setTransform(1,0,0,1,0,0);
@@ -525,7 +570,7 @@ export class Renderer {
       if (it.kind===C.IT_SORTIE) {
         if (it.a===Ops.RAID || it.a===Ops.MAIL) {
           g.save();
-          g.translate(Math.round(lens.x(it.x-cam,it.y)),Math.round(lens.y(it.y)-it.z));
+          g.translate(snap(lens.x(it.x-cam,it.y)),snap(lens.y(it.y)-it.z));
           g.scale(it.vx*1.35,1.35);
           magpie(g,it.t);
           g.restore();
@@ -560,7 +605,7 @@ export class Renderer {
       if (p.z < 0 && p.grav > 0) { p.z = 0; p.vz *= -0.4; }
       g.globalAlpha = Math.max(0, 1 - p.life / p.max);
       g.fillStyle = p.color;
-      g.fillRect(Math.round(lens.x(p.x-cam,p.y)), Math.round(lens.y(p.y)-p.z), p.size, p.size);
+      g.fillRect(snap(lens.x(p.x-cam,p.y)), snap(lens.y(p.y)-p.z), p.size, p.size);
     }
     g.globalAlpha = 1;
     this.particles = this.particles.filter((p) => p.life < p.max);
@@ -598,12 +643,12 @@ export class Renderer {
     for (const b of this.bursts) {
       b.life++;
       const k = b.life / b.max;
-      const x = Math.round(this.lens.x(b.x-cam,b.y));
+      const x = snap(this.lens.x(b.x-cam,b.y));
       const gy = this.lens.y(b.y);
       g.globalAlpha = Math.max(0, 1 - k);
       if (b.kind === 'plume') {
         g.globalAlpha = Math.min(1, (1 - k) * 2);
-        plume(g, x, Math.round(gy), k, b.r);
+        plume(g, x, snap(gy), k, b.r);
       } else if (b.kind === 'ring') {
         g.strokeStyle = b.color;
         g.lineWidth = 3 * (1 - k) + 1;
@@ -923,10 +968,10 @@ export class Renderer {
     if (it.kind === C.IT_FLASK) {
       this.drawShadow(x, it.y, it.z, 4);
       this.amb.glow(g, x, y - 4, 10, 'rgba(255,140,60,0.6)', 0.6);
-      drop(g,treasure.flask,x,y+bob);
+      if (!emblem(g,symbols.flask,x-7,y+bob-14,14)) drop(g,treasure.flask,x,y+bob);
     } else if (it.kind === C.IT_BREAD) {
       this.drawShadow(x, it.y, it.z, 5);
-      drop(g,treasure.loaf,x,y);
+      if (!emblem(g,symbols.bread,x-8,y+bob-14,16)) drop(g,treasure.loaf,x,y);
     } else if (it.kind === C.IT_SHARD) {
       this.drawShadow(x, it.y, it.z, 5);
       const b = Math.sin(s.tick * 0.1) * 2 - 6;
@@ -939,7 +984,7 @@ export class Renderer {
       const color = ELEMENT_COLORS[el];
       const b = -5 + Math.sin((s.tick + it.id * 5) * 0.1) * 2;
       this.amb.glow(g, x, y + b - 3, 14, color, 0.7);
-      drop(g,treasure.glyphs[el],x,y+b+3);
+      if (!emblem(g,symbols.stone+el,x-7,y+b-11,14)) drop(g,treasure.glyphs[el],x,y+b+3);
     } else if (it.kind === C.IT_WEAPON) {
       this.drawShadow(x, it.y, it.z, 8);
       const color = WEAPON_COLOR[it.a];
@@ -1122,23 +1167,23 @@ export class Renderer {
 
       if (a) {
         const frac = Math.max(0, a.hp / a.maxHp);
-        const hp = 61 * frac;
-        rect(h, '#4b1f37', x + 30, 15, 61, 5);
-        rect(h, frac > 0.3 ? '#49c67c' : '#f84354', x + 30, 15, hp, 5);
-        rect(h, frac > 0.3 ? '#acf89d' : '#ffb060', x + 30, 15, hp);
-        rect(h, '#130a1b55', x + 30, 19, hp);
-        for (let k = 1; k < 5; k++) rect(h, '#110c1f99', x + 30 + k * 12, 15, 1, 5);
+        vitality(h,x+30,15,61,5,frac,frac>.3?'jade':'ruby');
       } else {
         this.text(p.lives > 0 ? 'RETURNING' : 'FALLEN', x + 30, 14, 6, '#ff8a8a', 'left', false);
       }
-      detail(h, HEART, x + 94, 15);
+      if (!emblem(h,C.BOON_VIGOR,x+93,13,9)) detail(h,HEART,x+94,15);
       this.text(String(p.lives), x + 110, 14, 7, '#ff9399', 'right', false);
       let fx = x + 30;
-      for (let k = 0; k < p.flasks; k++, fx += 5) h.drawImage(treasure.flask, fx, 22, 5, 7);
+      const spacing=p.flasks>7 ? 5 : 6;
+      for (let k=0;k<p.flasks;k++,fx+=spacing) {
+        if (!emblem(h,symbols.flask,fx-1,21,8)) h.drawImage(treasure.flask,fx,22,5,7);
+      }
       for (let el = 0; el < 4; el++) {
         if (!(p.rune & (1 << el))) continue;
-        rect(h, '#473955', fx, 23, 5, 5);
-        rect(h, ELEMENT_COLORS[el], fx + 1, 24, 3, 3);
+        if (!emblem(h,symbols.stone+el,fx,22,6)) {
+          rect(h, '#473955', fx, 23, 5, 5);
+          rect(h, ELEMENT_COLORS[el], fx + 1, 24, 3, 3);
+        }
         fx += 6;
       }
       if (p.shards) {
@@ -1188,15 +1233,13 @@ export class Renderer {
       const w = 220;
       const x = (C.VIEW_W - w) / 2;
       this.text(label.toUpperCase(), C.VIEW_W / 2, 250, 7, rev ? '#ff7be8' : '#ffd9a0', 'center');
-      h.fillStyle = '#120a14'; h.fillRect(x - 1, 260, w + 2, 6);
-      h.fillStyle = rev ? '#c23ad0' : '#e0483a';
-      h.fillRect(x, 261, w * Math.max(0, big.hp / big.maxHp), 4);
-      h.fillStyle = 'rgba(255,255,255,0.3)'; h.fillRect(x, 261, w * Math.max(0, big.hp / big.maxHp), 1);
+      vitality(h,x,261,w,4,big.hp/big.maxHp,rev?'violet':'ruby');
     }
 
     const foes = s.actors.some((a) => isFoe(a.kind));
-    if (s.phase === C.PH_PLAY && !s.locked && !foes && s.wave < C.STAGES[s.stage].waves.length && (this.frame >> 4) & 1) {
-      this.text('GO >>', C.VIEW_W - 12, 120, 14, '#ffd24a', 'right');
+    if (s.phase === C.PH_PLAY && !s.locked && !foes && s.wave < C.STAGES[s.stage].waves.length) {
+      const slide=this.still.matches ? 0 : 3*Math.sin(this.frame*.09);
+      this.text('GO >>', C.VIEW_W - 12 + slide, 120, 14, '#ffd24a', 'right');
     }
     if (s.stage === 0 && s.wave === 0 && s.phase === C.PH_PLAY && s.tick < 750 && !this.touch.matches) {
       this.text('WASD move   J attack / use   Hold J charge   K jump   L ritual   Down + L spell   I evade', C.VIEW_W / 2, 259, 6, '#ffe5ae', 'center');
@@ -1326,7 +1369,7 @@ export class Renderer {
         h.strokeStyle = chosen ? '#ffd24a' : '#4a2a44';
         h.lineWidth = chosen ? 2 : 1;
         h.strokeRect(x, 84 + lift, 104, 84);
-        detail(h, BOON_ICONS[boon], x + 43, 91 + lift, 18, 18);
+        if (!emblem(h,boon,x+41,89+lift,22)) detail(h,BOON_ICONS[boon],x+43,91+lift,18,18);
         this.text(def.name.toUpperCase(), x + 52, 113 + lift, 10, chosen ? '#ffd24a' : '#f4e8d8', 'center', false);
         this.wrap(def.text, x + 52, 129 + lift, 92, 6.5, '#d8c8c0');
         const level = boonLevel(me, boon);

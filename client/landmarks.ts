@@ -4,18 +4,24 @@ type Random = () => number;
 const iron = '#201327';
 
 function cable(g: Ctx, x: number, y: number, length: number, dy: number, sag: number, lamps = false): void {
-  for (let i = 0; i <= length; i++) {
-    const t = i / length;
-    const h = Math.round(y + dy * t + 4 * t * (1 - t) * sag);
-    rect(g, iron, x + i, h, 1, 2);
-    if (i % 28 === 15 && lamps) {
-      rect(g, iron, x + i, h, 1, 8);
-      rect(g, '#502732', x + i - 3, h + 6, 7, 10);
-      rect(g, '#ee5d2f', x + i - 2, h + 7, 5, 7);
-      rect(g, '#ffd876', x + i - 1, h + 8, 3, 5);
-      rect(g, '#9e5135', x + i - 4, h + 5, 9);
-    }
+  const height=(t:number)=>y+dy*t+4*t*(1-t)*sag;
+  g.save();
+  g.lineWidth=1.4; g.strokeStyle=iron;
+  g.beginPath(); g.moveTo(x,y); g.quadraticCurveTo(x+length/2,y+dy/2+2*sag,x+length,y+dy); g.stroke();
+  if (lamps) for (let i=15;i<length;i+=28) {
+    g.save();
+    g.translate(x+i,height(i/length));
+    rect(g,iron,-.5,0,1,7);
+    const halo=g.createRadialGradient(0,10,1,0,10,14);
+    halo.addColorStop(0,'#ffb22b8c'); halo.addColorStop(1,'#ff6d2200');
+    g.fillStyle=halo; g.fillRect(-14,-4,28,28);
+    g.fillStyle='#321c31'; g.fill(new Path2D('M-5 7 L0 3 L5 7 H4 L3 15 H-3 L-4 7Z'));
+    rect(g,'#ca7036',-4,6,8,.7); rect(g,'#ff662b',-2.7,7,5.4,6);
+    rect(g,'#ffdc62',-2,8,4,5); rect(g,'#fff5b2',-.7,9,1.4,3);
+    rect(g,'#aa412b',-.35,7,.7,6); rect(g,'#dc833b',-3,14,6,.7);
+    g.restore();
   }
+  g.restore();
 }
 
 function band(g: Ctx, x: number, y: number, w: number): void {
@@ -135,8 +141,20 @@ export function cottage(g: Ctx, r: Random, snow: boolean): void {
   for (let i = 0; i < 7; i++) {
     rect(g, wall, -43, -57 + i * 5, 86, 4);
     rect(g, snow ? '#68516a' : '#506049', -45, -57 + i * 5, 77);
+    for(let n=0;n<11;n++) rect(g,n%2?'#160f235e':'#ffce9226',-40+(i*19+n*17)%72,-56+5*i+n%3,4+n,.4);
   }
-  rect(g, dark, -10, -52, 22, 33);
+  rect(g, dark, -11, -52, 23, 33);
+  for (let i=-9;i<10;i+=3) {
+    rect(g,wall,i,-48,2.4,26);
+    rect(g,'#ffaf733d',i,-48,.5,26);
+  }
+  for(const y of [-44,-29]) rect(g,dark,-10,y,19,2);
+  rect(g,'#e1ac58',5,-34,1.5,1.5);
+  for (const x of [-44,-15,13,40]) {
+    rect(g,dark,x,-54,4,32);
+    rect(g,wall,x+.6,-53,2,31);
+    rect(g,'#ffcd883d',x+1,-53,.5,31);
+  }
   for (const x of [-37, 18]) {
     rect(g, dark, x, -51, 20, 22);
     for (let i = 0; i < 3; i++) {
@@ -146,6 +164,14 @@ export function cottage(g: Ctx, r: Random, snow: boolean): void {
     }
     rect(g, dark, x, -43, 21, 2);
     rect(g, rim, x - 1, -31, 23, 3);
+    for(let i=0;i<3;i++) {
+      rect(g,'#fff5aa',x+2.3+6*i,-48,.7,4);
+      rect(g,'#8e3d31',x+2+6*i,-38,4,.65);
+    }
+    const light=g.createRadialGradient(x+10,-40,1,x+10,-40,21);
+    light.addColorStop(0,'#ffbb3350'); light.addColorStop(1,'#ff702300');
+    g.fillStyle=light; g.fillRect(x-11,-61,42,42);
+    rect(g,snow?'#edfaff':'#94ac6c',x,-31,20,.75);
   }
   rect(g, dark, -56, -22, 114, 7);
   rect(g, rim, -54, -22, 110, 2);
@@ -156,24 +182,51 @@ export function cottage(g: Ctx, r: Random, snow: boolean): void {
   rect(g, dark, 20, -peak + 3, 14, peak - 55);
   rect(g, wall, 23, -peak + 5, 6, peak - 57);
   rect(g, rim, 17, -peak + 3, 20, 4);
-  for (let x = -59; x < 60; x++) {
-    const t = Math.abs(x) / 59;
-    const y = -Math.round(54 + (peak - 54) * (1 - t) ** (snow ? 1 : 2) + 10 * t ** 10);
-    rect(g, dark, x, y, 1, -y - 51);
-    rect(g, wall, x, y, 1, Math.floor((-y - 55) * .75));
-    for (let shingle = y + 6; shingle < -58; shingle += 6) {
-      rect(g, snow ? '#644254' : '#385644', x, shingle, 1, 4);
-      rect(g, dark, x, shingle + 4, 1, 2);
-    }
-    rect(g, rim, x, y, 1, snow ? 8 : 4);
-    rect(g, snow ? '#e5f6ff' : '#a9ac5b', x, y - Math.floor(r() * 2), 1, snow ? 5 : 2);
-    if (r() < .25 && Math.abs(x) > 24) rect(g, rim, x, -55, 1, 4 + Math.floor(r() * 13));
+  for (let y=-peak+10;y<-55;y+=4) {
+    rect(g,dark,20,y,14,.7); rect(g,dark,y%8< -3?25:29,y,.7,4);
   }
-  oval(g, dark, 0, -67, 8, 8);
-  oval(g, wall, 0, -67, 6, 6);
-  oval(g, '#e58d43', 0, -67, 4, 4);
-  rect(g, dark, -1, -72, 2, 10);
-  rect(g, dark, -5, -68, 10, 2);
+  const ridge=(x:number)=>{
+    const t=Math.abs(x)/59;
+    return -(54+(peak-54)*(1-t)**(snow?1:2)+10*t**10);
+  };
+  // Cut courses of staggered tiles against the sloping roof line.
+  g.save();
+  g.beginPath(); g.moveTo(-59,-51);
+  for(let x=-59;x<=59;x++) g.lineTo(x,ridge(x));
+  g.lineTo(59,-51); g.closePath(); g.clip();
+  rect(g,dark,-59,-peak,118,peak-51);
+  for (let n=0;n<12;n++) for(let i=-9;i<10;i++) {
+    const x=i*7+(n%2)*3, y=-57-n*5;
+    rect(g,wall,x,y,6.6,4.3);
+    rect(g,snow?'#705163':'#4a6249',x+.6,y+3,5.4,1);
+    rect(g,(i+n)%3?'#1b112746':'#fee4a62a',x+1,y+1,3,.6);
+  }
+  g.restore();
+  for (let i=-177;i<177;i++) {
+    const x=i/3,y=Math.round(ridge(x)*3)/3;
+    const lip=Math.sin(x*.45)+Math.cos(x*.17);
+    rect(g,dark,x,y,.34,9);
+    rect(g,rim,x,y,.34,6+lip);
+    rect(g,snow?'#d9edff':'#8ba153',x,y-1,.34,4+lip);
+    rect(g,snow?'#fffaff':'#c3be78',x,y-1.6,.34,2+.4*lip);
+    if(Math.abs(x)>22 && r()<.09) {
+      const h=3+Math.floor(r()*12);
+      for(let j=0;j<h;j++) rect(g,j%3?rim:snow?'#cee7ff':'#9db85d',x,-53+j,1.8-1.4*j/h,1);
+    }
+  }
+  for (const [radius,color] of [[9,dark],[8,rim],[7,dark],[5.7,'#e98043'],[4,'#ffcf6a']] as const) {
+    g.fillStyle=color; g.beginPath(); g.arc(0,-67,radius,0,7); g.fill();
+  }
+  rect(g, dark, -.7, -73, 1.4, 12); rect(g, dark, -6, -67.7, 12, 1.4);
+  for (const dir of [-1,1]) {
+    g.save(); g.scale(dir,1);
+    for(let x=19;x<=49;x+=6) {
+      rect(g,dark,x,-32,2.6,10); rect(g,wall,x+.6,-31,1,9);
+    }
+    rect(g,dark,17,-34,37,3); rect(g,rim,17,-34,36,.7);
+    if(snow) rect(g,'#deeeff',18,-35,31,1);
+    g.restore();
+  }
   cable(g, -129, -42, 75, -16, 12, true);
   cable(g, 53, -57, 91, 23, 11, true);
   for (const x of [-129, 142]) {

@@ -1,5 +1,5 @@
 import * as C from '../shared/constants.ts';
-import { sceneryLayer } from '@cindercrown/sprites';
+import { DETAIL, jets, sceneryLayer } from '@cindercrown/sprites';
 import { makeCanvas, mulberry } from '@cindercrown/sprites/pixels';
 import { paintTerrain } from './terrain.ts';
 import { MARGIN } from './camera.ts';
@@ -326,8 +326,8 @@ export function buildBackdrop(stage: number): Backdrop {
   }
 
   const ground = paintTerrain(gr, stage);
-  const ladles = paintRoadside(ne, stage, r);
-  return { sky, far, mid:sceneryLayer(mi), near:sceneryLayer(ne), ground, fore, ladles };
+  const roadside=paintRoadside(ne,stage,r);
+  return { sky, far, mid:sceneryLayer(mi), ground, fore, ...roadside };
 }
 
 interface Mote { x: number; y: number; v: number; p: number }
@@ -380,18 +380,14 @@ export class Ambience {
   /** Drawn right after the static sky. */
   sky(g: Ctx, stage: number, frame: number): boolean {
     let flash = false;
-    if (stage === 0) {
-      for (let i = 0; i < 4; i++) {
-        const x = ((frame * (0.05 + i * 0.02) + i * 170) % (C.VIEW_W + 200)) - 100;
-        g.fillStyle = 'rgba(70,30,60,0.35)';
-        g.fillRect(x, 30 + i * 17, 90, 5); g.fillRect(x + 14, 26 + i * 17, 54, 4); g.fillRect(x + 24, 35 + i * 17, 80, 3);
+    if (stage===0 || stage===2) {
+      const wind=stage===2 ? .18 : .06;
+      for(let i=0;i<5;i++) {
+        const x=((frame*(wind+i*.02)+i*151)%(C.VIEW_W+200))-100;
+        this.glow(g,x,32+i*12,60,stage===2?'#848de8':'#e68462',.062);
       }
-    } else if (stage === 2) {
-      for (let i = 0; i < 5; i++) {
-        const x = ((frame * (0.2 + i * 0.07) + i * 130) % (C.VIEW_W + 260)) - 130;
-        g.fillStyle = 'rgba(20,28,52,0.6)';
-        g.fillRect(x, 14 + i * 20, 130, 9); g.fillRect(x + 20, 8 + i * 20, 80, 7); g.fillRect(x + 30, 22 + i * 20, 110, 5);
-      }
+    }
+    if (stage===2) {
       if (this.bolt === 0 && Math.random() < 0.004) { this.bolt = 14; this.boltX = 40 + Math.random() * 400; }
       if (this.bolt > 0) {
         this.bolt--;
@@ -425,15 +421,19 @@ export class Ambience {
   lights(g: Ctx, stage: number, frame: number, cam: number): void {
     if (stage === 4) {
       for (let x = 90; x < C.STAGES[4].len * NEAR + C.VIEW_W; x += 210) {
-        const sx = x - Math.round(cam * NEAR) + 6;
+        const sx = x - Math.round(cam*NEAR*DETAIL)/DETAIL + 6;
         if (sx < -40 || sx > C.VIEW_W + 40) continue;
         const top = HORIZON - 36;
-        for (let k = 0; k < 6; k++) {
-          const f = Math.sin(frame * 0.3 + k * 1.7 + x) * 2;
-          g.fillStyle = ['#ff5a1a', '#ff8a2a', '#ffb347', '#ffd24a', '#fff2a8', '#ff7a2a'][k];
-          g.fillRect(Math.round(sx - 6 + k * 2 + f * 0.4), Math.round(top - 5 - k * 1.6 - Math.abs(f) * 1.5), 6 - (k >> 1), 5 + k);
-        }
-        this.glow(g, sx, top - 6, 44, 'rgba(255,140,50,0.5)', 0.75 + Math.sin(frame * 0.4 + x) * 0.12);
+        g.save();
+        g.translate(sx,top+3);
+        g.scale(.56,.47);
+        jets(g,frame*.65+x,true,true);
+        g.restore();
+        g.fillStyle='#ffbc59';
+        g.fillRect(sx-11,top,22,1);
+        g.fillStyle='#662c24';
+        for(let i=-9;i<11;i+=3) g.fillRect(sx+i,top-2,1,6);
+        this.glow(g, sx, top - 6, 39, 'rgba(255,140,50,0.5)', 0.62 + Math.sin(frame * 0.16 + x) * 0.09);
       }
       // window light shafts
       const prev = g.globalCompositeOperation;
@@ -446,7 +446,7 @@ export class Ambience {
       }
       g.globalCompositeOperation = prev;
     } else if (stage === 0) {
-      this.glow(g, 350, 96, 75, 'rgba(255,190,110,0.35)', 1);
+      this.glow(g,194-cam*FAR,56,62,'rgba(255,190,110,0.28)',1);
     } else if (stage === 1) {
       this.glow(g, 130, 70, 80, 'rgba(160,255,200,0.22)', 1);
       for (let i = 0; i < 6; i++) {
@@ -470,13 +470,18 @@ export class Ambience {
       // low fog
       for (let i = 0; i < 5; i++) {
         const x = ((frame * (0.12 + i * 0.05) - cam * 0.9 + i * 140) % (C.VIEW_W + 300) + C.VIEW_W + 300) % (C.VIEW_W + 300) - 150;
-        g.fillStyle = 'rgba(150,230,200,0.06)';
-        g.fillRect(x, HORIZON - 6 + i * 16, 190, 10); g.fillRect(x + 30, HORIZON - 10 + i * 16, 110, 18);
+        g.save();
+        g.translate(x+80,HORIZON+i*14);
+        g.scale(1,.17);
+        this.glow(g,0,0,112,'#a4edd0',.18);
+        g.restore();
       }
     }
+    g.save();
+    g.imageSmoothingEnabled=true;
     g.globalAlpha = stage === 2 || stage === 4 ? 0.16 : 0.52;
-    g.drawImage(foreLayer, -Math.round(cam * FORE), 0);
-    g.globalAlpha = 1;
+    g.drawImage(foreLayer, -Math.round(cam*FORE*DETAIL)/DETAIL, 0);
+    g.restore();
     for (let i = 0; i < this.motes.length; i++) {
       const m = this.motes[i];
       m.x -= drift * (0.6 + m.v * 0.5);

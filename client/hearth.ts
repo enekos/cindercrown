@@ -1,5 +1,6 @@
 import * as C from '../shared/constants.ts';
 import { CLASS_COLORS, heroIcon, HEROES } from '@cindercrown/sprites';
+import { icon as badge, menuArt, sceneImage, symbols } from './gallery.ts';
 import { BOON_ICONS } from './details.ts';
 import type { Audio, Sfx } from './audio.ts';
 import {
@@ -51,11 +52,14 @@ function button(label: string, click: () => void, style = '') {
   b.onclick = click;
   return b;
 }
-function copy(icon: HTMLCanvasElement) {
-  const c = icon.cloneNode() as HTMLCanvasElement;
-  c.getContext('2d')!.drawImage(icon,0,0);
-  return c;
+const eyeIcon=()=>badge(symbols.eye,eye());
+
+function resource(label:string,ore=false) {
+  const item=span(label,ore?'iron':'gold');
+  item.prepend(badge(ore?symbols.ore:symbols.spark,rune(ore?5:3,ore?'#ceebfc':'#ffd97e')));
+  return item;
 }
+
 function meter(h: Home) {
   const lv = levelOf(h);
   const portion = lv === LAST_LEVEL ? 1 : (h.xp-xpAt(lv))/(xpAt(lv+1)-xpAt(lv));
@@ -100,13 +104,13 @@ export function hearth(audio: Audio, hero: () => number) {
   function refresh() {
     const lv = levelOf(home);
     const crops = home.plots.filter((_,i) => ready(home,i)).length;
-    entry.replaceChildren(eye(), span('Solo Hearth'), span('Lv '+lv), meter(home),
-      span(home.sparks+' '+(home.sparks===1 ? 'spark' : 'sparks'),'gold'),
+    entry.replaceChildren(eyeIcon(), span('Solo Hearth'), span('Lv '+lv), meter(home),
+      resource(home.sparks+' '+(home.sparks===1 ? 'spark' : 'sparks')),
       span(warning || (crops ? crops+' ready to harvest' : 'Upgrades & gear')+' ›','goHome'));
     entry.classList.toggle('unsaved', !!warning);
     const xp = lv === LAST_LEVEL ? 'MAX' : (home.xp-xpAt(lv))+' / '+(xpAt(lv+1)-xpAt(lv))+' XP';
-    el('homeStats').replaceChildren(eye(), span('Solo Hearth','homeTitle'),span('Lv '+lv),meter(home),
-      span(xp,'homeXP'),span('Day '+home.day),span(home.sparks+(home.sparks===1?' Spark':' Sparks'),'gold'),span(home.ore+' Ore','iron'));
+    el('homeStats').replaceChildren(eyeIcon(), span('Solo Hearth','homeTitle'),span('Lv '+lv),meter(home),
+      span(xp,'homeXP'),span('Day '+home.day),resource(home.sparks+(home.sparks===1?' Spark':' Sparks')),resource(home.ore+' Ore',true));
   }
 
   function change(sound: Sfx, message: string) {
@@ -134,7 +138,7 @@ export function hearth(audio: Audio, hero: () => number) {
   function paths() {
     art.append(observatory(home,false));
     const hub = button('',()=>{ star=0; paint(); },'chartHub');
-    hub.append(copy(hearthFire));
+    hub.append(badge(symbols.fire,hearthFire));
     hub.title = 'Solo stats';
     hub.setAttribute('aria-label',hub.title);
     hub.setAttribute('aria-pressed',String(star===0));
@@ -149,7 +153,7 @@ export function hearth(audio: Audio, hero: () => number) {
       b.title = n.name;
       b.setAttribute('aria-label',C.CLASS_ELEMENT[n.branch]+' '+n.name+(owned ? ' lit' : ''));
       b.setAttribute('aria-pressed',String(star===n.id));
-      b.append(n.effect >= C.SPRINGWELL ? sigil(n.effect) : copy(BOON_ICONS[n.effect]));
+      b.append(n.effect >= C.SPRINGWELL ? sigil(n.effect) : badge(n.effect,BOON_ICONS[n.effect]));
       if (n.effect >= C.SPRINGWELL) b.classList.add('rare');
       art.append(b);
     }
@@ -190,7 +194,8 @@ export function hearth(audio: Audio, hero: () => number) {
       b.setAttribute('aria-pressed',String(i===artId));
       b.title=name;
       if (i%3===2) b.classList.add('rare');
-      b.append(rune(i,CLASS_COLORS[branch]));
+      const id=i%3===2 ? symbols.spell+8+branch : symbols.technique+2*branch+i%3;
+      b.append(badge(id,rune(i,CLASS_COLORS[branch])));
       art.append(b);
     });
     const [name,desc] = VEIL[artId];
@@ -247,6 +252,7 @@ export function hearth(audio: Audio, hero: () => number) {
       if (!home.sparks) return;
       home.sparks--; home.ore+=3; change('pickup','Traded 1 spark for 3 ore.');
     },'homeTile');
+    trade.prepend(badge(symbols.ore,rune(5,'#ceebfc')));
     trade.append(span('+3 ore','tileSub'));
     trade.disabled = !home.sparks;
     art.append(trade);
@@ -315,7 +321,8 @@ export function hearth(audio: Audio, hero: () => number) {
     el('homeTabs').replaceChildren(...[0,4,1,2,3].map(i=>{
       const label=tabs[i];
       const b = button(label,()=>{ tab=i; paint(); });
-      b.prepend(i===4 ? eye() : rune([12,16,13,9][i],['#ffce87','#dda1fb','#90f5ff','#abe590'][i]));
+      const marks=[symbols.paths,symbols.armory,symbols.spark,symbols.crop+2];
+      b.prepend(i===4 ? eyeIcon() : badge(marks[i],rune([12,16,13,9][i],['#ffce87','#dda1fb','#90f5ff','#abe590'][i])));
       b.setAttribute('aria-label',label);
       b.setAttribute('aria-pressed', String(i===tab));
       if (i===3 && home.plots.some((_,k)=>ready(home,k))) b.className='harvestable';
@@ -324,7 +331,8 @@ export function hearth(audio: Audio, hero: () => number) {
     art.replaceChildren();
     art.className = tab===4 ? 'veilMap' : tabs[tab].toLowerCase();
     [paths,armory,magic,plots,veil][tab]();
-    const icon = art.querySelector<HTMLCanvasElement>('[aria-pressed=true] canvas');
+    const icon = tab===3 ? badge(symbols.crop+Math.max(0,home.plots[plot].crop),rune(9,CLASS_COLORS[0]))
+      : art.querySelector<HTMLCanvasElement>('[aria-pressed=true] canvas');
     const path = tab===4 ? locationOf(artId).branch : tab===0 ? STARS[star-1]?.branch ?? hero() :
       tab===2 ? (spell-C.OAK_WARD)%4 : tab===3 ? 0 : hero();
     info.style.setProperty('--accent',CLASS_COLORS[path]);
@@ -348,6 +356,11 @@ export function hearth(audio: Audio, hero: () => number) {
     paint();
     dialog.showModal();
   }
+  // A slow connection can finish loading the backdrop after the player
+  // has entered the Hearth. Repaint in place, preserving the focused tile.
+  const redraw=()=>{ if (dialog.open) paint(); };
+  menuArt.then(redraw);
+  for (const name of ['observatory','veil','garden']) sceneImage(name).addEventListener('load',redraw,{once:true});
   entry.onclick = open;
   el('homeBack').onclick = () => dialog.close();
   el('homeStart').onclick = () => { dialog.close(); el('solo').click(); };

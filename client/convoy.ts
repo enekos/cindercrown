@@ -1,4 +1,4 @@
-import { decoration, detail, fixtures } from '@cindercrown/sprites';
+import { decoration, detail, fixtures, wheel } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
 import * as Ops from '../shared/sorties.ts';
 import type { Actor, Item } from '../shared/types.ts';
@@ -131,16 +131,23 @@ export function crawler(g:Ctx,a:Actor) {
     g.restore();
     return;
   }
-  oval(g,INK,0,-6,25,7);
-  rect(g,INK,-19,-12,39,13);
+  g.fillStyle=INK;
+  g.beginPath(); g.roundRect(-26,-13,52,14,7); g.fill();
+  g.strokeStyle=steel.s; g.lineWidth=.65; g.stroke();
+  g.imageSmoothingEnabled=true;
   for(let i=-2;i<=2;i++) {
-    oval(g,steel.m,i*9,-6,4,4);
-    oval(g,steel.d,i*9,-6,3,3);
-    rect(g,steel.g,i*9-1,-7,3,3);
-    rect(g,steel.S,i*9,-7);
+    g.save();
+    g.translate(i*9,-6);
+    if (a.vx) g.rotate(t*.19);
+    g.drawImage(wheel,-4.6,-4.6,9.2,9.2);
+    g.restore();
   }
-  const motion=a.vx ? t%5 : 0;
-  for(let i=-4;i<=4;i++) rect(g,steel.s,i*5-motion,-1,3);
+  const motion=a.vx ? t%4 : 0;
+  for(let i=-4;i<=5;i++) {
+    const x=i*4-motion;
+    rect(g,steel.m,x,-1.7,3.3,1.8);
+    rect(g,steel.s,x,-1.7,2.4,.65);
+  }
   g.translate(0,bounce);
   smoke(g,-19,-21,t);
   rect(g,INK,-20,-22,6,10);
@@ -159,12 +166,21 @@ export function crawler(g:Ctx,a:Actor) {
     g.save();
     g.translate(3,-23);
     if(age>=0 && age<6) g.translate(-3,2);
-    line(g,INK,0,0,15,-9,9);
-    line(g,steel.m,1,1,16,-8,6);
-    line(g,steel.S,1,1,16,-8,2);
-    rect(g,INK,14,-11,11,11);
-    rect(g,steel.g,15,-10,9,9);
-    rect(g,age<0 && (t&2) ? steel.w : steel.d,18,-9,6,7);
+    g.save();
+    g.rotate(-.53);
+    rect(g,INK,0,-5,25,11);
+    for (const [j,c] of [steel.s,steel.S,steel.m,steel.m,steel.d,steel.b,steel.d,steel.s].entries())
+      rect(g,c,1,j-4,22);
+    for (const x of [6,12,19]) {
+      rect(g,INK,x,-6,3,13); rect(g,steel.g,x+.3,-5,2,10); rect(g,steel.G,x+.3,-5,2,2);
+    }
+    g.fillStyle=INK; g.beginPath(); g.ellipse(24,0,4,7,0,0,7); g.fill();
+    g.strokeStyle=steel.g; g.lineWidth=1.1; g.stroke();
+    if(age<0) {
+      g.fillStyle=steel.G; g.globalAlpha=.6+.35*Math.cos(age*.58);
+      g.beginPath(); g.ellipse(24,0,2.6,5,0,0,7); g.fill();
+    }
+    g.restore();
     if (age>=0 && age<10) {
       oval(g,steel.R,25+age,-10-age,10-age,10-age);
       oval(g,steel.w,25+age,-10-age,7-(age>>1),7-(age>>1));

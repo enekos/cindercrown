@@ -7,6 +7,7 @@ import { Audio } from './audio.ts';
 import { Input } from './input.ts';
 import { hearth } from './hearth.ts';
 import { Journey, loadout } from './progression.ts';
+import { icon, menuArt, sceneImage, symbols } from './gallery.ts';
 import { crown, elementIcon, gamepad, selectionScene, trophy } from './selection.ts';
 import { CLASS_COLORS, HEROES, heroIcon } from '@cindercrown/sprites';
 import { Renderer, type View } from './renderer.ts';
@@ -113,8 +114,9 @@ const menuBackground = $<HTMLCanvasElement>('game').getContext('2d');
 const demo = params.has('demo');
 const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 let lastPaint = -Infinity;
-crown.id = 'crest';
-document.querySelector('.masthead')?.prepend(crown);
+const crest=icon(symbols.crown,crown);
+crest.id='crest';
+document.querySelector('.masthead')?.prepend(crest);
 $('rotate').append(scene.background);
 function updateOrientation(): void {
   input.reset();
@@ -127,8 +129,8 @@ function updateOrientation(): void {
 }
 touchPortrait.addEventListener('change', updateOrientation);
 updateOrientation();
-$('recordsBtn').prepend(trophy);
-$('controlsBtn').prepend(gamepad);
+$('recordsBtn').prepend(icon(symbols.trophy,trophy));
+$('controlsBtn').prepend(icon(symbols.controls,gamepad));
 for (const id of ['records', 'controls']) {
   $(id + 'Btn').addEventListener('click', () => $<HTMLDialogElement>(id).showModal());
 }
@@ -152,7 +154,7 @@ C.CLASS_NAMES.forEach((label, i) => {
   sub.textContent = C.CLASS_WEAPON[i];
   const element = document.createElement('span');
   element.className = 'element';
-  element.append(elementIcon(i), C.CLASS_ELEMENT[i]);
+  element.append(icon(symbols.stone+i,elementIcon(i)), C.CLASS_ELEMENT[i]);
   b.append(scene.cards[i], element, title, sub);
   b.addEventListener('click', () => {
     cls = i;
@@ -513,7 +515,8 @@ for (let i = 0; i < Math.min(skip, 100000); i++) {
   if (params.has('boon') && state.phase === C.PH_BOON && state.phaseT > 5) break;
   if (params.has('boss') && state.actors.some((a) => a.kind === C.K_BOSS && a.x < state.camX + C.VIEW_W - 60 && a.hp < a.maxHp * 0.8)) break;
 }
-renderer.spritesReady.then(() => {
+const openingStage=sceneImage('horizon-'+state.stage);
+Promise.all([renderer.spritesReady,menuArt,openingStage.decode().catch(()=>{})]).then(() => {
   last = performance.now();
   requestAnimationFrame(frame);
 });

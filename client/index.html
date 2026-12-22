@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Cindercrown: Cursed Bloodlines</title>
+<link rel="preload" href="/sprites/title.webp" as="image">
+<link rel="preload" href="/sprites/insignia.webp" as="image">
 <link rel="preload" href="/sprites/company.png" as="image">
 <link rel="preload" href="/sprites/menagerie.png" as="image">
 <link rel="preload" href="/sprites/wardrobe.png" as="image" fetchpriority="high">
@@ -25,9 +27,8 @@
     background: var(--ink); overflow: hidden; user-select: none; -webkit-user-select: none; container-type: inline-size;
   }
   #screen.playing { touch-action: none; }
-  canvas { image-rendering: pixelated; }
+  canvas { image-rendering: auto; }
   #game, #hud, #crt, .veil { position: absolute; inset: 0; width: 100%; height: 100%; }
-  #game, #hud { image-rendering: auto; }
   #crt {
     pointer-events: none; display: none;
     background:
@@ -38,7 +39,7 @@
   .veil { display: none; overflow-y: auto; scrollbar-width: thin; }
   .veil.on { display: block; }
   .masthead { text-align: center; padding-top: 1.3cqw; }
-  #crest { display: block; height: 3.35cqw; width: auto; margin: auto; filter: drop-shadow(0 0 .65cqw #f6371999); }
+  #crest { display: block; height: 3.35cqw; transform:scale(1.3); width: auto; margin: auto; filter: drop-shadow(0 0 .65cqw #f6371999); }
   h1 { margin: -.25cqw 0 0; font: 400 8.6cqw/.76 var(--display); letter-spacing: .025em; }
   h1 span {
     display: inline-block; background: linear-gradient(#fff5b3 22%, #ffcd5b 49%, #ffa02f 50%, #ff6d28 78%);
@@ -64,7 +65,7 @@
     position: absolute; top: 2.4cqw; display: flex; gap: .75cqw; align-items: center; padding: .55cqw 1cqw;
     font-size: max(14px,1.58cqw); letter-spacing: .06em; background: #130d20c9; border-color: #583048;
   }
-  .tool canvas { width: 1.65cqw; height: auto; }
+  .tool canvas { width: 1.9cqw; height: auto; }
   #recordsBtn { left: 3cqw; }
   #controlsBtn { right: 3cqw; }
   #controlsBtn canvas { width: 2cqw; }
@@ -90,7 +91,7 @@
     position: absolute; top: .76cqw; left: .86cqw; display: flex; gap: .45cqw; align-items: center;
     color: var(--c); font: bold max(9px,.96cqw)/1 var(--mono); letter-spacing: .1em; text-shadow: 0 2px var(--ink);
   }
-  .element canvas { height: 1.12cqw; width: auto; }
+  .element canvas { height: 1.48cqw; width: auto; }
   .cls b, .weapon { display: block; }
   .cls b { color: #fff2db; font: 400 2.32cqw/1 var(--display); letter-spacing: .01em; text-transform: none; }
   .cls[aria-pressed=true] b { color: var(--gold); }
@@ -265,7 +266,7 @@
       background: linear-gradient(#ffffff29, transparent 48%, #0c041640 50%), var(--face);
       box-shadow: 0 0 0 2px #140b1cf0, 0 5px 0 #0a0613c4, inset 0 0 0 2px #1a0b25aa, inset 0 5px #fff3, inset 0 -5px #0e07173b;
     }
-    #touch canvas { width: 43%; aspect-ratio: 1; pointer-events: none; filter: drop-shadow(0 2px #210e28); }
+    #touch canvas { width: 54%; aspect-ratio: 1; pointer-events: none; filter: drop-shadow(0 2px #210e28); }
     #touch button.down { translate: 0 3px; filter: brightness(1.47); box-shadow: 0 0 .7em var(--rim), inset 0 3px #1204207a; }
     #attack { --face: #ce3926dc; --rim: #ffbc54; --scale: 1.24; bottom: 1%; left: 32%; }
     #jump   { --face: #2257a0dd; --rim: #9ae4ff; top: 28%; right: 0; }

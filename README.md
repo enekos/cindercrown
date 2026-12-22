@@ -235,6 +235,13 @@ weapons and breakables at three pixels per world unit. For older sheets,
 `src/detail.ts` traces contours one cell at a time and caches up to 16 MiB of
 decoded frames. Native dense sheets and custom clips bypass this pass.
 `client/terrain.ts` adds permanent wear to the paving before projection.
+The five WebP skies run at one source pixel per drawing-buffer pixel with
+extra space for camera shake. `client/roadside.ts` applies fine details to
+the nearer scenery before play. `client/gallery.ts` shares a 48-icon sheet
+between the Hearth, title, touch buttons, pickups and HUD. The procedural
+backgrounds and tiny symbols remain available if a texture fails to load.
+Run `node scripts/gallery.mjs http://127.0.0.1:8787` against the local game
+to check the artwork and both wide and compact layouts.
 
 `packages/sprites/src/pixels.ts` turns palette-keyed rows into cached canvases at startup.
 Each character in a row is one pixel and a dot is transparent. Edit the art in `heroes.ts`, `foes.ts`,

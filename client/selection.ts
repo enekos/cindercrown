@@ -1,3 +1,4 @@
+import { loaded, sceneImage } from './gallery.ts';
 import { drawIdle, CLASS_COLORS } from '@cindercrown/sprites';
 import { INK, makeCanvas, mulberry, outline, pixels, rect, type Ctx } from '@cindercrown/sprites/pixels';
 
@@ -168,27 +169,73 @@ function vignette(cls: number): HTMLCanvasElement {
 }
 
 export function selectionScene() {
-  const background = valley();
   const density = 3;
+  const [background,land]=makeCanvas(480*density,270*density);
+  const title=sceneImage('title');
+  const cards=sceneImage('cards');
+  function paintLandscape() {
+    land.drawImage(loaded(title)?title:valley(),0,0,background.width,background.height);
+    // Keep the lettering clear of lava and foreground highlights.
+    const shade=land.createLinearGradient(0,0,0,background.height);
+    shade.addColorStop(0,'#10071994');
+    shade.addColorStop(.28,'#170c2582');
+    shade.addColorStop(.63,'#1d0a233a');
+    shade.addColorStop(1,'#0b0615dd');
+    land.fillStyle=shade;
+    land.fillRect(0,0,background.width,background.height);
+  }
+  if (title.complete) paintLandscape();
+  else {
+    title.addEventListener('load',paintLandscape,{once:true});
+    title.addEventListener('error',paintLandscape,{once:true});
+  }
   const panel = () => makeCanvas(68 * density, 66 * density);
   const views = CLASS_COLORS.map((_, cls) => {
     const [canvas, g] = panel();
     g.imageSmoothingEnabled = false;
     g.scale(density, density);
     canvas.setAttribute('aria-hidden', 'true');
-    return { canvas, g, scene: vignette(cls) };
+    const [scene,landscape]=panel();
+    function paintCard() {
+      if (!loaded(cards)) {
+        landscape.drawImage(vignette(cls),0,0,scene.width,scene.height);
+        return;
+      }
+      const w=cards.naturalWidth/4;
+      landscape.imageSmoothingEnabled=true;
+      landscape.drawImage(cards,cls*w,0,w,cards.naturalHeight,0,0,scene.width,scene.height);
+      const shade=landscape.createLinearGradient(0,0,0,scene.height);
+      shade.addColorStop(0,'#100b20c2');
+      shade.addColorStop(.52,CLASS_COLORS[cls]+'24');
+      shade.addColorStop(.87,'#170d27a0');
+      shade.addColorStop(1,'#0d0716');
+      landscape.fillStyle=shade;
+      landscape.fillRect(0,0,scene.width,scene.height);
+      rect(landscape,CLASS_COLORS[cls]+'66',14,178,176);
+      rect(landscape,'#ffe8b860',59,179,86);
+    }
+    if (cards.complete) paintCard();
+    else {
+      cards.addEventListener('load',paintCard,{once:true});
+      cards.addEventListener('error',paintCard,{once:true});
+    }
+    return { canvas, g, scene };
   });
   const [sprite, brush] = panel();
   const [mask, stencil] = panel();
   brush.scale(density, density);
   brush.imageSmoothingEnabled = false;
   function paintValley(g: Ctx, tick: number): void {
-    g.drawImage(background, 0, 0);
+    // The title shares the match canvas and may inherit its camera.
+    g.save();
+    g.setTransform(g.canvas.width/480,0,0,g.canvas.height/270,0,0);
+    g.drawImage(background,0,0,480,270);
     for (let i = 1; i < 94; i++) {
-      const x = Math.round(i * 217 % 480 + Math.sin(tick / 46 + i) * 6);
-      const y = 260 - Math.floor((i * 193 + tick * (0.18 + i % 3 / 10)) % 264);
-      rect(g, ['#ffcc6a', '#ea5b2b', '#a3322b'][i % 3], x, y, 1, 1 + (i % 2));
+      const x = i * 217 % 480 + Math.sin(tick / 46 + i) * 6;
+      const y = 260 - (i * 193 + tick * (0.18 + i % 3 / 10)) % 264;
+      rect(g, ['#ffcc6a', '#ea5b2b', '#a3322b'][i % 3], x, y, .65, .9 + (i % 2)*.7);
     }
+    g.restore();
   }
   let previous = -1;
   let changed = -Infinity;
@@ -199,17 +246,20 @@ export function selectionScene() {
     }
     if (back) paintValley(back, tick);
     views.forEach(({ g, scene }, cls) => {
-      g.drawImage(scene, 0, 0);
+      g.drawImage(scene, 0, 0, 68, 66);
       for (let i = 0; i < 24; i++) {
         const x = (i * 37 + cls * 23) % 68;
-        const y = 57 - Math.floor((i * 27 + tick * (0.08 + i % 2 / 10)) % 46);
+        const y = 57 - (i * 27 + tick * (0.08 + i % 2 / 10)) % 46;
         rect(g, i % 3 ? CLASS_COLORS[cls] + '8a' : '#fff3b1', x, y);
         if (cls === selected && i % 6 === 0) {
           rect(g, '#fff3b1', x - 1, y, 3); rect(g, '#fff3b1', x, y - 1, 1, 3);
         }
       }
       const x = [34, 36, 34, 37][cls];
-      rect(g, '#1309199c', x - 13, 58, 26, 3);
+      g.fillStyle='#0f0718b3';
+      g.beginPath();
+      g.ellipse(x,59,15,2.4,0,0,Math.PI*2);
+      g.fill();
       brush.clearRect(0, 0, 68, 66);
       brush.save();
       brush.translate(x, cls === 3 ? 61 : 59);

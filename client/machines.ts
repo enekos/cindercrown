@@ -1,4 +1,4 @@
-import { decoration, detail } from '@cindercrown/sprites';
+import { decoration, detail, jets } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
 import { pairedPylon, sawOffset, traps } from '../shared/encounters.ts';
 import { MARGIN, type RoadCamera } from './camera.ts';
@@ -210,20 +210,7 @@ export function paintMachine(g: Ctx, a: Actor, tick: number, stage: number) {
   switch (a.sub) {
     case C.PROP_VENT:
       if (!decoration(g,'vent',-18,-16,36,21)) pedestal(g,15,armed);
-      for (let i=-2; i<=2; i++) {
-        const x = i*5, k = (phase+i*5+12)%6;
-        const h = hot ? 36 - Math.abs(i)*6 + k : armed ? 4+k : 2;
-        const curl = [1,3,2,-1,-3,-2][k];
-        for (let j=0;j<h;j++) {
-          const d = j/h;
-          const u = x + Math.round(curl*d + 2*d*Math.sin(j*.33+phase));
-          const size = 1+Math.round((1-d)*5);
-          rect(g,d>.6?'#ff6022':'#ffb019',u-(size>>1),-j-7,size);
-          if (d<.69) rect(g,d<.3?'#fffbd5':'#fff078',u-1,-j-7,3);
-        }
-        if (hot) line(g,'#ffb025',x+curl,-h-5,x+curl*2,-h-10,2);
-        if (armed) rect(g,ivory,x+k-3,-h-8-k,2,2);
-      }
+      jets(g,tick,hot,armed);
       break;
     case C.PROP_BLOOM: {
       const bob = Math.sin(a.t*.105)*2;

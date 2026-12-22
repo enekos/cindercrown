@@ -1,4 +1,5 @@
 import * as C from '../shared/constants.ts';
+import { icon, symbols } from './gallery.ts';
 import { pixels } from '@cindercrown/sprites/pixels';
 
 const actions: [string, number, string][] = [
@@ -89,9 +90,10 @@ export class TouchControls {
     panel.addEventListener('contextmenu', e => e.preventDefault());
     for (const [name, bit, art] of actions) {
       const button = document.getElementById(name)!;
-      const icon = pixels({ w: '#fffce4', s: '#c4e7ff', S: '#82aeef', y: '#ffda6f', g: '#f28732' }, art);
-      icon.setAttribute('aria-hidden', 'true');
-      button.prepend(icon);
+      const fallback = pixels({ w: '#fffce4', s: '#c4e7ff', S: '#82aeef', y: '#ffda6f', g: '#f28732' }, art);
+      const mark=bit===C.IN_ATTACK ? C.BOON_MIGHT : bit===C.IN_JUMP ? C.BOON_SWIFT :
+        bit===C.IN_MAGIC ? symbols.spark : bit===C.IN_USE ? symbols.use : symbols.roll;
+      button.prepend(icon(mark,fallback));
       this.buttons.set(bit, button);
       button.addEventListener('pointerdown', e => {
         e.preventDefault();

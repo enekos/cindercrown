@@ -1,4 +1,5 @@
 import { line, makeCanvas, mulberry, oval, pixels, rect, type Ctx } from '@cindercrown/sprites/pixels';
+import { emblem, loaded, sceneImage, symbols } from './gallery.ts';
 import { CLASS_COLORS } from '@cindercrown/sprites';
 import { STARS, LINKS, gate, type Home } from './progression.ts';
 
@@ -46,11 +47,23 @@ export function eye() {
 
 const TAU=Math.PI*2;
 function ring(g:Ctx, x:number,y:number,r:number,c:string, dash=0) {
-  for (let i=0;i<8*r;i++) {
-    if (dash && i%dash>dash*.58) continue;
-    const a=TAU*i/(8*r);
-    rect(g,c,x+Math.round(r*Math.cos(a)),y+Math.round(r*Math.sin(a)));
-  }
+  g.save();
+  if (dash) g.setLineDash([dash*.48,dash*.32]);
+  g.lineWidth=.6;
+  g.strokeStyle=c;
+  g.beginPath();
+  g.arc(x,y,r,0,TAU);
+  g.stroke();
+  g.restore();
+}
+
+function ray(g:Ctx, color:string, x:number,y:number,u:number,v:number, width=.6) {
+  g.strokeStyle=color;
+  g.lineWidth=width;
+  g.beginPath();
+  g.moveTo(x,y);
+  g.lineTo(u,v);
+  g.stroke();
 }
 
 function shrine(g:Ctx,x:number,y:number, tall:number) {
@@ -74,9 +87,7 @@ export function locationOf(i:number) {
   return {x:branch%2?100-x:x, y:branch<2?y:100-y, branch};
 }
 
-// Two astronomical maps share a horizon and use a different eclipse phase.
-export function observatory(h:Home, veil:boolean) {
-  const [canvas,g]=makeCanvas(360,214);
+function night(g:Ctx,veil:boolean) {
   const r=mulberry(veil?300:599);
   const grad=g.createLinearGradient(0,0,0,214);
   ['#07081b','#141539','#3d2860','#ad6181','#16122d'].forEach((c,i)=>grad.addColorStop(i/4,c));
@@ -133,23 +144,37 @@ export function observatory(h:Home, veil:boolean) {
     }
     for(const y of [8,36,39,165,168,201]) rect(g,'#95604b',dir===1?0:345,y,15,2);
   }
+}
+
+export function observatory(h:Home, veil:boolean) {
+  const [canvas,g]=makeCanvas(1080,642);
+  const scene=sceneImage(veil?'veil':'observatory');
+  g.scale(3,3);
+  if (loaded(scene)) {
+    g.drawImage(scene,0,0,360,214);
+    rect(g,veil?'#0c061540':'#0a052769',0,0,360,214);
+  } else night(g,veil);
   // An engraved astrolabe, warm penumbra and an eclipsed moon.
   const cy=veil ? 92 : 107;
   for (const rad of [42,46,74,78,101,103,145]) ring(g,180,cy,rad,'#ffcf912f');
   for(let i=0;i<84;i++){
     const a=i/84*TAU;
-    line(g,'#f1bb775a',180+Math.cos(a)*72,cy+Math.sin(a)*72,180+Math.cos(a)*(i%7?76:80),cy+Math.sin(a)*(i%7?76:80));
+    ray(g,'#f1bb7788',180+Math.cos(a)*72,cy+Math.sin(a)*72,180+Math.cos(a)*(i%7?76:80),cy+Math.sin(a)*(i%7?76:80));
   }
   const glow=g.createRadialGradient(180,cy,13,180,cy,64);
   glow.addColorStop(0,veil?'#ff8b38ee':'#a976faac'); glow.addColorStop(1,'#bd409700');
   g.fillStyle=glow; g.fillRect(116,cy-64,128,128);
   if(veil) {
     ring(g,180,cy,37,'#ffdb98',7);
-    oval(g,'#d2603e',180,cy,31,31);
-    oval(g,'#ffca65',180,cy,29,29);
-    oval(g,'#fffacc',180,cy,28,28);
-    oval(g,'#0b081e',177,cy-2,27,27);
-    g.drawImage(eye(),168,cy-8);
+    const disk=g.createRadialGradient(178,cy-2,4,180,cy,32);
+    disk.addColorStop(0,'#1c1732');
+    disk.addColorStop(.82,'#170c29');
+    disk.addColorStop(.88,'#fff6b8');
+    disk.addColorStop(.94,'#f8aa49');
+    disk.addColorStop(1,'#d2603e00');
+    g.fillStyle=disk;
+    g.fillRect(147,cy-33,66,66);
+    if (!emblem(g,symbols.eye,159,cy-21,42)) g.drawImage(eye(),168,cy-8);
   }
   const pos=(i:number) => {
     const n=veil ? locationOf(i) : STARS[i-1];
@@ -162,38 +187,47 @@ export function observatory(h:Home, veil:boolean) {
       const n=locationOf(b);
       const x=180+(n.branch%2 ? 26:-26),y=cy+(n.branch<2?-12:15);
       const [u,v]=pos(b);
-      line(g,lit(a,b)?'#f7be7e':'#8c649f',x,y,u,v,2);
+      ray(g,'#170c29c9',x,y,u,v,3);
+      ray(g,lit(a,b)?'#ffcd84':'#ad94c4',x,y,u,v,1.15);
       continue;
     }
     const [x,y]=pos(a),[u,v]=pos(b);
     const count=Number(lit(a,b))+Number(lit(b,a));
-    line(g,'#100c25',x-1,y-1,u-1,v-1,4);
-    line(g,['#62588d','#ba895c','#ffe28c'][count],x,y,u,v,count===2?2:1);
+    ray(g,'#100c25',x,y,u,v,3.8);
+    ray(g,['#8979a9','#ce9b71','#ffe28c'][count],x,y,u,v,count===2?1.8:1);
     const px=Math.round((x+u)/2),py=Math.round((y+v)/2);
-    oval(g,count?'#d8813877':'#292146',px,py,3,3);
-    rect(g,count?'#ffd282':'#77659a',px-2,py,5);
-    rect(g,count?'#ffd282':'#77659a',px,py-2,1,5);
-    rect(g,count?'#fffbd3':'#ae9dd1',px,py);
+    g.save();
+    g.translate(px,py);
+    g.rotate(Math.PI/4);
+    rect(g,'#100d23',-2.8,-2.8,5.6,5.6);
+    rect(g,count?'#deb475':'#8174a0',-2,-2,4,4);
+    rect(g,count?'#fff5b9':'#45366a',-1.3,-1.3,2.6,2.6);
+    g.restore();
   }
   return canvas;
 }
 
 export function seal(icon: HTMLCanvasElement, branch:number) {
-  const [c,g]=makeCanvas(72,54);
+  const [c,g]=makeCanvas(216,162);
+  g.scale(3,3);
   const ink=CLASS_COLORS[branch];
   for(let i=0;i<32;i++){
     const a=i*TAU/32, r=i%4?22:27;
-    line(g,'#ae815a',36+16*Math.cos(a),27+16*Math.sin(a),36+r*Math.cos(a),27+r*Math.sin(a));
+    ray(g,'#ae815a',36+16*Math.cos(a),27+16*Math.sin(a),36+r*Math.cos(a),27+r*Math.sin(a));
   }
   for(const d of [-1,1]) for(let i=0;i<4;i++) {
-    line(g,'#e2af6c',36+d*17,27+i*2,36+d*(35-i*4),18+i*5,2);
+    ray(g,'#e2af6c',36+d*17,27+i*2,36+d*(35-i*4),18+i*5,2);
   }
-  oval(g,'#120d26',36,27,18,18);
+  g.beginPath();
+  g.fillStyle='#120d26';
+  g.arc(36,27,18,0,TAU);
+  g.fill();
   ring(g,36,27,18,'#ffdb91'); ring(g,36,27,21,'#b58b6c',9);
   ring(g,36,27,15,ink+'80');
-  const scale = 23/Math.max(icon.width,icon.height);
+  const scale = 27/Math.max(icon.width,icon.height);
   const w=Math.round(scale*icon.width), h=Math.round(scale*icon.height);
-  g.imageSmoothingEnabled=false;
+  g.imageSmoothingEnabled=true;
+  g.imageSmoothingQuality='medium';
   g.drawImage(icon,36-(w>>1),27-(h>>1),w,h);
   return c;
 }

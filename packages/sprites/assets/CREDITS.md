@@ -17,6 +17,14 @@ the smith and Pip. Registration, joint positions, animation and effects are
 authored in `../src/`. These textures are separate from the baked sheets and
 are never overwritten by `npm run paint`.
 
+The WebP artwork was created with Gemini for Cindercrown. The five
+`horizon-*.webp` panoramas supply the distant scenery. `cards.webp` uses crops
+of those scenes behind the heroes. `title.webp`, `observatory.webp`,
+`veil.webp` and `garden.webp` are the menu illustrations. `insignia.webp`
+holds 48 transparent symbols, arranged in eight rows of six 160×160 cells.
+See `client/gallery.ts` for their registration and `scripts/gallery.mjs` for
+a browser check. The workshop uses its own offline character sheets.
+
 The following three packs carry the [CC0 1.0 dedication](CC0.txt).
 Their PNG files are unmodified. The folder and file names below are local.
 
