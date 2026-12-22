@@ -1,82 +1,70 @@
 import * as C from '../../../shared/constants.ts';
-import { INK, line, oval, pixels, rect, type Ctx } from './pixels.ts';
+import { fill, path } from '../art/ink.ts';
+import { DETAIL, INK, line, makeCanvas, oval, rect, type Ctx } from './pixels.ts';
 import { enchantment } from './enchantments.ts';
 import { glint } from './trails.ts';
 
-const blaze = { r:'#bc1941', R:'#ff3431', o:'#ff721a', y:'#ffb627', G:'#ffe565', w:'#fffde6' };
-const bird = pixels(blaze,`
-  .............yy......G
-  ..............GyyG..GwG
-  .........ooyyyGwwwGGwwyG
-  ......RRooGGwwwGGwwwwwryGG
-  ...rooooyyGGGwwwwwwwwwwwwwGy
-  rooooryyyGGwwwwwwwwwwwwwGGGGo
-  ..RRRooGGGwwwwwwwwGGGGyo
-  ....rroooyyGGGGGGyyyyyo
-  .......RRoooooooyyRRo
-  ..........rrrRRRo..Roo
-  .....................y`);
-const wing = [`
-  .....y
-  .....Go
-  .r...yGy
-  .oR..oyGy
-  .ryo..yGGy
-  ..oyyR.oyGGy
-  r..oyGoyyyGGyo
-  Ro..ooGyGGGGGGy
-  .oo..oyGyGwwGGGy
-  ..oyooyGwwGGwwGGy
-  ...oGGyyGwwwGwwGGy
-  ....ooyyyGwwwGwwGGy
-  .RoooyyGGwwwwwGwwGy
-  ...rRoyyyyGGwwwGwwwy
-  ......rooyyGGGwwwwwwG
-  ..........rooyyGwwwwwG
-  .............royyGGwwG`,`
-  rro
-  .oyyGGy
-  ..ryyGGGGy
-  ...RooyyGGGGoy
-  .rrrooyyGGGGGGyy
-  ...RoooyyGGGwwGGGy
-  ....royyyGGGGwwwwGy
-  ..rroooyyyyGGwwwwwGG
-  ......rroooyyGGGwwwwG
-  ...........rrooyyGGwwG`,`
-  .rrrroooyyyyyGGGyyyy
-  royyooyyyGGGGGwwwwwwG
-  ....rrooooyyGGGGGwwwww
-  .......rooooooyyGGGwwG`].map(rows=>pixels(blaze,rows));
+// The orbiting pieces are immutable. Paint them once on the same
+// three-pixel grid as the fighters and rotate them at the ground pivot.
+function crystal() {
+  const [canvas,g]=makeCanvas(24,33);
+  fill(g,'#112651',10,0,23,20,12,32,8,32,0,21);
+  fill(g,'#2074b7',10,2,21,20,11,30,2,20);
+  fill(g,'#52cef8',10,2,17,14,14,22,4,19);
+  fill(g,'#abf7fe',10,3,11,19,4,18);
+  fill(g,'#1671ab',13,8,21,20,15,21);
+  fill(g,'#77d5fa',12,29,15,22,20,21);
+  fill(g,'#edffff',10,4,14,13,12,21,9,16);
+  path(g,'#ffffff',2,19,10,1,13,6);
+  path(g,'#91fbff',3,20,14,22,21,20);
+  return canvas;
+}
 
-const gem = pixels({ d:'#1c487d', b:'#4199e5', c:'#69f8ff', w:'#ffffff' },`
-  ...w
-  ...wc
-  ..cww
-  ..cwwb
-  .ccwwb
-  .bcwwbc
-  bbcwwbcd
-  dbccwbbd
-  .dbccbd
-  ..dbbd
-  ...dd`);
-const bark = pixels({ d:'#1a3337', b:'#276147', g:'#599744', h:'#bded58', y:'#ffcf56', w:'#fff3ae' },`
-  .....h
-  ....hgh
-  ...hgggh
-  ..hgyhygh
-  .hgyywybg
-  .gbbyyybg
-  .gbhbybhg
-  .gbbhyhbg
-  .gbdbybdg
-  .bbdbgbdg
-  .dbdbybdb
-  .dbbdgbbd
-  ddbdbybddb
-  dbbbdbddbd
-  ddbbdbbbdd`);
+function ward() {
+  const [canvas,g]=makeCanvas(30,45);
+  fill(g,'#0e333b',0,44,4,15,15,0,26,13,29,44);
+  fill(g,'#36744d',3,43,6,16,14,4,24,14,19,41);
+  fill(g,'#192e33',8,44,11,23,17,14,19,44);
+  fill(g,'#8dc34a',4,24,7,13,15,3,23,12,8,20);
+  for(const d of [-1,1]) {
+    const x=15+d*8;
+    path(g,'#6c9c4a',x+d*5,42,x,31,x+d,18,14,9);
+    path(g,'#d0e25e',x+d,31,x-d*4,25,x,18);
+    path(g,'#ffaa30',15,10,x,18,15,26);
+    path(g,'#c7ff72',15,40,15+d*3,33,15,25);
+  }
+  fill(g,'#ffe04e',15,12,19,18,15,24,11,18);
+  fill(g,'#fffaaf',15,13,17,18,14,20,13,17);
+  return canvas;
+}
+
+function plumage() {
+  const [canvas,g]=makeCanvas(84,36);
+  fill(g,'#ad2033',0,19,18,12,10,6,47,8,55,2,66,8,72,2,72,11,83,17,71,22,54,22,39,33,35,27,5,30,19,22);
+  fill(g,'#ff7123',2,19,36,13,17,7,55,12,64,7,75,16,61,23,38,27,15,27,24,20);
+  fill(g,'#ffbe25',14,17,35,16,49,10,60,11,70,6,68,17,47,23,24,25);
+  fill(g,'#ffeb69',25,20,51,13,65,10,71,17,59,19,48,18,36,23);
+  fill(g,'#fffada',31,18,55,15,65,9,64,16,42,19);
+  fill(g,'#ffef87',69,14,82,17,72,19);
+  line(g,'#852137',60,11,66,15,2);
+  rect(g,'#fff',64,14,2,2);
+  path(g,'#ffed7d',50,21,58,27,63,26);
+  path(g,'#ff9730',12,29,29,29,39,26);
+  return canvas;
+}
+
+function primary() {
+  const [canvas,g]=makeCanvas(63,15);
+  fill(g,'#ba2145',0,1,32,2,61,7,56,13,32,14,13,8);
+  fill(g,'#ff6823',2,2,29,3,60,7,54,12,27,11);
+  fill(g,'#ffb32a',11,4,42,5,59,9,42,11);
+  fill(g,'#fff397',15,5,47,6,58,9,38,9);
+  line(g,'#ffffe6',23,6,56,9);
+  return canvas;
+}
+
+const gem=crystal(), bark=ward(), bird=plumage(), feather=primary();
+const drawGem=(g:Ctx,x:number,y:number)=>g.drawImage(gem,x,y,8,11);
 
 function orbit(g: Ctx, t: number, radius: number, n: number, c: string) {
   for (let i=0;i<n;i++) {
@@ -144,7 +132,7 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
       for (const x of [0,265]) {
         oval(g,'#9979ec55',x,-26,9,32);
         line(g,'#ba8bff',x,0,x,-52,3);
-        g.drawImage(gem,x-4,-56);
+        drawGem(g,x-4,-56);
       }
       if (age%20>=6 && age%20<15) for(let d=-1;d<=1;d++) {
         let last=-24+d*11;
@@ -166,7 +154,7 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
       const x=Math.round(r*Math.cos(a)), y=Math.round(r*Math.sin(a)*(distance?.5:1))-22;
       line(g,'#459dff',x*.5,y*.5-11,x,y,3);
       line(g,'#cfffff',x*.5,y*.5-11,x,y);
-      g.drawImage(gem,x-4,y-5);
+      drawGem(g,x-4,y-5);
     }
     if (!back) glint(g,0,-22,'#ffffff',Math.round(grow*12));
   } else if (id === C.SPRINGWELL) {
@@ -205,7 +193,7 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
         line(g,'#e2ecff',0,y+2+i*3,sign*span,y+lift-4);
       }
     }
-    g.drawImage(gem,-4,y-5);
+    drawGem(g,-4,y-5);
     if ((age+28)%36 < 10) glint(g,0,y,'#ffffff',9);
     for (let i=1;i<=5;i++) rect(g,'#b2a1ff',Math.round(3*Math.sin(t*.2-i)),y+7+i*3,2,2);
   } else if (id === C.MOON_SNARE) {
@@ -222,7 +210,7 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
       const h = Math.round((9+5*Math.sin(i+t*.1)+(age>=64 ? (left/20)*50 : 0))*grow);
       line(g,'#237abf',x,y,x,y-h,3);
       line(g,'#94eaff',x+1,y,x,y-h);
-      g.drawImage(gem,x-4,y-h-5);
+      drawGem(g,x-4,y-h-5);
       if (age>=64) glint(g,x,y-h,'#ffffff',5);
     }
   } else if (id === C.OAK_WARD || id === C.RIME_ORBIT) {
@@ -242,7 +230,7 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
       if ((y<0)!==back) continue;
       if (stone) {
         const rise = Math.round(grow*(13+2*Math.sin(i+t*.1)));
-        if (rise) g.drawImage(bark,0,0,10,rise,x-5,y-rise,10,rise);
+        if (rise) g.drawImage(bark,0,0,bark.width,rise*DETAIL,x-5,y-rise,10,rise);
         rect(g,'#dcff9e',x-2,y-rise-2-(t+i*6)%11,1,2);
       } else {
         const h = Math.round(grow*(24+7*Math.sin(2*angle+t*.06)));
@@ -250,25 +238,27 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
           const prev = angle-j*.07;
           rect(g,j>3?'#3ad9ec88':'#adfaff',Math.round(44*Math.cos(prev)),Math.round(21*Math.sin(prev))-h,3,1);
         }
-        g.drawImage(gem,x-4,y-h-5);
+        drawGem(g,x-4,y-h-5);
         if ((t+i*8)%34 < 6) glint(g,x,y-h,color,5);
       }
     }
   } else if (id === C.SUNBIRD && !back) {
     g.scale(facing*1.85,1.85);
-    g.imageSmoothingEnabled = false;
-    const y = -16+Math.round(3*Math.sin(.28*t));
+    g.imageSmoothingEnabled=true;
+    const y=-16+3*Math.sin(.28*t);
     if (age < 6) { glint(g,0,y,'#ffb833',age+1); return; }
     for (const sign of [-1,1]) {
-      const frame = [0,1,2,1][((t>>1)+(sign===1?0:1))%4];
-      const feather = wing[frame];
-      g.save();
-      g.translate(0,y);
-      g.scale(1,sign);
-      g.drawImage(feather,-16,-feather.height);
-      g.restore();
+      for (let i=0;i<7;i++) {
+        const beat=.5+.5*Math.cos(t*.32-i*.11);
+        g.save();
+        g.translate(5-i*.76,y-sign*i*.43);
+        g.scale(1,sign);
+        g.rotate(.22+beat*.88-i*.053);
+        g.drawImage(feather,-21+i*1.35,-3,21-i*1.35,5);
+        g.restore();
+      }
     }
-    g.drawImage(bird,-12,y-5);
+    g.drawImage(bird,-12,y-6,28,12);
   } else if (id === C.CYCLONE) {
     if (back) orbit(g,t,69,32,'#92caff');
     for(let i=0;i<7;i++) {

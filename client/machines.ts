@@ -1,4 +1,4 @@
-import { detail } from '@cindercrown/sprites';
+import { decoration, detail } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
 import { pairedPylon, sawOffset, traps } from '../shared/encounters.ts';
 import { MARGIN, type RoadCamera } from './camera.ts';
@@ -206,10 +206,10 @@ export function paintMachine(g: Ctx, a: Actor, tick: number, stage: number) {
   const {live,warning} = traps[a.sub];
   const hot = a.t <= live, armed = a.t <= live+warning;
   const phase = a.t>>1;
-  const flicker = armed && (phase&2);
+  const pulse = 1.5*Math.sin(a.t*.23);
   switch (a.sub) {
     case C.PROP_VENT:
-      pedestal(g,15,armed);
+      if (!decoration(g,'vent',-18,-16,36,21)) pedestal(g,15,armed);
       for (let i=-2; i<=2; i++) {
         const x = i*5, k = (phase+i*5+12)%6;
         const h = hot ? 36 - Math.abs(i)*6 + k : armed ? 4+k : 2;
@@ -226,7 +226,18 @@ export function paintMachine(g: Ctx, a: Actor, tick: number, stage: number) {
       }
       break;
     case C.PROP_BLOOM: {
-      const bob = Math.round(Math.sin(phase*.21)*2);
+      const bob = Math.sin(a.t*.105)*2;
+      const height=(hot?29:armed?42:34)+bob;
+      if (decoration(g,'maw',-16,-height,32,height)) {
+        if (armed) for(const d of [-1,1]) {
+          if (hot) {
+            line(g,'#ff3355',d*5,-10,d*26,-16,2);
+            line(g,ivory,d*10,-11,d*27,-20);
+          }
+          glimmer(g,d*(hot?22:14),-15+bob,4+pulse,'#ff9944');
+        }
+        break;
+      }
       for (const sign of [-1,1]) {
         for (let i=0;i<3;i++) {
           const x = sign*(14+i*4);
@@ -264,13 +275,18 @@ export function paintMachine(g: Ctx, a: Actor, tick: number, stage: number) {
       if (!hot) rect(g,'#765173',-6,-16,12,10);
       g.save();
       g.translate(x,-9);
-      for (let i=0;i<10;i++) {
-        const r = i*Math.PI/5 + (hot ? a.t*.4 : armed ? phase*.3 : 0);
-        const u = Math.round(7*Math.cos(r)), v = Math.round(7*Math.sin(r));
-        line(g,armed?'#ff8b38':'#9dafc8',u-1,v-1,Math.round(11*Math.cos(r+.27)),Math.round(11*Math.sin(r+.27)),2);
-        rect(g,ivory,u,v,2,2);
+      g.save();
+      g.rotate(hot ? a.t*.22 : armed ? a.t*.1 : 0);
+      if (!decoration(g,'saw',-11,-11,22,22)) {
+        for (let i=0;i<10;i++) {
+          const r=i*Math.PI/5;
+          const u=7*Math.cos(r),v=7*Math.sin(r);
+          line(g,armed?'#ff8b38':'#9dafc8',u-1,v-1,11*Math.cos(r+.27),11*Math.sin(r+.27),2);
+          rect(g,ivory,u,v,2,2);
+        }
+        detail(g,rosette,-6,-6);
       }
-      detail(g, rosette,-6,-6);
+      g.restore();
       if (hot) for (let i=1;i<6;i++) rect(g,i%2?ivory:'#ff9b27',i*(a.t>live/2?-4:4),4+(phase+i*8)%6,3);
       g.restore();
       break;
@@ -279,16 +295,18 @@ export function paintMachine(g: Ctx, a: Actor, tick: number, stage: number) {
       pedestal(g,13,false);
       g.save();
       g.scale(a.face,1);
-      rect(g,'#225079',-6,-19,12,12);
-      rect(g,'#529cd1',-5,-14,10,3);
-      detail(g, dragon,-10,-27);
+      if (!decoration(g,'turret',-10,-33,21,32)) {
+        rect(g,'#225079',-6,-19,12,12);
+        rect(g,'#529cd1',-5,-14,10,3);
+        detail(g,dragon,-10,-27);
+      }
       rect(g,a.face>0?'#64ffa4':'#ff4521',-4,-11,8,3);
-      if (armed) glimmer(g,13,-18,flicker?6:3,a.face>0?'#86ff96':'#ff774f');
+      if (armed) glimmer(g,11,-24,4.5+pulse,a.face>0?'#86ff96':'#ff774f');
       g.restore();
       break;
     case C.PROP_PYLON:
-      detail(g, tower,-7,-21);
-      if (armed) glimmer(g,0,-18,flicker?7:4,hot?'#ff92fe':'#ffd261');
+      if (!decoration(g,'pylon',-10,-24,20,25)) detail(g,tower,-7,-21);
+      if (armed) glimmer(g,0,-20,5.5+pulse,hot?'#ff92fe':'#ffd261');
       break;
   }
   if (a.hp < a.maxHp) {

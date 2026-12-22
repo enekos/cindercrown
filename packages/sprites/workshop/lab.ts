@@ -12,7 +12,7 @@ import { cycleTicks, preloadSheets } from '../src/sheets.ts';
 import { connectStrip, paintStrip, resetStrip, strip } from './strip.ts';
 
 declare const EMBEDDED_SHEETS: Record<string, string>;
-preloadSheets(true, EMBEDDED_SHEETS);
+const spritesReady = preloadSheets(true, EMBEDDED_SHEETS);
 const who = document.querySelector<HTMLSelectElement>('#who')!;
 const move = document.querySelector<HTMLSelectElement>('#move')!;
 const speed = document.querySelector<HTMLSelectElement>('#speed')!;
@@ -271,6 +271,8 @@ function animate(now: number): void {
 }
 connectStrip(() => take, show);
 play(playing);
-choose();
-window.addEventListener('load', show);
-requestAnimationFrame(animate);
+spritesReady.then(() => {
+  choose();
+  previous = performance.now();
+  requestAnimationFrame(animate);
+});

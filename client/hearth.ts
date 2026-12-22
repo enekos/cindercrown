@@ -1,5 +1,5 @@
 import * as C from '../shared/constants.ts';
-import { CLASS_COLORS, HERO_HEADS, HEROES } from '@cindercrown/sprites';
+import { CLASS_COLORS, heroIcon, HEROES } from '@cindercrown/sprites';
 import { BOON_ICONS } from './details.ts';
 import type { Audio, Sfx } from './audio.ts';
 import {
@@ -222,7 +222,7 @@ export function hearth(audio: Audio, hero: () => number) {
   function armory() {
     for (let id=0; id<C.WEAPONS.length; id++) {
       const rank = home.ranks[id];
-      tile(id ? C.WEAPONS[id].name : 'Class gear',id ? weaponIcon(id) : copy(HERO_HEADS[hero()]),
+      tile(id ? C.WEAPONS[id].name : 'Class gear',id ? weaponIcon(id) : heroIcon(hero()),
         id===home.weapon ? 'Equipped' : rank ? 'Rank '+rank : 'Find or forge',
         id===weapon, !!id && !rank, () => { weapon=id; paint(); });
     }

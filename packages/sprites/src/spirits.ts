@@ -1,3 +1,4 @@
+import { decoration } from './parts.ts';
 import { RITUAL_IMPACT } from '../../../shared/constants.ts';
 import { INK, pixels, rect, line, oval, type Ctx } from './pixels.ts';
 
@@ -164,6 +165,8 @@ function eye(g:Ctx,t:number,open:number,frost:boolean) {
     line(g,p.m,r*Math.cos(a)-1,r*Math.sin(a)-1,h*Math.cos(a),h*Math.sin(a),3);
     line(g,p.h,r*Math.cos(a),r*Math.sin(a),h*Math.cos(a),h*Math.sin(a));
   }
+  const h=r*(.33+.67*open);
+  if (decoration(g,frost?'iceEye':'eye',-r,-h,2*r,2*h)) return;
   oval(g,p.h,0,0,r+2,r+2);
   oval(g,INK,0,0,r,r);
   for(let i=-21;i<=21;i++) {
@@ -184,16 +187,17 @@ export function spirit(g:Ctx,mask:number,t:number,left:number) {
   const rise=Math.min(1,(t+2)/8,left/10);
   const impact=RITUAL_IMPACT[core];
   const pulse=Math.max(0,1-Math.abs(t-impact)/9);
-  const sway=Math.round(3*Math.sin(t*.15));
+  const sway=3*Math.sin(t*.15);
+  const fist=frost?'iceFist':core===3?'fireFist':'fist';
   g.save();
   g.globalAlpha*=rise;
-  g.translate(0,Math.round((1-rise)*24)+sway);
+  g.translate(0,(1-rise)*24+sway);
   if (core===7 || core===5) {
     for(let i=0;i<3;i++) {
       const a=i*2.094-t*.055;
       const x=Math.round(Math.cos(a)*53),y=Math.round(Math.sin(a)*24);
       line(g,'#9055c6',0,0,x,y,2);
-      stamp(g,giant[frost?2:0].hand,x,y);
+      if (!decoration(g,fist,x-10,y-12,20,24)) stamp(g,giant[frost?2:0].hand,x,y);
     }
     if(core===7) wings(g,t,88,frost);
     eye(g,t,Math.min(1,rise*2,left/24),frost || core===5);
@@ -204,9 +208,15 @@ export function spirit(g:Ctx,mask:number,t:number,left:number) {
     for(const sign of [-1,1]) {
       const x=sign*(34+Math.round(10*pulse));
       line(g,'#353444',sign*10,8,x,6+punch,9);
-      stamp(g,art.hand,x,3+punch-sign*sway);
+      const y=3+punch-sign*sway;
+      const size=12+4*pulse;
+      g.save();
+      g.translate(x,y);
+      g.scale(-sign,1);
+      if (!decoration(g,fist,-size,-1.2*size,2*size,2.4*size)) stamp(g,art.hand,0,0);
+      g.restore();
     }
-    stamp(g,art.head,0,Math.round(pulse*8));
+    if (!decoration(g,frost?'frost':core===3?'magma':'giant',-25,-32+pulse*8,50,64)) stamp(g,art.head,0,pulse*8);
   } else if(core&4) {
     for(let i=32;i>=0;i--) {
       const x=Math.round(i*2.2*Math.sin(t*.056+i*.12));
@@ -218,14 +228,19 @@ export function spirit(g:Ctx,mask:number,t:number,left:number) {
     }
     if(core&2) wings(g,t,76,frost);
     if(frost) antlers(g,t,rise);
-    stamp(g,dragon,0,-6);
-    stamp(g,jaw,0,11+Math.round(8*Math.abs(Math.sin(t*.21))));
+    const roar=Math.abs(Math.sin(t*.21));
+    if (!decoration(g,'dragon',-32,-36,64,55+7*roar)) {
+      stamp(g,dragon,0,-6);
+      stamp(g,jaw,0,11+8*roar);
+    }
   } else if (core&2) {
     wings(g,t,78,frost);
-    stamp(g,phoenix[Number(frost)],0,5);
+    if (!decoration(g,frost?'frostbird':'phoenix',-24,-24,48,57)) stamp(g,phoenix[Number(frost)],0,5);
   } else {
-    antlers(g,t,rise);
-    stamp(g,hart,0,0);
+    if (!decoration(g,'stag',-32,-39,64,70)) {
+      antlers(g,t,rise);
+      stamp(g,hart,0,0);
+    }
   }
   g.restore();
 }

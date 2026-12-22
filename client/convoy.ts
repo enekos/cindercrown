@@ -1,4 +1,4 @@
-import { detail } from '@cindercrown/sprites';
+import { decoration, detail, fixtures } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
 import * as Ops from '../shared/sorties.ts';
 import type { Actor, Item } from '../shared/types.ts';
@@ -77,11 +77,19 @@ function smoke(g:Ctx,x:number,y:number,t:number) {
 
 export function magpie(g:Ctx,t:number) {
   g.save();
-  g.translate(0,Math.round(1.5*Math.sin(t*.2)));
+  g.translate(0,1.5*Math.sin(t*.2));
   for (let i=0;i<2;i++) {
     const x=-39+((t+i*6)%12);
     rect(g,'#e33232',x,-3+i*5,14,2);
     rect(g,'#ffb83c',x+6,-3+i*5,11);
+  }
+  if (decoration(g,'magpie',-27,-16,54,32)) {
+    decoration(g,'pip',-4,-11,9,9);
+    const reach=11*Math.cos(t*.61);
+    line(g,steel.s,23,-2-reach,23,-2+reach,1.4);
+    oval(g,steel.G,23,-2,2,2);
+    g.restore();
+    return;
   }
   detail(g, hull,-22,-9);
   detail(g, pilot,0,-13);
@@ -117,6 +125,12 @@ export function crawler(g:Ctx,a:Actor) {
     g.restore();
     return;
   }
+  const bounce=a.vx ? Math.sin(t*.42)*.55 : 0;
+  if (!mortar && decoration(g,'cart',-27,-40+bounce,54,41)) {
+    for(let i=0;i<a.maxHp;i++) rect(g,i<a.hp?steel.G:steel.d,i*5-9,3,4,2);
+    g.restore();
+    return;
+  }
   oval(g,INK,0,-6,25,7);
   rect(g,INK,-19,-12,39,13);
   for(let i=-2;i<=2;i++) {
@@ -127,7 +141,7 @@ export function crawler(g:Ctx,a:Actor) {
   }
   const motion=a.vx ? t%5 : 0;
   for(let i=-4;i<=4;i++) rect(g,steel.s,i*5-motion,-1,3);
-  g.translate(0,a.vx ? (t>>2)&1 : 0);
+  g.translate(0,bounce);
   smoke(g,-19,-21,t);
   rect(g,INK,-20,-22,6,10);
   rect(g,steel.s,-19,-22,4,8);
@@ -196,7 +210,7 @@ export function airDrop(g:Ctx,it:Item,cam:number,lens:RoadCamera) {
       oval(g,i ? steel.h : steel.G,u,-23,6,4);
       rect(g,steel.w,u-3,-26,4,2);
     }
-    detail(g, crate,-7,-11);
+    g.drawImage(fixtures[C.PROP_CRATE],-7,-12,14,13);
     if (it.a===C.IT_FLASK) rect(g,steel.A,-1,-8,3,6);
   } else {
     for(let j=1;j<8;j++) rect(g,j%2 ? steel.G : steel.R,Math.round(it.vx*j/30),-j*3,3,5);

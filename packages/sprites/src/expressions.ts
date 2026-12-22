@@ -137,6 +137,18 @@ const brands = [
   ..PP`),
 ];
 
+export function heroIcon(sub:number) {
+  const face=document.createElement('canvas');
+  const image=costumeTexture();
+  const g=face.getContext('2d')!;
+  face.width=face.height=72;
+  face.style.imageRendering='auto';
+  g.scale(3,3);
+  if (image) portrait(g,image,sub,12,11,false);
+  else g.drawImage(HERO_HEADS[sub],0,0,24,24);
+  return face;
+}
+
 export function partyFace(g:Ctx, sub:number, x:number, y:number, a:Actor|undefined, tick:number) {
   const head=HERO_HEADS[sub];
   const [near,row,far]=portraits[sub];

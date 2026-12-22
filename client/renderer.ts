@@ -96,10 +96,10 @@ export class Renderer {
   private marker: { x: number; y: number; color: string } | null = null;
   private hudScale = 1;
   private study = new URLSearchParams(location.search).get('sprites') === 'cc0';
+  readonly spritesReady = preloadSheets(this.study);
   private touch = window.matchMedia('(pointer: coarse)');
 
   constructor(game: HTMLCanvasElement, hud: HTMLCanvasElement, audio: Audio) {
-    preloadSheets(this.study);
     this.game = game;
     this.hud = hud;
     this.audio = audio;
@@ -627,7 +627,7 @@ export class Renderer {
   private drawShadow(x: number, y: number, z: number, w: number): void {
     const g = this.main;
     const k = Math.max(0.35, 1 - Math.max(0, z) / 130);
-    const cx = Math.round(x), cy = Math.round(this.lens.y(y) + 1);
+    const cx = snap(x), cy = snap(this.lens.y(y) + 1);
     g.fillStyle = 'rgba(14,5,21,0.30)';
     g.beginPath();
     g.ellipse(cx, cy, w * k, w * k * 0.31, 0, 0, 7);
@@ -648,6 +648,11 @@ export class Renderer {
     sp.translate(ox, oy);
     sp.imageSmoothingEnabled = false;
     this.g = this.sp;
+  }
+
+  private hitTint(ticks: number): void {
+    // A single short decay keeps impact readable through hitstop.
+    if (ticks > 0) this.tone(`rgba(255,244,218,${Math.min(.46,ticks*.065)})`);
   }
 
   private tone(color: string): void {
@@ -738,7 +743,7 @@ export class Renderer {
       this.drawShadow(x, wy, 0, 9*scale);
       this.begin();
       drawCrab(this.sp, a);
-      if (a.flash > 2) this.tone('#ffffffaf');
+      this.hitTint(a.flash);
       this.stamp(x, snap(ground), OUTLINE, false, 1, scale, 0);
       return;
     }
@@ -749,11 +754,24 @@ export class Renderer {
       this.begin(a.sub === C.PROP_SAW);
       if (a.sub===C.PROP_PAYROLL || a.sub===C.PROP_MORTAR) crawler(this.sp,a);
       else paintProp(this.sp, a, s.tick, s.stage);
-      if (a.flash > 3 || (!a.hp && (a.sub === C.PROP_KEG || a.sub === C.PROP_CRYSTAL) && (a.t & 4))) this.tone('#ffffffb0');
+      this.hitTint(a.flash);
+      if (!a.hp && (a.sub === C.PROP_KEG || a.sub === C.PROP_CRYSTAL)) {
+        const color = a.sub === C.PROP_KEG ? '255,135,49' : '142,228,255';
+        this.tone(`rgba(${color},${.25 + .12*Math.cos(a.t*.31)})`);
+      }
       if (!a.hp && (a.sub === C.PROP_BELL || a.sub === C.PROP_CANNON) && !a.t) this.tone('#30233977');
-      const obscures = a.sub !== C.PROP_SPIKES && !(a.sub === C.PROP_CAGE && !a.hp) && s.actors.some(v => v.kind === C.K_HERO &&
-        Math.abs(v.x - a.x) < (a.sub >= C.PROP_BARRIER ? 25 : 16) && v.y < a.y && a.y - v.y + v.z < 42);
-      this.stamp(x + (a.flash > 0 ? (a.flash & 1 ? 1 : -1) : 0), snap(ground), OUTLINE, false, obscures ? 0.47 : 1, propScale);
+      let opacity=1;
+      if (a.sub !== C.PROP_SPIKES && (a.sub !== C.PROP_CAGE || a.hp)) {
+        for (const v of s.actors) {
+          if (v.kind !== C.K_HERO) continue;
+          const depth = a.y - v.y;
+          const overlap = (a.sub >= C.PROP_BARRIER ? 25 : 16) - Math.abs(v.x - a.x);
+          const cover = Math.min(1,depth/5,(42-depth-v.z)/7,overlap/6);
+          if (cover>0) opacity=Math.min(opacity,1-.53*cover);
+        }
+      }
+      const kick = a.flash > 0 ? Math.sin(a.flash*.92)*a.flash*.14 : 0;
+      this.stamp(snap(x+kick), snap(ground), OUTLINE, false, opacity, propScale);
       if (a.sub === C.PROP_CRYSTAL || (a.hp && a.sub === C.PROP_BELL)) {
         this.amb.glow(g, x, ground - 18, 23, a.sub === C.PROP_CRYSTAL ? '#46deff' : '#76ff91', 0.35);
       }
@@ -762,14 +780,20 @@ export class Renderer {
     }
     if (a.kind === C.K_WISP) {
       this.drawShadow(x, wy, wz, 5*scale);
-      this.drawWisp(a, x, Math.round(ground - wz), s, scale);
+      this.drawWisp(a, x, snap(ground - wz), s, scale);
       return;
     }
     const protectedHero = a.kind === C.K_HERO && a.inv > 0 && a.st !== C.ST_DOWN && a.st !== C.ST_ROLL;
     const mount = byId(s, a.mount);
     const look = lookOf(a);
-    if (a.st !== C.ST_FALL) this.drawShadow(x, wy, wz, scale * (mount ? 20 : 10 * look.scale + 4));
-    if (a.st === C.ST_DEAD && a.t > 30 && (a.t & 3) < 2) return;
+    const fade = a.st === C.ST_DEAD ? Math.max(0, Math.min(1,(70-a.t)/40)) : 1;
+    if (!fade || (a.st === C.ST_DEAD && a.z < -50)) return;
+    if (a.st !== C.ST_FALL) {
+      g.save();
+      g.globalAlpha *= fade;
+      this.drawShadow(x, wy, wz, scale * (mount ? 20 : 10 * look.scale + 4));
+      g.restore();
+    }
     const footY = snap(ground - wz);
     const p = a.kind === C.K_HERO ? s.players.find((q) => q.slot === a.slot) : undefined;
 
@@ -824,11 +848,12 @@ export class Renderer {
     // Spawn protection glows at the silhouette. Pulsing the whole body
     // exposed the outline and road through the face every other frame.
     const edge = protectedHero ? '#7cb2c4' : a.kind === C.K_REVENANT ? '#ec37cc' : a.kind === C.K_BOSS && a.sub === 4 ? '#5a1408' : OUTLINE;
-    const flash = a.flash > 2 || (a.kind === C.K_BOMBER && a.st === C.ST_WINDUP && (a.t & 7) < 3);
-    if (flash || a.kind === C.K_REVENANT) {
-      this.tone(flash ? '#fffaffb0' : '#69149b80');
+    if (a.kind === C.K_REVENANT) this.tone('#69149b80');
+    if (a.kind === C.K_BOMBER && a.st === C.ST_WINDUP) {
+      this.tone(`rgba(255,117,41,${.16+.1*Math.sin(a.t*.28)})`);
     }
-    this.stamp(x, footY, edge, a.frz > 0, 1, scale, clip ? undefined : Math.max(0,wz));
+    this.hitTint(a.flash);
+    this.stamp(x, footY, edge, a.frz > 0, fade, scale, clip ? undefined : Math.max(0,wz));
     if (a.st===C.ST_CHARGE || a.st===C.ST_RELEASE) {
       g.save();
       g.translate(x,footY);
@@ -860,7 +885,7 @@ export class Renderer {
       g.fillStyle = '#1a1014'; g.fillRect(x - w / 2 - 1, ty - 1, w + 2, 4);
       g.fillStyle = a.frz > 0 ? '#8fd8ff' : '#e0483a'; g.fillRect(x - w / 2, ty, Math.round(w * a.hp / a.maxHp), 2);
     }
-    if (a.kind === C.K_BOMBER && a.st === C.ST_WINDUP) this.amb.glow(g, x, footY - 20, 20 + a.t * 0.6, 'rgba(255,90,40,0.7)', (a.t & 3) < 2 ? 0.9 : 0.4);
+    if (a.kind === C.K_BOMBER && a.st === C.ST_WINDUP) this.amb.glow(g, x, footY - 20, 20 + a.t * 0.6, 'rgba(255,90,40,0.7)', .7+.16*Math.sin(a.t*.28));
   }
 
   private drawWisp(a: Actor, x: number, y: number, s: State, scale: number): void {
@@ -869,7 +894,7 @@ export class Renderer {
     this.amb.glow(g, x, y - 5, 20, color, a.frz > 0 ? 0.3 : 0.8);
     this.begin();
     drawWisp(this.sp, a, s.stage, color);
-    if (a.flash > 2) this.tone('#ffffff');
+    this.hitTint(a.flash);
     this.stamp(x, y, INK, a.frz > 0, 1, scale, a.z);
     if (this.frame % 4 === 0) this.particles.push({ x: a.x, y: a.y, z: a.z + 2, vx: 0, vy: 0, vz: -0.2, life: 0, max: 14, color, size: 1, grav: 0 });
   }
@@ -1013,7 +1038,7 @@ export class Renderer {
     const gy = this.lens.y(it.y);
     if (it.a >= C.OAK_WARD) {
       g.save();
-      g.translate(Math.round(x), Math.round(gy));
+      g.translate(snap(x), snap(gy));
       g.scale(this.lens.width(it.y),this.lens.width(it.y));
       sorcery(g, it.a, it.t, it.vx, false);
       g.restore();

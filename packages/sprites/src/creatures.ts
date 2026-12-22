@@ -1,7 +1,8 @@
 import * as C from '../../../shared/constants.ts';
 import { HOUND, RAM, TOAD, HOARD, WISPS, wispFace } from './details.ts';
 import { INK, line, oval, rect, type Ctx } from './pixels.ts';
-import { creatureFrame } from './sheets.ts';
+import { familiar, scuttle, steed } from './companions.ts';
+import { costumeTexture, customCreature, creatureFrame } from './sheets.ts';
 import { depthView } from './motion.ts';
 import { bounce, quarterMount } from './saddle.ts';
 import type { Actor } from '../../../shared/types.ts';
@@ -46,6 +47,13 @@ export function drawMount(g: Ctx, m: Beast, rider?: Rider): number {
   const seat = (ram ? 13 : hound ? 12 : 11) - (view && air ? bounce(m.kind,phase)-2 : bob);
   g.save();
   g.scale(rider?.face ?? m.face, 1);
+  const image=costumeTexture('menagerie');
+  const action=view ? 'walk-'+view : attack ? 'mounted-strike' : moving ? 'walk' : 'guard';
+  if (image && !customCreature(m.kind,action)) {
+    const height=steed(g,image,m.kind,view,clock,air,moving,!!attack,rider?.kind===C.K_HERO);
+    g.restore();
+    return height;
+  }
   if (view) {
     if (air) g.translate(0,-2);
     if (!creatureFrame(g,m.kind,'walk-'+view,t)) quarterMount(g,m.kind,view,phase);
@@ -127,7 +135,10 @@ function lane(vy = 0): string {
 }
 
 export function drawCrab(g: Ctx, a: Pick<Actor, 't' | 'flash' | 'combo'> & {vy?: number}): void {
-  if (!a.flash && creatureFrame(g, C.K_CRAB, (a.combo >= 4 ? 'escape' : 'scuttle')+lane(a.vy), a.t)) return;
+  const action=(a.combo >= 4 ? 'escape' : 'scuttle')+lane(a.vy);
+  const image=costumeTexture('menagerie');
+  if (image && !customCreature(C.K_CRAB,action)) return scuttle(g,image,a.t,a.flash,a.combo>=4,a.vy);
+  if (!a.flash && creatureFrame(g,C.K_CRAB,action,a.t)) return;
   const phase = Math.floor(a.t / (a.combo >= 4 ? 1 : 2)) % 8;
   const hop = a.flash ? -Math.ceil(a.flash / 2) : [0, 1, 0, -1][phase % 4];
   for (const dir of [-1, 1]) {
@@ -153,7 +164,10 @@ export function drawWisp(g: Ctx, a: Pick<Actor, 't' | 'aiT' | 'id' | 'st' | 'vy'
   const burst = a.aiT > C.FOE[C.K_WISP].cooldown - 8;
   const recoil = a.st === C.ST_HURT || a.st === C.ST_DOWN;
   const tint = stage === 1 ? 1 : stage === 3 ? 2 : 0;
-  if (!burst && creatureFrame(g, C.K_WISP, recoil ? 'recoil' : 'hover'+lane(a.vy), a.t, tint)) return;
+  const action=recoil ? 'recoil' : 'hover'+lane(a.vy);
+  const image=costumeTexture('menagerie');
+  if (image && !customCreature(C.K_WISP,action,tint)) return familiar(g,image,a.t,a.id,tint,a.vy,burst,recoil,color);
+  if (!burst && creatureFrame(g,C.K_WISP,action,a.t,tint)) return;
   const f = lift[k] - 2;
   for (const side of [-1, 1]) {
     for (let i = 0; i < (burst ? 9 : 5); i++) {

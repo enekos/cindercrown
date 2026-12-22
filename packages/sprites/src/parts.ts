@@ -1,0 +1,57 @@
+import { costumeTexture } from './sheets.ts';
+import { menagerie } from './menagerie.ts';
+import { makeCanvas, type Ctx } from './pixels.ts';
+
+export type Point = readonly [number, number];
+// Atlas rectangle and its offset from the upper left of a 260-unit cell,
+// all in texture pixels. Source art is sampled at 390 pixels per cell.
+export type Cut = readonly [number,number,number,number,number,number];
+const samples = 390 / 260;
+
+// Tiny wings and feet can cover five source pixels per screen pixel.
+// Filter each of those parts once in isolation so a rotating feather
+// cannot sample colour from the next part of the sheet.
+// Choose a level by piece. Never switch sampling levels during a zoom.
+const tiny = new Set<Cut>([
+  menagerie.spark,menagerie.sparkL,menagerie.sparkR,
+  menagerie.sprite,menagerie.spriteL,menagerie.spriteR,
+  menagerie.owl,menagerie.owlL,menagerie.owlR,
+  menagerie.crab,menagerie.pincerL,menagerie.pincerR,menagerie.feetL,menagerie.feetR,
+]);
+const miniatures = new WeakMap<Cut, HTMLCanvasElement>();
+function miniature(image:HTMLImageElement,cut:Cut) {
+  let stamp=miniatures.get(cut);
+  if (!stamp) {
+    const [u,v,w,h]=cut;
+    const step=tiny.has(cut) ? 4 : 2;
+    const [canvas,brush]=makeCanvas(w/step,h/step);
+    brush.imageSmoothingQuality='high';
+    brush.drawImage(image,u,v,w,h,0,0,canvas.width,canvas.height);
+    stamp=canvas;
+    miniatures.set(cut,stamp);
+  }
+  return stamp;
+}
+
+export function part(g: Ctx, image: HTMLImageElement, cut: Cut, anchor: Point,
+  at: Point, turn=0, sx=1, sy=sx) {
+  const [u,v,w,h,x,y]=cut;
+  g.save();
+  g.translate(...at);
+  if (turn) g.rotate(turn);
+  g.scale(sx/samples,sy/samples);
+  const left=x-anchor[0]*samples, top=y-anchor[1]*samples;
+  if (tiny.has(cut)) g.drawImage(miniature(image,cut),left,top,w,h);
+  else g.drawImage(image,u,v,w,h,left,top,w,h);
+  g.restore();
+}
+
+export function decoration(g:Ctx, id:keyof typeof menagerie, x:number,y:number,width:number,height:number) {
+  const image=costumeTexture('menagerie');
+  if (!image) return false;
+  const smooth=g.imageSmoothingEnabled;
+  g.imageSmoothingEnabled=true;
+  g.drawImage(miniature(image,menagerie[id]),x,y,width,height);
+  g.imageSmoothingEnabled=smooth;
+  return true;
+}

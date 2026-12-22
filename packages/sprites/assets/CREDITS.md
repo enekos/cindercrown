@@ -6,8 +6,16 @@ repository root to rebuild the baked sheets.
 
 `wardrobe.png` contains articulated parts for the four heroes and their
 revenants. The front views come from the Gemini design sheet made from the
-original Cindercrown sprites. The back views were drawn for the game.
+original Cindercrown sprites. The original back views remain as fallbacks.
 `../src/wardrobe.ts` registers the pieces for `../src/dress.ts`.
+
+`company.png` and `menagerie.png` contain original Cindercrown artwork
+generated with Gemini and cut into transparent parts for this game.
+The first contains the seven enemy rigs and five bosses. The second contains
+their equipment, new rear views for the heroes, creatures, apparitions, props,
+the smith and Pip. Registration, joint positions, animation and effects are
+authored in `../src/`. These textures are separate from the baked sheets and
+are never overwritten by `npm run paint`.
 
 The following three packs carry the [CC0 1.0 dedication](CC0.txt).
 Their PNG files are unmodified. The folder and file names below are local.

@@ -1,14 +1,16 @@
 import * as C from '../../../shared/constants.ts';
 import { wardrobe } from './wardrobe.ts';
 import type { Look, Weapon } from './costumes.ts';
-import { depthView, type Figure, type Pose } from './motion.ts';
+import { depthView, guards, rigTicks, strideTicks, type Figure, type Pose } from './motion.ts';
 import { drawWeapon } from './weapons.ts';
-import { trail } from './trails.ts';
+import { strikeLight, trail } from './trails.ts';
 import { combos } from '../art/combos.ts';
-import { effect, rubble } from '../art/effects.ts';
+import { rubble } from '../art/effects.ts';
 import { sigil } from '../art/channel.ts';
 import { dyes, ghost } from '../art/silks.ts';
-import { cellAt, type Clip } from './sheets.ts';
+import { menagerie } from './menagerie.ts';
+import { part } from './parts.ts';
+import { costumeTexture, cellAt, type Clip } from './sheets.ts';
 import { swingIndex } from './strikes.ts';
 import { INK, pixels, type Ctx } from './pixels.ts';
 
@@ -160,25 +162,27 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
     p.key = [hx,hy,angle,p.key[3]+dx,p.key[4]+dy,p.key[5]];
     p.off = [ox,oy,offAngle];
   }
-  const [x,y,degrees,shift,drop,tilt] = p.key;
+  const quiet = st===C.ST_FREE && (!p.moving || mounted);
+  const [x,y,degrees,shift,drop,tilt] = quiet ? guards[weapon] : p.key;
   const view = depthView(a);
   const reverse = !!view?.startsWith('up') || p.back;
   const straight = view === 'up' || view === 'down';
   const base = st === C.ST_FREE && !mounted;
   const rest = base && !p.moving;
   const ready = base && weapon === look.weapon;
-  const phase = (t + a.id*5)*.084;
-  const sway = base ? Math.sin(phase*1.35) : p.hair;
+  const cycle = p.moving ? strideTicks(a,!!a.run) : rigTicks.guard;
+  const phase = (t + a.id*5)*2*Math.PI/cycle;
+  const sway = st===C.ST_FREE ? Math.sin(phase) : p.hair;
   const walkingAway = reverse && !p.tuck;
   const rush = p.moving && a.run;
   const breathing = rest ? 2.6*Math.sin(phase) : 0;
-  const hover = p.hover ? 4 + .95*Math.sin(phase*.82) : 0;
-  const theta = (rest ? 0 : tilt - (base ? [3,9,3,0][sub] : 0)) * rad * (straight ? .25 : .85);
+  const hover = p.hover ? 4 + .95*Math.sin(phase) : 0;
+  const theta = (quiet ? 0 : tilt - (base ? [3,9,3,0][sub] : 0)) * rad * (straight ? .25 : .85);
   const prone = st===C.ST_DOWN || st===C.ST_DEAD || st===C.ST_GETUP;
   const hip = add(waist, base ? 0 : shift*unit, mounted ? 45 : rest ? 0 : p.tuck ? 23 : 5*drop);
   const follow = (q: Point): Point => project(hip,angle(waist,q)+theta,distance(waist,q));
   const collar = add(follow(neck),0,breathing);
-  const head = add(collar, p.profile ? 5 : 0, (rest ? 0 : p.nod*4) - (p.tuck ? 0 : 1));
+  const head = add(collar, p.profile ? 5 : 0, (quiet ? 0 : p.nod*4) - (p.tuck ? 0 : 1));
   const flour = salute<1 ? Math.sin(Math.PI*salute) : 0;
   const stamp = (part: Part, anchor: Point, at: Point, r=0) => piece(g,image,part,anchor,at,r);
 
@@ -233,12 +237,12 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
   leg('R',right);
   leg('L',left);
 
-  const swing = p.moving ? Math.round((p.front[0]-p.rear[0])*.65) : 0;
+  const swing = p.moving ? (p.front[0]-p.rear[0])*.65 : 0;
   const hand: Point = ready ? add(far[2],collar[0]-neck[0]-swing,collar[1]-neck[1]+swing-24*flour)
     : add(collar,x*unit,y*unit);
-  const off: Point = ready ? add(near[2],collar[0]-neck[0]+swing,collar[1]-neck[1]-swing)
+  const off: Point = ready || quiet ? add(near[2],collar[0]-neck[0]+swing,collar[1]-neck[1]-swing)
     : add(collar,p.off[0]*unit,p.off[1]*unit);
-  const mainAngle = ready ? grip+(rush ? 32 : 0)+swing*.6+breathing*.35-20*flour : degrees;
+  const mainAngle = ready ? grip+(rush ? 32 : 0)+swing*.6+breathing*.35-20*flour : degrees+breathing*.35;
   const empty = p.unarmed || (st===C.ST_CAST && p.charge>.42);
   function arm(joint: Joint, target: Point, sleeve: Part) {
     const [shoulder,elbow,wrist] = joint;
@@ -302,12 +306,19 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
     expression(g,sub,(t+a.id*41)%193<5 || st===C.ST_HURT,bright ? color : undefined);
     g.restore();
   } else {
-    stamp(`${id}Back`,neck,collar,theta);
-    if (id==='s') stamp('sHair',[527,283],add(head,-16,-69),sway*.035-.44);
-    if (id==='o') stamp('oWing',near[0],follow(near[0]),theta+sway*.015);
+    const sheet=costumeTexture('menagerie');
+    if (sheet) {
+      const cloak=[menagerie.brakka,menagerie.sirel,menagerie.oona,menagerie.ysolde][sub];
+      const origin:Point=[130,[109,95,96,116][sub]];
+      part(g,sheet,cloak,origin,collar,theta,[1.34,1.3,1.31,1.27][sub]);
+    } else {
+      stamp(`${id}Back`,neck,collar,theta);
+      if (id==='s') stamp('sHair',[527,283],add(head,-16,-69),sway*.035-.44);
+      if (id==='o') stamp('oWing',near[0],follow(near[0]),theta+sway*.015);
+    }
   }
   if (id==='y' && !p.tuck && a.kind===C.K_HERO) {
-    const flap=Math.sin(t*.2);
+    const flap=Math.sin(phase*(p.moving?1:3));
     const owl=add(head,-109+4*sway,-33+9*flap);
     stamp('yWingL',[1117,308],add(owl,-7,8),-.57+.55*flap);
     stamp('yWingR',[1147,304],add(owl,23,4),.6-.61*flap);
@@ -336,7 +347,7 @@ export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p:
       g.scale(unit,unit);
       if (sequence.cut==='thrust') g.rotate(mainAngle*rad);
       if (sequence.cut==='up') g.scale(1,-1);
-      effect(g,sequence.cut,frame,color,dyes[sub][3]);
+      strikeLight(g,sequence.cut,frame,color,dyes[sub][3]);
       g.restore();
       if (sequence.cut==='burst') {
         g.save();

@@ -1,3 +1,5 @@
+import { steed } from './companions.ts';
+import { costumeTexture, customCreature } from './sheets.ts';
 import * as C from '../../../shared/constants.ts';
 import { HOUND, RAM, TOAD } from './details.ts';
 import { depthView, type DepthView, type Figure } from './motion.ts';
@@ -166,8 +168,13 @@ export function bridle(g: Ctx, kind: number, rider: Figure) {
   const view = depthView(rider);
   if (!view?.startsWith('down')) return;
   g.save();
-  if (rider.z > 0) g.translate(0,-2);
   g.scale(rider.face,1);
-  head(g,kind,view.endsWith('right'),(rider.t>>1)%8);
+  const image=costumeTexture('menagerie');
+  if (image && !customCreature(kind,'walk-'+view)) {
+    steed(g,image,kind,view,rider.t,rider.z>0,true,false,false,true);
+  } else {
+    if (rider.z > 0) g.translate(0,-2);
+    head(g,kind,view.endsWith('right'),(rider.t>>1)%8);
+  }
   g.restore();
 }

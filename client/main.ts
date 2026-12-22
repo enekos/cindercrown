@@ -8,7 +8,7 @@ import { Input } from './input.ts';
 import { hearth } from './hearth.ts';
 import { Journey, loadout } from './progression.ts';
 import { crown, elementIcon, gamepad, selectionScene, trophy } from './selection.ts';
-import { CLASS_COLORS, HEROES, HERO_HEADS } from '@cindercrown/sprites';
+import { CLASS_COLORS, HEROES, heroIcon } from '@cindercrown/sprites';
 import { Renderer, type View } from './renderer.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -357,12 +357,7 @@ function connect(code: string): void {
         const li = document.createElement('li');
         li.style.setProperty('--c', CLASS_COLORS[r.cls]);
         li.textContent = r.name + (r.slot === msg.you ? ' (you)' : '');
-        const face = document.createElement('canvas');
-        const head = HERO_HEADS[r.cls];
-        face.width = head.width;
-        face.height = head.height;
-        face.getContext('2d')?.drawImage(head, 0, 0);
-        li.prepend(face);
+        li.prepend(heroIcon(r.cls));
         const tag = document.createElement('span');
         tag.textContent = C.CLASS_NAMES[r.cls];
         li.append(tag);
@@ -518,4 +513,7 @@ for (let i = 0; i < Math.min(skip, 100000); i++) {
   if (params.has('boon') && state.phase === C.PH_BOON && state.phaseT > 5) break;
   if (params.has('boss') && state.actors.some((a) => a.kind === C.K_BOSS && a.x < state.camX + C.VIEW_W - 60 && a.hp < a.maxHp * 0.8)) break;
 }
-requestAnimationFrame(frame);
+renderer.spritesReady.then(() => {
+  last = performance.now();
+  requestAnimationFrame(frame);
+});

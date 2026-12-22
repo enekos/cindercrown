@@ -65,7 +65,7 @@ export interface Pose {
   charge: number;
 }
 
-const guards: Record<Weapon, Key> = {
+export const guards: Record<Weapon, Key> = {
   hammer: [14, 8, -66, -1, 1, 3], sabres: [13, 6, -41, -2, 4, 9],
   spear: [14, 9, -72, 0, 1, 3], glaive: [13, 9, -61, 0, 0, 0],
   blade: [12, 8, -32, 0, 2, 8], club: [13, 9, -60, -1, 3, 10],
@@ -92,6 +92,9 @@ function mix(from: Key, to: Key, t: number): Key {
   return [at(0), at(1), at(2), at(3), at(4), at(5)];
 }
 
+// The workshop and live poses use the same period at the loop seam.
+export const rigTicks = { guard:84, hover:48, scuttle:20, escape:12, mount:64 };
+
 export function strideTicks(a: Pick<Figure, 'kind'|'sub'>, running: boolean): number {
   const speed = a.kind === C.K_HERO ? C.HERO[a.sub] : undefined;
   const pace = running ? speed?.run ?? 2.8 : speed?.walk ?? C.FOE[a.kind].speed;
@@ -103,20 +106,25 @@ function locomotion(pose: Pose, a: Figure, look: Look, guard: Key, clock: number
   const stride = running ? run : walk;
   const half = stride.length / 2;
   const cycle = strideTicks(a, !!running);
-  const phase = Math.floor((clock % cycle) * stride.length / cycle);
+  const phase = (clock % cycle) * stride.length / cycle;
+  const index = Math.floor(phase);
+  const fraction = phase - index;
+  const lerp = (a:number,b:number) => a+(b-a)*fraction;
   const scale = Math.min(1, look.leg / 20);
   const foot = (i: number): Foot => {
     const [x, y] = stride[i];
-    return [Math.round(x * scale), Math.round(y * scale)];
+    const [nextX,nextY] = stride[(i+1)%stride.length];
+    return [lerp(x,nextX)*scale,lerp(y,nextY)*scale];
   };
-  pose.front = foot(phase);
-  pose.rear = foot((phase + half) % stride.length);
-  const drop = (running ? runDrop : walkDrop)[phase % half];
-  const swing = Math.round(pose.front[0] / 3);
+  pose.front = foot(index);
+  pose.rear = foot((index + half) % stride.length);
+  const drops = running ? runDrop : walkDrop;
+  const drop = lerp(drops[index%half],drops[(index+1)%half]);
+  const swing = pose.front[0] / 3;
   const [x, y, angle, , , tilt] = guard;
   const carry = look.weapon === 'spear' || look.weapon === 'glaive' ? -23 : angle + 10;
-  pose.key = [x - Math.round(swing / 2), y + swing, (running ? carry : angle) + 2 * swing, 0, drop + 1, tilt + (running ? 18 : 6)];
-  pose.nod = Math.sign(drop - 1);
+  pose.key = [x - swing / 2, y + swing, (running ? carry : angle) + 2 * swing, 0, drop + 1, tilt + (running ? 18 : 6)];
+  pose.nod = Math.max(-1,Math.min(1,drop - 1));
   pose.off = [-10 + swing, 10 - swing, 192 - swing * 6];
   pose.profile = !!running;
   if (a.st === C.ST_TACKLE) {

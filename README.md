@@ -157,17 +157,39 @@ and registration mark in `src/wardrobe.ts`. In `src/dress.ts`, each arm and leg
 has three joint positions measured on the original drawing. One drawing unit
 equals one texture pixel, and six equal one game unit. Leave two transparent
 pixels around each part for sampling during rotation. Keep the sole at y = 569.
-The same rig draws selection cards, combat and workshop previews. The baked
-sheets supply the exposure timing and serve as a fallback while the texture
-loads. Custom workshop clips take priority.
+The same rig draws selection cards, combat and workshop previews. Custom
+workshop clips take priority. The game waits for the three costume textures
+to decode before the first frame and keeps baked art for load failures.
+
+The seven enemy types and five bosses use `assets/company.png`. Each entry
+in `src/company.ts` registers the body, back, two legs and two arms. Each
+limb has an upper and lower cut and three pivots. The first pivot attaches
+to the torso, the middle bends, and the last anchors a foot or grip.
+`src/adversary.ts` solves the joints as the actor moves. Weapon placement and
+trail lengths live in `src/armory.ts`.
+
+`assets/menagerie.png` holds the hero cloaks, mounts, wisps, crab, weapons,
+summons and stage props. Look up their rectangles in `src/menagerie.ts`.
+Both new textures use a 260-unit drawing grid sampled at 390 pixels per
+cell. Each tuple contains the atlas x, y, width, height and two offsets from
+the source cell origin in texture pixels. Keep three transparent pixels
+around every cut. Use `part` to move a joint or `decoration` for a fixed
+destination rectangle. The rider and saddle share a clock in
+`src/companions.ts`.
+
+Run `npm test` to check registration and padding. With Chrome installed, run
+`node scripts/stability.mjs` to check for abrupt pixel changes, missing parts
+during strides and changes when replaying a frozen pose.
+
+#### Baked sheets and attack timing
 
 - Draw boots and weight shifts in `stances.ts`, gait poses in `stride.ts`, and leaning
   coats, hair and cloth in `silks.ts`. The layers reuse heads and weapons from `src/`.
 - Set the collar, both grips and cloth pose for each attack in `combos.ts` or `rivals.ts`.
-  The fifth drawing lands on the hit tick. Edit `effects.ts` for the arc or ground burst.
+  The fifth drawing lands on the hit tick. Edit `src/trails.ts` for the live arc or `effects.ts` for the baked arc and ground burst.
 - Edit casts and hit reactions in `channel.ts`. Quick spell effects and projectiles are drawn
   at runtime in `src/sorcery.ts`. The stage machines and their warning marks live in `client/machines.ts`.
-- Edit the mounts, crab and three wisp palettes in `beasts.ts`. `atlas.ts` defines
+- Edit the fallback mounts, crab and three wisp palettes in `beasts.ts`. `atlas.ts` defines
   the order and holds of the drawings and packs them around a common ground mark.
 
 After editing the drawings, run `npm run paint` with Google Chrome installed. Commit the

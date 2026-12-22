@@ -10,6 +10,7 @@ import { depthStride, depthRoll } from './turns.ts';
 import { arm, fist, leg } from './limbs.ts';
 import { drawWeapon } from './weapons.ts';
 import { glint, trail } from './trails.ts';
+import { adversary } from './adversary.ts';
 import { dress } from './dress.ts';
 import { costumeTexture, fighterFrame, blit, studyFrame } from './sheets.ts';
 
@@ -42,6 +43,12 @@ export function drawFigure(g: Ctx, a: Figure, look: Look, footY: number, weapon:
   const art = (a.kind === C.K_HERO || a.kind === C.K_REVENANT) && costumeTexture();
   if (art && !clip?.[0].sheet.file.startsWith('clips/')) {
     dress(g, art, a, look, poseOf(a, look, weapon, mounted, player, salute), mounted, weapon, color, salute, clip);
+    g.restore();
+    return;
+  }
+  const enemy = a.kind!==C.K_HERO && a.kind!==C.K_REVENANT && costumeTexture('company');
+  if (enemy && costumeTexture('menagerie') && (!clip || clip[0].sheet.file.startsWith('painted/')) &&
+      adversary(g,enemy,a,look,poseOf(a,look,weapon,mounted),mounted)) {
     g.restore();
     return;
   }

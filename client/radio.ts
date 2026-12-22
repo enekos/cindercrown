@@ -1,7 +1,7 @@
 import * as C from '../shared/constants.ts';
 import * as Ops from '../shared/sorties.ts';
 import type { State, Item } from '../shared/types.ts';
-import { detail } from '@cindercrown/sprites';
+import { decoration, detail } from '@cindercrown/sprites';
 import { INK, rect, pixels, type Ctx } from '@cindercrown/sprites/pixels';
 import { magpie } from './convoy.ts';
 
@@ -100,8 +100,10 @@ export function receiver(h:Ctx,t:number,x:number,y:number,width:number,color:str
   rect(h,'#151326',2,2,width-4,28);
   rect(h,'#274053',3,3,28,26);
   for(let i=3;i<30;i+=3) rect(h,'#32616a',3,i,28);
-  detail(h,goggles,6,5);
-  if ((t%18)<9) rect(h,'#552337',17,22,6,2);
+  if (!decoration(h,'pip',3,3,28,26)) {
+    detail(h,goggles,6,5);
+    if ((t%18)<9) rect(h,'#552337',17,22,6,2);
+  }
   rect(h,color,32,2,1,28);
   rect(h,color,2,0,18);
   for(let i=0;i<9;i++){

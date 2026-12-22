@@ -1,4 +1,5 @@
-import { detail, fixtures, wheel } from '@cindercrown/sprites';
+import { costumeTexture } from '@cindercrown/sprites/sheets';
+import { decoration, detail, fixtures, wheel } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
 import { swingOf, useTarget } from '../shared/simulation.ts';
 import { traps } from '../shared/encounters.ts';
@@ -193,6 +194,18 @@ function pennant(g: Ctx, x: number, y: number, tick: number): void {
 function howitzer(g: Ctx, a: Actor, tick: number): void {
   const kick = Math.max(0, a.t - 22);
   if (a.hp) pennant(g, -17, -46, tick);
+  if (decoration(g,'cannon',-28-kick,-41,56,42)) {
+    if (!a.hp && a.t) {
+      for (let i=0;i<5;i++) {
+        const age=(32-a.t+i*7)%31;
+        g.save();
+        g.globalAlpha*=Math.max(0,1-age/31);
+        oval(g,age<10?'#ffddb1':'#aa92a3',25-kick+age/3,-27-age/2,4,4);
+        g.restore();
+      }
+    }
+    return;
+  }
   line(g, '#552335', -29, -4, -2, -15, 5);
   line(g, '#f18838', -29, -5, -2, -16, 2);
   rect(g, '#522338', -23, -10, 44, 8);
@@ -224,6 +237,11 @@ function howitzer(g: Ctx, a: Actor, tick: number): void {
 }
 
 function rampart(g: Ctx, hp: number, stage: number): void {
+  const height=26+4*hp;
+  if (decoration(g,'wall',-23,1-height,46,height)) {
+    for (let i=0;i<3;i++) rect(g,i<hp?'#ffda4e':INK,-5+i*4,-5,3,3);
+    return;
+  }
   for (let i = -2; i <= 2; i++) {
     const x = 7 * i, h = [28, 36, 31, 39, 29][i + 2];
     const broken = (hp < 3 && i > 0) || (hp === 1 && i < 0);
@@ -260,6 +278,19 @@ function rampart(g: Ctx, hp: number, stage: number): void {
 }
 
 function shrine(g: Ctx, a: Actor, tick: number, stage: number): void {
+  if (decoration(g,'shrine',-24,-48,48,48)) {
+    g.save();
+    g.translate(0,-29);
+    g.rotate(Math.min(.7,a.t*.018)*Math.sin(a.t*.52));
+    decoration(g,'bell',-5,0,10,10);
+    g.restore();
+    if (a.hp) {
+      oval(g,'#17404a',0,-43,6,6);
+      rect(g,'#b0ff8b',-4,-44,9,3);
+      rect(g,'#b0ff8b',-1,-47,3,9);
+    }
+    return;
+  }
   for (const x of [-14, 10]) {
     rect(g, '#792537', x, -36, 5, 36);
     rect(g, '#db4932', x + 1, -32, 2, 28);
@@ -299,6 +330,23 @@ function shrine(g: Ctx, a: Actor, tick: number, stage: number): void {
 }
 
 function cage(g: Ctx, a: Actor, tick: number): void {
+  if (costumeTexture('menagerie')) {
+    const running=!a.hp && a.t<65;
+    const stride=running?Math.sin(tick*.46):0;
+    const jump=a.hp ? 10 : running ? Math.abs(stride)*2 : Math.max(0,8*Math.sin((110-a.t)*.22));
+    g.save();
+    g.translate(0,-jump);
+    g.rotate(running ? -.15 : .045*Math.sin(tick*.12));
+    decoration(g,'bootL',-7-stride*3,-6-Math.max(0,stride)*3,6,6);
+    decoration(g,'bootR',1+stride*3,-6+Math.min(0,stride)*3,6,6);
+    decoration(g,'smith',-10,-29,20,25);
+    g.restore();
+    if (!a.hp) return;
+    decoration(g,'cage',-22,-47,44,48);
+    for (let i=0;i<a.maxHp;i++) rect(g,i<a.hp?'#ffda4e':INK,-5+i*4,-7,3,2);
+    helpBubble(g,tick);
+    return;
+  }
   if (a.hp) {
     rect(g, '#2b1632', -19, -36, 38, 29);
     for (let i = 0; i < 8; i++) rect(g, '#59405b', -18 + i * 5, -35, 2, 27);
@@ -365,6 +413,10 @@ function cage(g: Ctx, a: Actor, tick: number): void {
   rect(g, INK, 0, -8, 1, 2);
   if (a.hp === 1) rect(g, INK, -3, -7, 5);
   g.restore();
+  helpBubble(g,tick);
+}
+
+function helpBubble(g:Ctx,tick:number) {
   if (tick % 96 < 64) {
     const y = -60 - Math.round(Math.sin(tick * 0.15));
     rect(g, '#fff7cd', -6, y, 13, 9);
@@ -379,7 +431,7 @@ function cage(g: Ctx, a: Actor, tick: number): void {
 function spikes(g: Ctx, t: number): void {
   const active = t < C.SPIKE_ACTIVE;
   const warning = t <= C.SPIKE_ACTIVE + C.SPIKE_WARNING;
-  const glow = active || (warning && (t & 4)) ? '#ff4b23' : '#873247';
+  const glow = active ? '#ff4b23' : warning ? '#ff9944' : '#873247';
   rect(g, '#403347', -20, -9, 40, 14);
   rect(g, '#b9a2a3', -20, -9, 40, 2);
   for (const x of [-20, 17]) {
@@ -408,6 +460,12 @@ export function paintProp(g: Ctx, a: Actor, tick: number, stage: number): void {
       g.save();
       g.translate(0, -11);
       if (a.vx) g.rotate(a.t * -0.3 * Math.sign(a.vx));
+      if (decoration(g,'keg',-10,-18,20,29)) {
+        const flare=1.6+.5*Math.sin(tick*.37);
+        oval(g,'#ffec9c',5,-15,flare,flare);
+        g.restore();
+        return;
+      }
       detail(g, keg, -9, -11);
       rect(g, '#ff531c', 2, -14, 5, 4);
       rect(g, tick & 4 ? '#fff7a4' : '#ffb42c', 4, -16, 1, 6);
@@ -415,6 +473,12 @@ export function paintProp(g: Ctx, a: Actor, tick: number, stage: number): void {
       g.restore();
       return;
     case C.PROP_CRYSTAL:
+      if (decoration(g,'quartz',-18,-36,36,36)) {
+        const size=1.6+1.4*Math.sin(tick*.11);
+        rect(g,'#ebffff',-1-size,-27,2*size,.7);
+        rect(g,'#ebffff',-1,-27-size,.7,2*size);
+        return;
+      }
       for (const dir of [-1, 1]) {
         g.save();
         g.translate(dir * 7, -1);

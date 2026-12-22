@@ -1,7 +1,7 @@
 import * as C from '../../../shared/constants.ts';
 import type { Player } from '../../../shared/types.ts';
 import { swingOf } from '../../../shared/combat.ts';
-import { depthView, gaitAction, type Figure } from './motion.ts';
+import { depthView, gaitAction, rigTicks, type Figure } from './motion.ts';
 import { swingIndex } from './strikes.ts';
 import { detailedFrame } from './detail.ts';
 import type { Ctx } from './pixels.ts';
@@ -39,7 +39,17 @@ const hasClips = Object.keys(clips).length > 0;
 
 export function cycleTicks(kind: number, sub: number, action: string): number | undefined {
   const clip = clips[kind + '/' + sub + '/' + action + '/0'];
+  if (clip?.sheet.file.startsWith('painted/')) {
+    if (action==='guard') return [C.K_RAM,C.K_HOUND,C.K_TOAD].includes(kind) ? rigTicks.mount : rigTicks.guard;
+    if (action.startsWith('hover')) return rigTicks.hover;
+    if (action.startsWith('scuttle')) return rigTicks.scuttle;
+    if (action.startsWith('escape')) return rigTicks.escape;
+  }
   return clip?.loop ? clip.frames.reduce((total, [, hold]) => total + hold, 0) : undefined;
+}
+
+export function customCreature(kind: number, action: string, sub = 0): boolean {
+  return !!clips[kind + '/' + sub + '/' + action + '/0']?.sheet.file.startsWith('clips/');
 }
 
 export function creatureFrame(g: Ctx, kind: number, action: string, tick: number, sub = 0): boolean {
@@ -90,8 +100,8 @@ export function fighterFrame(a: Figure, p?: Player): [Clip, number] | undefined 
 }
 
 const images = new Map<string, HTMLImageElement>();
-export function costumeTexture(): HTMLImageElement | undefined {
-  const image = images.get('wardrobe');
+export function costumeTexture(file='wardrobe'): HTMLImageElement | undefined {
+  const image = images.get(file);
   return image?.complete && image.naturalWidth ? image : undefined;
 }
 
@@ -185,20 +195,22 @@ const studies: Record<number, FighterSheets> = {
   },
 };
 
-export function preloadSheets(study: boolean, embedded?: Record<string, string>): void {
-  load({file:'wardrobe'}, embedded);
-  load(arcs, embedded);
-  // The workshop embeds all art. In a match fetch the other sheets on
-  // first appearance, with the live costume available during decoding.
-  for (const [key, clip] of Object.entries(clips)) {
-    if (embedded || key.startsWith(C.K_HERO + '/')) load(clip.sheet, embedded);
+export function preloadSheets(study: boolean, embedded?: Record<string, string>) {
+  // Decode the entire rig before the first frame, even on a cold cache.
+  // A missing file still permits the baked fallback for that actor.
+  const core = ['wardrobe','company','menagerie'].map(file => load({file},embedded));
+  load(arcs,embedded);
+  for (const clip of Object.values(clips)) {
+    if (embedded || clip.sheet.file.startsWith('clips/')) load(clip.sheet, embedded);
   }
-  if (!study) return;
+  const ready = Promise.allSettled(core.map(image => image.decode()));
+  if (!study) return ready;
   for (const set of Object.values(studies)) {
     const { attacks: combos, ...clips } = set;
     for (const clip of Object.values(clips)) load(clip.sheet, embedded);
     for (const combo of combos) for (const clip of Object.values(combo)) load(clip.sheet, embedded);
   }
+  return ready;
 }
 
 export function studyFrame(a: Figure): [Clip, number] | undefined {
