@@ -1,5 +1,6 @@
 import * as C from '../../../shared/constants.ts';
 import { fill, path } from '../art/ink.ts';
+import { costumeTexture } from './sheets.ts';
 import { company } from './company.ts';
 import { armament, buckler } from './armory.ts';
 import type { Look } from './costumes.ts';
@@ -61,9 +62,22 @@ function mantle(g:Ctx, id:typeof company[number]['id']) {
   }
 }
 
+// New costumes reuse a rig's arm and leg pivots. Register each front and
+// back at its belt so a turn never pulls the torso away from the hips.
+const costumes = {
+  [C.QUAY]: { sheet:'regents', rig:rank.length+2, weapon:'raider', w:380, v:0, h:365, front:223, back:164, belt:272, scale:.51 },
+  [C.OBSERVATORY]: { sheet:'regents', rig:rank.indexOf(C.K_HEXER), weapon:'ysh', w:380, v:365, h:395, front:224, back:157, belt:278, scale:.51 },
+  [C.DUNES]: { sheet:'overlords', rig:rank.length+2, weapon:'orrik', w:384, v:0, h:379, front:222, back:174, belt:278, scale:.5 },
+  [C.MINES]: { sheet:'overlords', rig:rank.length+3, weapon:'hald', w:384, v:379, h:363, front:217, back:172, belt:266, scale:.54 },
+  [C.ABBEY]: { sheet:'overlords', rig:rank.length, weapon:'ysh', w:384, v:742, h:410, front:234, back:148, belt:301, scale:.45 },
+} as const;
+
 export function adversary(g:Ctx, image:HTMLImageElement, a:Figure, look:Look, p:Pose, mounted:boolean) {
   const boss=a.kind===C.K_BOSS;
-  const model=company[boss ? rank.length+a.sub : rank.indexOf(a.kind)];
+  const fit=boss ? costumes[a.sub as keyof typeof costumes] : undefined;
+  const costume=fit && costumeTexture(fit.sheet);
+  if (fit && !costume) return false;
+  const model=company[fit?.rig ?? (boss ? rank.length+a.sub : rank.indexOf(a.kind))];
   if (!model) return false;
   const {id,waist,collar,floor,top,limbs}=model;
   const unit=(floor-top)/(look.head+look.torso+look.leg);
@@ -102,7 +116,7 @@ export function adversary(g:Ctx, image:HTMLImageElement, a:Figure, look:Look, p:
   }
   g.translate(-waist[0],-floor-float*unit);
 
-  if (!away) {
+  if (!away && !costume) {
     g.save();
     g.translate(hip[0],hip[1]+breath);
     g.rotate(lean);
@@ -164,7 +178,7 @@ export function adversary(g:Ctx, image:HTMLImageElement, a:Figure, look:Look, p:
     g.translate(...main);
     g.rotate(turn*rad);
     g.scale(unit,unit);
-    const tip=armament(g,id,a.t,p.drawn);
+    const tip=armament(g,fit?.weapon ?? id,a.t,p.drawn);
     g.restore();
     if (p.trail) {
       g.save();
@@ -175,10 +189,18 @@ export function adversary(g:Ctx, image:HTMLImageElement, a:Figure, look:Look, p:
     }
   };
   if (away) drawSteel();
-  part(g,image,away?model.back:model.body,waist,plus(hip,0,breath),lean);
+  if (costume && fit) {
+    const {w,v,h,front,back,belt,scale}=fit;
+    g.save();
+    g.translate(hip[0],hip[1]+breath);
+    g.rotate(lean);
+    g.scale(scale,scale);
+    g.drawImage(costume,away?w:0,v,w,h,-(away?back:front),-belt,w,h);
+    g.restore();
+  } else part(g,image,away?model.back:model.body,waist,plus(hip,0,breath),lean);
   const near=off??arm(2);
   if (!away) drawSteel();
-  if ((id==='shield'||id==='orrik') && !p.unarmed) {
+  if (!fit && (id==='shield'||id==='orrik') && !p.unarmed) {
     g.save();
     g.translate(...near);
     g.rotate(blocking?-.14:lean*.6);

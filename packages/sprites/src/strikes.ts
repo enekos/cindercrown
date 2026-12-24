@@ -98,7 +98,7 @@ export function swingIndex(a: Figure): number {
 }
 
 export function strokeOf(a: Figure, weapon: Weapon): Stroke {
-  if (a.kind === C.K_BOSS) return [crush, curse, lift, quake, reap][a.sub];
+  if (a.kind === C.K_BOSS) return [crush, curse, lift, quake, reap, slash, curse, lift, quake, curse][a.sub];
   if (a.kind === C.K_SHIELD) return jab;
   const sequence = sequences[weapon];
   // The boss and revenant use combo as a spell flag.

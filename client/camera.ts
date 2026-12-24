@@ -5,8 +5,8 @@ import { laneScale } from '@cindercrown/sprites/motion';
 // The back of the road exposes a little of the scenery outside the play area.
 export const MARGIN = 112;
 const FRONT = VIEW_H - 12;
-const slopes = [.235,.208,.245,.224,.252];
-const horizons = [157,162,150,155,152];
+const slopes = [.235,.208,.245,.224,.252,.214,.239,.21,.23,.22];
+const horizons = [157,162,150,155,152,163,158,159,157,160];
 
 export class RoadCamera {
   horizon = GROUND_TOP;
@@ -65,14 +65,14 @@ export class RoadCamera {
 
   // Sample the centres of adjacent texture rows continuously. Rounding the
   // source row or either edge independently makes the paving ripple on turns.
-  floor(g:CanvasRenderingContext2D, road:HTMLCanvasElement):void {
+  floor(g:CanvasRenderingContext2D, road:HTMLCanvasElement, density=DETAIL):void {
     g.save();
-    g.scale(1/DETAIL,1/DETAIL);
+    g.scale(1/density,1/density);
     g.imageSmoothingEnabled=true;
-    for(let row=Math.round(this.horizon*DETAIL);row<VIEW_H*DETAIL;row++) {
-      const y=this.lane((row+.5)/DETAIL);
-      const left=this.x(-MARGIN,y)*DETAIL;
-      const right=this.x(VIEW_W+MARGIN,y)*DETAIL;
+    for(let row=Math.round(this.horizon*density);row<VIEW_H*density;row++) {
+      const y=this.lane((row+.5)/density);
+      const left=this.x(-MARGIN,y)*density;
+      const right=this.x(VIEW_W+MARGIN,y)*density;
       const sample=Math.min(road.height-1,Math.max(0,y*DETAIL-.5));
       g.drawImage(road,0,sample,road.width,1,left,row,right-left,1);
     }

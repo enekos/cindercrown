@@ -228,6 +228,104 @@ export const BOSS_HEADS = [
   ....bkdkgrgkdkb
   ......kkbgbkk
   .......kkgkk`),
+  pixels({ ...common, a:'#45ae92', A:'#97e6af', v:'#14565b' }, `
+   ..swwws.......gg
+   .swwssww....gGggg
+   .wws..sww..gdddddg
+   .ws..ggswwgdkkwwkdg
+   ...ggdddsgddkwkkwkdg
+   ggGddddddddkkkwkkkdGg
+   .gddddddkkkkwwkwwkgG
+   ..gkkkrrRRRRRRRggg
+   ..Raavvvvaffkkkffk
+   .Raagaffkkkkffkkfk
+   R..aggffwwkfffkkkk
+   ...avvaffffffffbvk
+   ..avaaAaaaaaaaavvva
+   .vavvaavvkwwkvaaAAa
+   .vvvaaaAAAaaaavvvv
+   ..vvaavvvaAaaavvv
+   ...vvavaAavaavvv
+   .....vavvaavv
+   ......vavav
+   .......vvv`),
+  pixels({ ...common, a:'#a197dd', A:'#6051ac', v:'#382555' }, `
+   ...........g
+   ...g......gG.....g
+   ....GgsssgGG....Gg
+   ...swwwwwsgGGggGg
+   .GgwsswwwssgggggbgG
+   ..gwwwssswwwwagGgaw
+   gGgsswwwsswwaaAgAAgG
+   .sgawwswwwaAAAvvAAg
+   .wgwwwwaaaAvvvvvvvw
+   swgwwwsaAvkkkkAkkkw
+   wwwswwaAAvwGGvAwGGw
+   .ssswwaAAvvAAAAvvAv
+   .wwaawwaAAAvvAAvAAa
+   swwgwwwaAAAvvkkAAs
+   wwagswssaAAAvvvva
+   sawgwwwwwaaAAAAvsw
+   .wwwwswwwaAvvvsww
+   .swwsawwsaa..sww
+   ..swa..wsa....wa`),
+  pixels({ ...common, v:'#1c2a61', a:'#6df9ff' }, `
+   ....rrrRR....g
+   ..RrrrRrrrggGGg
+   .rrrRrrrggGGwwGGg
+   rrrRrrggGgGgggGGgg
+   rrRrggggGgGGGggggg
+   RrrggGaGggggGGgggg
+   rrRggGgggvkkkkkkgg
+   rRggvgvvvkkwaakkgg
+   RrvgvggvvvvvkkggGGg
+   .vgvvggvvvvvgGGGGGgg
+   .gvvvggvvvvggggbbbgg
+   gvvvggvvvvgGbbkkkbg
+   gvvggvvvvvgGbbkkk.g
+   vgggvvvvvvvggbk
+   ggvvvvggvvvvg
+   ...ggggggvvv
+   ......ggggg`),
+  pixels({ ...common, a:'#08769c', A:'#58fbff', v:'#6d3a9d', V:'#bb6ad3' }, `
+   ..A....A...A..A
+   ..aA..AaA.AA.AaA
+   .AaAaAAaA.AaAaa
+   .aaaAaAaaAaaam
+   ..mdmsmmmsmAAmmk
+   ..smdmdmmmsaaAmk
+   .mmdddmdddmssmmmk
+   .vvdmsmdkkkkmkkk
+   vvvmdmsddkAAkdkAA
+   vVvddvsmmmmmsmsm
+   vvvvVvVvvvmmmsmsm
+   vvVvVvvVVVvvVvvvV
+   vVvvvVVVvvkkwwkkv
+   .vvVvVvvvVvvvvvVv
+   ..vvgGgvvVVVvvvg
+   ..vvvVvvVvvvVvv
+   ...vvgGvVVvvgGg
+   .....vvvgggvv
+   .......vVvvv`),
+  pixels({ ...common, v:'#681336', a:'#ad214e', A:'#ff7e9f', F:'#ffddbf' }, `
+   ......vaaaaaav
+   ....gvaaaAvvavavg
+   .g.ggvrrRAarvvvAgg
+   .gggvArArravvaggG
+   vvgGvaRrAravgGgavg
+   vagGgvavvaagggvav
+   aaagGggggaaAFFFvag
+   vaavaaAvvvFFkkFFk
+   aavvaavvFFFkkkFkk
+   vaAaaaavFFkwakFwa
+   vvaavvgvFFFFFfFFf
+   vvaavggvFFFFFFFF
+   avvavagvFFFFFrrF
+   aaaavvvaafFFFFF
+   aaAavvvvaaffffv
+   vvaavvavvffFFv
+   vaaavvavv..vvav
+   vvaavvvv...vva`),
 ];
 
 // Shoulders, free arm and torso share a sprite. The weapon arm is articulated.
@@ -503,6 +601,29 @@ export const BOSS_COATS = [
   ........kgggkkkkkkRkkkkkggg
   .........kbkk..kkkrkk...bb
   ................kkRk`),
+  ...[steel, { ...steel, a: '#8539a8', A: '#d88fff', v: '#411960' },
+    {...steel, a:'#354887', A:'#79ffff'}, {...steel, a:'#5c5475', A:'#49ffff', g:'#a5baca'},
+    {...steel, v:'#6a1645', a:'#b12a48', A:'#fef2cc'}].map(palette => pixels(palette, `
+  ...gGGGggg..........gGGgg
+  ..GgAAaaaaggg....gggaaaaGg
+  .ggggggggggGaagGgaaggggggg
+  .gbgbgbgbgbgavaGaavagbgbgb
+  .gvavavavavgaaGGGaaavavava
+  .vaaaaaaavvavaaGaavvaaaaaa
+  .vaavvaavvvaavaaavaavvvaav
+  ..vaaaaavvaagvawavgavvaaav
+  ..vgggggvvaavggGggavvaaaav
+  ..ggGGGgvvaaaavGvaaaavaaav
+  ..vvaaaavvggggggggggggvaav
+  ..vavavavvRRrrrGGrRrrRvaav
+  ...vavavvvrRRRgGGgRRRrvaav
+  ....vvvvvaaaaggGGgggaavvva
+  ........vaaagavvvaagaaav
+  .......vaaagavvvvvaagaaav
+  ......vaaagavvvvvvvaagaaav
+  .....vaaagavv.....vvaagaaav
+  .....vgggav.........vagggav
+  .....vvv...............vvv`)),
 ];
 
 // Preserve each crown, horn and hood, fitting a new nape below the band.
@@ -630,4 +751,61 @@ export const BOSS_BACKS = [
   ....kdmkgkgkmdk
   .....kdmkgkmdk
   ......kddgddk`),
+  nape(BOSS_HEADS[C.QUAY], 8, `
+  ..vvvrrrrrrvvv
+  .vaavvRRRRvvaav
+  vavaavRrrRvaavav
+  vaaavvRrrRvvaaaa
+  .vvavRrrRRRvaav
+  ..vavRRvvRRvaav
+  ...vaRvavvRaav
+  ....vaaaaavvv
+  .....vavavvv
+  ......vvv`),
+  nape(BOSS_HEADS[C.OBSERVATORY], 7, `
+  .wwgggwwsswwgggww
+  wwwssaGgggggGassww
+  swsawwsagGgasswwas
+  .sawwwssgGgsswwwa
+  .swwssawagawassww
+  .sawwwswwawwsswwa
+  ..swwssaawwwssww
+  ..sawswwasawwwsa
+  ...swwsaaawswws
+  ...awwswwwwswwa
+  ....sa.swws.as
+  ........sa`),
+  nape(BOSS_HEADS[C.DUNES], 7, `
+  rrrgiiiggiiigggi
+  rrggiIiiggiigggi
+  rggiIiiiiggiiggi
+  ggiIiiiiiggiiggi
+  giIiiiiiiiggiigi
+  giIiiiiiiiiggiig
+  gGGggggggggGGggg
+  ..iiiiiiiiiiii
+  ....iiiiiii`),
+  nape(BOSS_HEADS[C.MINES], 7, `
+  mmmsmmmssmmmsmm
+  ppPPpPpPpPpPppp
+  PPpPpPPPPpPPpPp
+  pPPPPpPppPPPPpp
+  .ppPPPpppPPppp
+  ..ppppPPPPppp
+  ....pPPPPpp
+  .....pPPpp
+  .....ggggg
+  ......pPp`),
+  nape(BOSS_HEADS[C.ABBEY], 6, `
+  rrRRrrrRrRRRrrRr
+  RrrRrRRrRrrRRrrR
+  RRrRrRRRRrrRRrrR
+  RrrRrRRRrrRRRrrR
+  rrRRrrrRrRRRrrRr
+  rrRRrrrRrRRRrrRr
+  RrrRrRRrRrrRRrrR
+  RRrRrRRRRrrRRrrR
+  RrrRrRRRrrRRRrrR
+  rrRRrrrRrRRRrrRr
+  ..RRR..RRRRR..RR`),
 ];

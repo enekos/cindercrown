@@ -189,7 +189,7 @@ function paint(g: Ctx, a: Figure, look: Look, pose: Pose, mounted: boolean, weap
   } else {
     const boss = kind === C.K_BOSS;
     const coat = boss ? BOSS_COATS[sub] : FOE_COATS[kind];
-    const off = boss ? [-17, -15, -16, -16, -18][sub] : kind === C.K_BRUTE ? -15 : -10;
+    const off = boss ? [-17, -15, -16, -16, -18, -16, -15, -16, -16, -15][sub] : kind === C.K_BRUTE ? -15 : -10;
     g.drawImage(coat, off, boss || kind === C.K_BRUTE ? -2 : -1);
     if (boss && sub === 1) {
       for (let i = -10; i <= 10; i += 4) {
@@ -349,6 +349,12 @@ export function regalia(g: Ctx, sub: number, tick: number, sway: number): void {
         rect(g, '#fff', x, y);
       }
     }
+  } else if (sub >= C.DUNES) {
+    const cloth = sub===C.DUNES ? '#30396a' : sub===C.MINES ? '#483261' : '#9d1439';
+    cape(g, '#27122e', cloth, sub===C.MINES ? '#74ecf9' : '#ffd685', sway, false);
+  } else if (sub === C.QUAY || sub === C.OBSERVATORY) {
+    const sea = sub === C.QUAY;
+    cape(g, sea ? '#18163e' : '#2c1444', sea ? '#30396a' : '#653393', '#ffcc51', sway, false);
   } else {
     cape(g, '#254691', '#4686c4', '#befaff', sway, false);
     for (let i = -2; i <= 2; i++) {

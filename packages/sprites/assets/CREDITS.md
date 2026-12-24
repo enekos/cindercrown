@@ -17,8 +17,8 @@ the smith and Pip. Registration, joint positions, animation and effects are
 authored in `../src/`. These textures are separate from the baked sheets and
 are never overwritten by `npm run paint`.
 
-The WebP artwork was created with Gemini for Cindercrown. The five
-`horizon-*.webp` panoramas supply the distant scenery. `cards.webp` uses crops
+The original WebP artwork was created with Gemini for Cindercrown. The first
+five panoramas (`horizon-0.webp` through `horizon-4.webp`) supply the distant scenery. `cards.webp` uses crops
 of those scenes behind the heroes. `title.webp`, `observatory.webp`,
 `veil.webp` and `garden.webp` are the menu illustrations. `insignia.webp`
 holds 48 transparent symbols, arranged in eight rows of six 160×160 cells.
@@ -28,8 +28,21 @@ a browser check. The workshop uses its own offline character sheets.
 Two more sheets contain original scenery created with Gemini for Cindercrown.
 `districts.webp` holds 24 transparent buildings, plants, machines and props.
 `client/districts.ts` registers their source rectangles. The five 2016×294
-strips in `surfaces.webp` follow stage order. `client/terrain.ts` adds lighting
+strips in `surfaces.webp` follow the original stage IDs. `client/terrain.ts` adds lighting
 and fixtures to each road before the camera projects it.
+
+The following original artwork was generated for Cindercrown with OpenAI Imagegen.
+
+- `wordmark.webp` and `portraits.webp` supply the title and hero portraits.
+- `regents.png` contains front and back views of Admiral Brine and Astra the
+  Unblinking. The live rigs combine these with limbs and weapons from the existing cast.
+- `horizon-5.webp`, `horizon-6.webp`, `paving.webp` and `landmarks.webp` supply
+  the skyline, road and foreground for Saltwind Quay and Starfall Observatory.
+- `overlords.png` supplies the front and back views for Khepri, Orun and Lady Briar.
+- `horizon-7.webp` through `horizon-9.webp`, `stoneways.webp` and `shrines.webp`
+  supply the skies, roads and scenery for Amberglass Dunes, Lumendeep Mines and Rosebell Abbey.
+- `details.webp` holds the grates, bridge post, snowman, lantern, ferns,
+  parachute drop and burning shell used across the campaign.
 
 The following three packs carry the [CC0 1.0 dedication](CC0.txt).
 Their PNG files are unmodified. The folder and file names below are local.

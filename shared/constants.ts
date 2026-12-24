@@ -200,7 +200,7 @@ export const WEAPONS: WeaponDef[] = [
   { name: 'Arc Rod', uses: 16, dmg: 4, reach: 0, ticks: 21, depth: 0, kind: 'rod', burn: 0, heavy: false },
   { name: 'Hail Drill', uses: 18, dmg: 3, reach: 0, ticks: 20, depth: 0, kind: 'drill', burn: 0, heavy: false },
 ];
-export const RACK_WEAPON = [7, 8, 9, 10, 9];
+export const RACK_WEAPON = [7, 8, 9, 10, 9, 6, 5, 2, 3, 1];
 
 export const BOON_COUNT = 10;
 export const BOON_MAX = 3;
@@ -398,7 +398,133 @@ export const STAGES: StageDef[] = [
       { x: 2800, foes: [[K_BOSS, 1, 43], [B, -1, 43]] },
     ],
   },
+  {
+    name: 'Saltwind Quay', boss: 'Admiral Brine', len: 2220, hazard: { every: 365, dmg: 11 },
+    pits: [[750, 834, 0, 27], [1290, 1380, 59, 86], [1660, 1740, 0, 24]],
+    props: [
+      [144, 23, PROP_CANNON], [205, 59, PROP_RACK], [288, 18, PROP_KEG], [342, 25, PROP_KEG], [426, 65, PROP_CAGE],
+      [516, 19, PROP_BARREL], [610, 42, PROP_BARRIER], [710, 65, PROP_BELL], [810, 41, PROP_CANNON], [910, 24, PROP_KEG],
+      [966, 28, PROP_KEG], [1060, 66, PROP_CRATE], [1160, 24, PROP_SAW], [1270, 44, PROP_BARREL], [1350, 16, PROP_CAGE],
+      [1450, 66, PROP_BARRIER], [1550, 28, PROP_CANNON], [1630, 63, PROP_KEG], [1690, 69, PROP_KEG],
+      [1800, 23, PROP_BELL], [1875, 65, PROP_CHEST], [1960, 18, PROP_CANNON], [2050, 56, PROP_BARREL], [2140, 30, PROP_KEG],
+    ],
+    waves: [
+      { x: 590, foes: [[A, 1, 23], [R, 1, 27], [R, -1, 65]], flank: [145, [M, 1, 50]] },
+      { x: 1030, foes: [[B, 1, 43], [H, 1, 23], [H, 1, 65], [A, -1, 44]], crab: true },
+      { x: 1450, foes: [[R, -1, 44, K_TOAD], [A, 1, 22], [A, 1, 64]], flank: [174, [R, -1, 19], [R, 1, 46]] },
+      { x: 1800, foes: [[S, 1, 28], [R, -1, 64], [M, 1, 43], [M, 1, 66]], crab: true },
+      { x: 2220, foes: [[K_BOSS, 1, 43], [R, -1, 28], [A, 1, 69]] },
+    ],
+  },
+  {
+    name: 'Starfall Observatory', boss: 'Astra the Unblinking', len: 2680, hazard: { every: 265, dmg: 15 },
+    pits: [[705, 793, 56, 86], [1190, 1280, 0, 26], [1570, 1650, 58, 86], [1980, 2070, 0, 28]],
+    props: [
+      [147, 63, PROP_RACK], [226, 23, PROP_CRYSTAL], [320, 16, PROP_PYLON], [320, 66, PROP_PYLON], [432, 40, PROP_CAGE],
+      [540, 22, PROP_URN], [640, 66, PROP_BELL], [749, 21, PROP_SENTRY], [866, 43, PROP_CRYSTAL], [957, 69, PROP_SPIKES],
+      [1050, 20, PROP_BARRIER], [1150, 56, PROP_CANNON], [1240, 42, PROP_KEG], [1304, 53, PROP_KEG],
+      [1410, 26, PROP_PYLON], [1410, 73, PROP_PYLON], [1520, 60, PROP_URN], [1610, 16, PROP_CAGE],
+      [1730, 65, PROP_SENTRY], [1840, 21, PROP_CRYSTAL], [1940, 68, PROP_BARRIER], [2030, 40, PROP_BELL],
+      [2160, 17, PROP_SPIKES], [2230, 67, PROP_CHEST], [2330, 19, PROP_PYLON], [2330, 65, PROP_PYLON],
+      [2470, 34, PROP_CRYSTAL], [2590, 68, PROP_URN],
+    ],
+    waves: [
+      { x: 600, foes: [[X, 1, 43], [S, 1, 20], [S, 1, 66], [W, -1, 28], [W, -1, 62]] },
+      { x: 1110, foes: [[B, -1, 36], [R, 1, 22, K_HOUND], [R, 1, 67]], flank: [158, [A, -1, 20], [A, 1, 69]], crab: true },
+      { x: 1650, foes: [[X, -1, 66], [X, 1, 24], [R, 1, 43], [M, -1, 18]], flank: [190, [W, 1, 28], [W, -1, 59], [W, 1, 43]] },
+      { x: 2190, foes: [[B, 1, 43], [S, -1, 29], [S, -1, 65], [A, 1, 20]], flank: [180, [R, 1, 58, K_RAM]], crab: true },
+      { x: 2680, foes: [[K_BOSS, 1, 43], [W, -1, 18], [W, -1, 68], [X, 1, 27]] },
+    ],
+  },
+  {
+    name: 'Amberglass Dunes', boss: 'Khepri the Sun Hawk', len: 2720, hazard: { every: 326, dmg: 12 },
+    pits: [[645,735,0,27], [1104,1196,57,86], [1960,2070,0,24]],
+    props: [
+      [151,21,PROP_RACK], [228,68,PROP_URN], [304,36,PROP_VENT], [391,66,PROP_CAGE], [486,18,PROP_KEG],
+      [602,59,PROP_CANNON], [715,69,PROP_SPIKES], [807,20,PROP_BARRIER], [913,43,PROP_BELL],
+      [1044,21,PROP_URN], [1140,26,PROP_KEG], [1201,30,PROP_KEG], [1290,62,PROP_CHEST],
+      [1415,23,PROP_VENT], [1510,68,PROP_CANNON], [1625,22,PROP_CAGE], [1750,60,PROP_SAW],
+      [1884,23,PROP_BARREL], [2012,61,PROP_CRYSTAL], [2152,32,PROP_BARRIER], [2205,65,PROP_BELL],
+      [2274,16,PROP_URN], [2438,64,PROP_VENT], [2550,27,PROP_KEG], [2660,68,PROP_CHEST],
+    ],
+    waves: [
+      { x: 570, foes: [[A,1,16],[R,1,60,K_HOUND],[H,-1,42]], flank:[160,[R,-1,72]] },
+      { x: 980, foes: [[S,1,42],[A,1,22],[M,-1,68],[H,-1,36]], crab:true },
+      { x: 1390, foes: [[R,1,25,K_RAM],[R,-1,65],[A,1,43]], flank:[185,[M,1,66],[H,-1,29]] },
+      { x: 1830, foes: [[B,1,44],[R,-1,22],[A,1,71],[A,-1,52]], crab:true },
+      { x: 2260, foes: [[S,1,18],[S,-1,66],[R,1,38],[H,-1,54]], flank:[155,[R,1,38,K_HOUND]] },
+      { x: 2720, foes: [[K_BOSS,1,43],[A,-1,68],[R,1,24]] },
+    ],
+  },
+  {
+    name: 'Lumendeep Mines', boss: 'Orun Ironvein', len: 2880, hazard: { every: 295, dmg: 13 },
+    pits: [[744,826,53,86], [1460,1560,0,26], [2100,2200,58,86]],
+    props: [
+      [137,58,PROP_RACK], [211,24,PROP_CRYSTAL], [315,42,PROP_SAW], [441,64,PROP_CAGE], [531,17,PROP_CRATE],
+      [654,18,PROP_CANNON], [784,28,PROP_KEG], [898,65,PROP_BELL], [980,42,PROP_CRYSTAL],
+      [1105,16,PROP_PYLON], [1105,69,PROP_PYLON], [1220,23,PROP_BARREL], [1348,65,PROP_SAW],
+      [1508,44,PROP_CHEST], [1630,24,PROP_SPIKES], [1765,63,PROP_CAGE], [1863,36,PROP_CRYSTAL],
+      [1960,63,PROP_BARRIER], [2075,24,PROP_KEG], [2130,20,PROP_KEG], [2254,61,PROP_BELL],
+      [2350,66,PROP_CANNON], [2450,62,PROP_CRYSTAL], [2570,21,PROP_SAW], [2705,60,PROP_CHEST], [2820,28,PROP_BARREL],
+    ],
+    waves: [
+      { x: 600, foes: [[B,1,52],[H,-1,22],[W,1,62],[W,-1,43]] },
+      { x: 1050, foes: [[X,1,19],[R,-1,64,K_TOAD],[H,1,40]], flank:[155,[W,-1,17],[W,1,70]] },
+      { x: 1510, foes: [[S,1,24],[B,-1,60],[M,1,45],[A,-1,22]], crab:true },
+      { x: 1960, foes: [[M,-1,20],[B,1,67],[H,-1,47],[M,1,22]], flank:[180,[R,1,57,K_RAM]] },
+      { x: 2410, foes: [[X,1,63],[X,-1,23],[S,1,46],[W,-1,40]], flank:[210,[M,-1,18]], crab:true },
+      { x: 2880, foes: [[K_BOSS,1,45],[H,1,30],[M,-1,62]] },
+    ],
+  },
+  {
+    name: 'Rosebell Abbey', boss: 'Lady Briar', len: 3060, hazard: { every: 252, dmg: 15 },
+    pits: [[710,813,0,30], [1328,1435,55,86], [1908,2000,0,26], [2266,2360,56,86]],
+    props: [
+      [148,20,PROP_RACK], [225,62,PROP_BLOOM], [321,23,PROP_SENTRY], [423,62,PROP_CAGE], [545,21,PROP_URN],
+      [648,58,PROP_CANNON], [782,66,PROP_SPIKES], [902,27,PROP_BELL], [1015,66,PROP_CRYSTAL],
+      [1135,28,PROP_BLOOM], [1266,59,PROP_URN], [1380,23,PROP_BARRIER], [1486,62,PROP_SENTRY],
+      [1632,19,PROP_PYLON], [1632,69,PROP_PYLON], [1748,28,PROP_CHEST], [1824,60,PROP_CAGE],
+      [1960,49,PROP_BELL], [2098,22,PROP_KEG], [2156,25,PROP_KEG], [2220,58,PROP_BLOOM],
+      [2315,20,PROP_CANNON], [2480,61,PROP_CRYSTAL], [2540,19,PROP_BARRIER], [2630,64,PROP_BELL],
+      [2780,26,PROP_BLOOM], [2880,65,PROP_CHEST], [2990,23,PROP_CRYSTAL],
+    ],
+    waves: [
+      { x: 610, foes: [[S,1,45],[A,1,62],[R,-1,20],[W,-1,55]], flank:[140,[W,-1,20],[W,1,68]] },
+      { x: 1100, foes: [[R,1,18,K_HOUND],[R,-1,66,K_HOUND],[X,1,45],[H,-1,44]], crab:true },
+      { x: 1580, foes: [[B,1,36],[H,-1,60],[X,1,68],[H,1,22]], flank:[166,[A,-1,20],[A,1,60]] },
+      { x: 2050, foes: [[X,-1,23],[A,1,70],[R,1,42,K_RAM],[M,-1,62],[W,1,30]] },
+      { x: 2550, foes: [[S,1,24],[S,-1,60],[X,1,50],[W,-1,20],[W,1,68]], flank:[195,[R,1,52,K_TOAD]], crab:true },
+      { x: 3060, foes: [[K_BOSS,1,43],[W,1,22],[W,-1,60],[S,-1,22]] },
+    ],
+  },
 ];
+
+// Stage IDs persist in D1, checkpoints, sprite sheets and route seeds.
+// Insert new chapters here without renumbering an existing district.
+export const QUAY = 5;
+export const OBSERVATORY = 6;
+export const DUNES = 7;
+export const MINES = 8;
+export const ABBEY = 9;
+export const CAMPAIGN: readonly number[] = [0, 1, QUAY, DUNES, 2, MINES, 3, OBSERVATORY, ABBEY, 4];
+export const SMITHS = STAGES.reduce((n, stage) =>
+  n + stage.props.filter(([, , type]) => type === PROP_CAGE).length, 0);
+
+export function chapter(stage: number): number {
+  return CAMPAIGN.indexOf(stage);
+}
+
+export function followingStage(stage: number): number | undefined {
+  return CAMPAIGN[chapter(stage) + 1];
+}
+
+// Hazard art 5 belongs to the hexer's curse.
+export const BROADSIDE = 6;
+export const FALLING_STAR = 7;
+export const SUNBEAM = 8;
+export const GEODE = 9;
+export const ROSE = 10;
+export const STAGE_HAZARD = [0, 1, 2, 3, 4, BROADSIDE, FALLING_STAR, SUNBEAM, GEODE, ROSE];
 
 // Revenants ambush on the wave before each stage's boss.
 export function revenantWave(stage: number): number {

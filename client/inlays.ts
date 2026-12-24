@@ -186,7 +186,7 @@ export function inlays(g:Ctx,stage:number) {
     }
   }
   if(stage!==1) {
-    const lip=['#45222b','','#222442','#5a81ad','#221928'][stage];
+    const lip=['#45222b','','#222442','#5a81ad','#221928','#422634','#17132d','#723c29','#181c35','#46253c'][stage];
     rect(g,lip,-MARGIN,87,len+2*MARGIN,11);
     for(let i=-MARGIN;i<len+MARGIN;i+=25) {
       rect(g,'#11122599',i,87,2,11);

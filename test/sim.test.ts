@@ -8,7 +8,7 @@ import type { State } from '../shared/types.ts';
 
 const bot = botInput;
 
-const LAST = C.STAGES.length - 1;
+const LAST = C.CAMPAIGN[C.CAMPAIGN.length - 1];
 
 function run(seed: number, classes: number[], maxTicks: number, onTick?: (s: State) => void): State {
   const s = createState(seed);
@@ -126,17 +126,19 @@ test('a duel with one hero left standing crowns a usurper', () => {
   assert.equal(s.winner, 0);
 });
 
-test('immortal bots can finish all five stages', () => {
+test('immortal bots can finish the full campaign in order', () => {
   const s = createState(42);
   [0, 1, 2, 3].forEach((cls, slot) => addPlayer(s, slot, cls));
+  const visited = [s.stage];
   const stageTicks: number[] = [];
   for (let i = 0; i < 60 * 60 * 40 && s.phase !== C.PH_END; i++) {
     for (const p of s.players) { p.inp = bot(s, p.slot); p.lives = 3; }
     const before = s.stage;
     step(s);
-    if (s.stage !== before) stageTicks.push(s.tick);
+    if (s.stage !== before) { stageTicks.push(s.tick); visited.push(s.stage); }
     assert.ok(s.actors.length < 250 && s.items.length < 250);
   }
+  assert.deepEqual(visited, [0, 1, 5, 7, 2, 8, 3, 6, 9, 4]);
   console.log(`finished: phase=${s.phase} ending=${s.ending} tick=${s.tick} stage ticks=${stageTicks} scores=${s.players.map((p) => p.score)}`);
   assert.equal(s.phase, C.PH_END);
 });

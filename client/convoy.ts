@@ -249,6 +249,15 @@ export function airDrop(g:Ctx,it:Item,cam:number,lens:RoadCamera) {
   g.translate(x,y);
   if (it.a) {
     const drift=5*Math.sin(it.t*.12)*f;
+    g.save();
+    g.rotate(drift*.025);
+    const painted=district(g,'parachute',-18,-43,36,44);
+    g.restore();
+    if (painted) {
+      if (it.a===C.IT_FLASK) rect(g,steel.A,-1,-8,3,6);
+      g.restore();
+      return;
+    }
     g.strokeStyle=steel.S; g.lineWidth=.55;
     for(const i of [-1,0,1]) {
       g.beginPath();g.moveTo(i*4,-6);g.lineTo(i*16+drift,-18);g.stroke();

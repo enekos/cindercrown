@@ -80,7 +80,7 @@ const runes = [
 ];
 export function sigil(model: Pick<Rival,'kind'|'sub'|'colors'>) {
   const {kind,sub,colors} = model;
-  const element = kind === C.K_BOSS ? [1,0,2,3,1][sub] : sub;
+  const element = kind === C.K_BOSS ? [1,0,2,3,1,2,3,1,0,1][sub] : sub;
   const hot = kind === C.K_REVENANT ? '#fc64fe' : colors[4];
   const white = '#fffed7';
   const rune = pixels({h:hot,m:colors[1],w:white},runes[element]);

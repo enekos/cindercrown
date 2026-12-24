@@ -19,14 +19,15 @@ import * as Ops from '../shared/sorties.ts';
 import { traps } from '../shared/encounters.ts';
 import { animateRifts } from './rifts.ts';
 import { slag } from './roadside.ts';
-import { dangerZone, paintProp, interactionHint } from './scenery.ts';
-import { emblem, loaded, sceneImage, symbols } from './gallery.ts';
+import { hazardColor, dangerZone, paintProp, interactionHint } from './scenery.ts';
+import { emblem, loaded, sceneImage, symbols, stageImages, face } from './gallery.ts';
 import { BOON_ICONS } from './details.ts';
 import { LAST_LEVEL, levelOf, xpAt, type Home, type Journey } from './progression.ts';
 import type { Audio, Sfx } from './audio.ts';
 import { Ambience, FAR, MID, NEAR, buildBackdrop, type Backdrop } from './backdrop.ts';
 
 export interface View {
+  practicing?: boolean;
   progress?: { home: Home; run: Journey };
   state: State;
   you: number;
@@ -54,10 +55,10 @@ const HEART = pixels({ r: '#ee4658', h: '#ffac90', d: '#ad2851' }, `
 // Every sprite shares the 1440 × 810 art grid. Small props use a smaller
 // surface at the same density to bound the cost of the silhouette passes.
 function snap(x: number) { return Math.round(x*DETAIL)/DETAIL; }
-function layers(width: number, height: number, floor: number) {
-  const [spr, sp] = makeCanvas(width*DETAIL, height*DETAIL);
-  const [sil, sl] = makeCanvas(width*DETAIL, height*DETAIL);
-  return { spr, sp, sil, sl, width, height, ox: width/2, oy: floor };
+function layers(width: number, height: number, floor: number, density = DETAIL) {
+  const [spr, sp] = makeCanvas(width*density, height*density);
+  const [sil, sl] = makeCanvas(width*density, height*density);
+  return { spr, sp, sil, sl, density, width, height, ox: width/2, oy: floor };
 }
 
 const WEAPON_COLOR = ['', '#ff8a3a', '#9fe8ff', '#c8c8d8', '#c9a15a', '#bfeaff', '#ff5a4a',
@@ -70,6 +71,10 @@ export class Renderer {
   private main: CanvasRenderingContext2D;
   private g: CanvasRenderingContext2D;
   private h: CanvasRenderingContext2D;
+  private readonly quality = new URLSearchParams(location.search).get('quality');
+  private compact = false;
+  private slow = 0;
+  private density: number = DETAIL;
   private small = layers(152, 116, 88);
   private large = layers(280, 236, 172);
   private layer = this.large;
@@ -80,6 +85,7 @@ export class Renderer {
   private road = makeCanvas((C.VIEW_W+2*MARGIN)*DETAIL,(C.VIEW_H-C.GROUND_TOP)*DETAIL)[1];
   private still = window.matchMedia('(prefers-reduced-motion: reduce)');
   private stageArt?: { stage:number; layers:Backdrop };
+  private prefetched?: number;
   private particles: Particle[] = [];
   private floaters: Floater[] = [];
   private bursts: Burst[] = [];
@@ -126,7 +132,29 @@ export class Renderer {
     this.hudScale = this.hud.width / C.VIEW_W;
   }
 
+  // A string of late frames means that compositing may be saturating the
+  // device even if JavaScript itself is fast. Ignore one-off loads and stalls.
+  // Stay at the chosen resolution until the next run to avoid visible pumping.
+  frameBudget(ms: number): void {
+    if (this.compact || this.quality==='full') return;
+    if (ms > 0 && ms < 250) this.slow = Math.max(0,this.slow+(ms>23 ? 2 : -1));
+    if (this.slow>=16 || this.quality==='fast') this.setCompact(true);
+  }
+
+  private setCompact(on: boolean) {
+    if (on===this.compact) return;
+    this.compact=on;
+    this.density=on ? 2 : DETAIL;
+    this.game.width=C.VIEW_W*this.density;
+    this.game.height=C.VIEW_H*this.density;
+    this.small=layers(152,116,88,this.density);
+    this.large=layers(280,236,172,this.density);
+    this.layer=this.large;
+  }
+
   reset(): void {
+    this.slow=0;
+    this.setCompact(false);
     this.lens.reset();
     this.magic.reset();
     this.seen.clear();
@@ -182,7 +210,7 @@ export class Renderer {
       this.bursts.length = 0;
       if (!quiet) this.audio.music(s.stage);
       this.banner=null;
-      this.radio={title:'0'+(s.stage+1)+'   '+C.STAGES[s.stage].name.toUpperCase(),
+      this.radio={title:String(C.chapter(s.stage)+1).padStart(2,'0')+'   '+C.STAGES[s.stage].name.toUpperCase(),
         line:chapters[s.stage].call,color:'#ffdb87',until:s.tick+235};
     }
     if (s.phase !== this.lastPhase) {
@@ -213,7 +241,8 @@ export class Renderer {
           };
           this.flashScreen = 10;
         }
-        if (a.kind === C.K_BOSS && this.frame > 5) {
+        if (a.kind === C.K_BOSS && (view.practicing || this.frame > 5)) {
+          this.radio=undefined;
           this.banner = { title: C.STAGES[s.stage].boss.toUpperCase(), sub: chapters[s.stage].boss, until: this.frame + 180, color: '#ff8a5a' };
           play('taunt');
         }
@@ -284,7 +313,7 @@ export class Renderer {
             this.shake = Math.max(this.shake, 5);
           } else if (a.sub === C.PROP_CAGE) {
             play('rescue');
-            this.radio={title:'SMITHS ABOARD   '+s.rescued+' / 10',line:rescueCalls[s.rescued-1],
+            this.radio={title:'SMITHS ABOARD   '+s.rescued+' / '+C.SMITHS,line:rescueCalls[s.rescued-1],
               color:'#ffe772',until:s.tick+162};
             this.spark(a.x, a.y, 18, 18, '#ddc3a9', 3, 2.5);
             this.floaters.push({ x: a.x, y: a.y, rise: 82, text: a.lastHit < 0 ? 'FREED!' : 'THANKS! +300', life: 0, color: '#fff68a', size: 9 });
@@ -419,14 +448,13 @@ export class Renderer {
   }
 
   private hazardFx(x: number, y: number, look: number, play: (n: Sfx) => void): void {
-    const colors = ['#ff8a2a', '#9dff7a', '#eaf2ff', '#bfeaff', '#ff6a2a', '#d08aff'];
-    const color = colors[look] ?? '#ffffff';
+    const color = hazardColor(look);
     this.bursts.push({ kind: 'ring', x, y, life: 0, max: 14, color, r: 30 });
     if (look === 2) {
       this.bursts.push({ kind: 'bolt', x, y, life: 0, max: 10, color, r: 0 });
       this.flashScreen = Math.max(this.flashScreen, 5);
       play('storm');
-    } else if (look === 4 || look === 1) {
+    } else if (look === 4 || look === 1 || look === C.FALLING_STAR) {
       this.bursts.push({ kind: 'pillar', x, y, life: 0, max: 22, color, r: 12 });
       play(look === 4 ? 'flame' : 'explode');
     } else if (look === 3) {
@@ -465,7 +493,17 @@ export class Renderer {
 
   private backdrop(stage: number): Backdrop {
     // The full-resolution road and near layers belong to the current stage.
-    if (this.stageArt?.stage!==stage) this.stageArt={stage,layers:buildBackdrop(stage)};
+    if (this.stageArt?.stage!==stage) {
+      const images=stageImages(stage);
+      this.stageArt={stage,layers:buildBackdrop(stage)};
+      // A cold practice start may have to draw the procedural road first.
+      if (images.some(i=>!i.complete)) {
+        const current=this.stageArt;
+        Promise.allSettled(images.map(i=>i.decode())).then(()=>{
+          if (this.stageArt===current) this.stageArt=undefined;
+        });
+      }
+    }
     return this.stageArt.layers;
   }
 
@@ -481,7 +519,7 @@ export class Renderer {
     const lens=this.lens;
     lens.follow(s.stage,cam,hero?.y ?? C.DEPTH/2,s.tick,this.still.matches);
     const tilt=lens.horizon-C.GROUND_TOP;
-    g.setTransform(DETAIL, 0, 0, DETAIL, 0, 0);
+    g.setTransform(this.density, 0, 0, this.density, 0, 0);
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     g.imageSmoothingEnabled = false;
@@ -489,7 +527,11 @@ export class Renderer {
     const sy = this.shake > 0.3 ? Math.round((Math.random() - 0.5) * this.shake) : 0;
     this.shake *= 0.86;
     const vista=sceneImage('horizon-'+s.stage);
-    if (s.stage+1<C.STAGES.length && cam>C.STAGES[s.stage].len*.64) sceneImage('horizon-'+(s.stage+1));
+    const next=C.followingStage(s.stage);
+    if (!view.practicing && next!==undefined && this.prefetched!==next && cam>C.STAGES[s.stage].len*.64) {
+      stageImages(next);
+      this.prefetched=next;
+    }
     const painted=loaded(vista);
     if (painted) {
       // Render at one texture pixel per art pixel. Overscan covers both
@@ -513,7 +555,7 @@ export class Renderer {
     animateRifts(road, s.stage, cam, this.frame);
     drawRubble(road, s, cam);
     trapFloors(road, s, cam);
-    lens.floor(g,road.canvas);
+    lens.floor(g,road.canvas,this.density);
     pylonArcs(g,s,cam,lens);
     g.save();
     g.translate(0,tilt);
@@ -582,9 +624,10 @@ export class Renderer {
     }
     g.globalAlpha = 1;
     this.particles = this.particles.filter((p) => p.life < p.max);
-    if (this.particles.length > 700) this.particles.splice(0, this.particles.length - 700);
+    const cap=this.compact ? 180 : 700;
+    if (this.particles.length > cap) this.particles.splice(0, this.particles.length - cap);
 
-    g.setTransform(DETAIL, 0, 0, DETAIL, 0, 0);
+    g.setTransform(this.density, 0, 0, this.density, 0, 0);
     this.amb.weather(g, s.stage, this.frame, cam, b.fore);
     this.drawMarker(sx, sy);
     if (this.flashScreen > 0) {
@@ -663,7 +706,7 @@ export class Renderer {
   private begin(large = false): void {
     this.layer = large ? this.large : this.small;
     const { sp, width, height, ox, oy } = this.layer;
-    sp.setTransform(DETAIL, 0, 0, DETAIL, 0, 0);
+    sp.setTransform(this.layer.density, 0, 0, this.layer.density, 0, 0);
     sp.clearRect(0, 0, width, height);
     sp.translate(ox, oy);
     sp.imageSmoothingEnabled = false;
@@ -700,6 +743,18 @@ export class Renderer {
     g.translate(x,y);
     g.scale(scale,scale);
     g.imageSmoothingEnabled = true;
+    // Keep the full rig, ground contact, hit flashes and defensive cues.
+    // On slower devices skip the repeated silhouette and reflected-light passes.
+    if (this.compact) {
+      g.globalAlpha=alpha;
+      if (edge!==OUTLINE) {
+        this.tint(edge);
+        outline(g,sil,-ox,-oy,this.density);
+      }
+      g.drawImage(spr,-ox,-oy,width,height);
+      g.restore();
+      return;
+    }
     this.tint(altitude === undefined ? edge : OUTLINE);
     if (altitude !== undefined) {
       // The ground projection follows the actual pose, including raised
@@ -1144,7 +1199,8 @@ export class Renderer {
       rect(h, color + '55', x + 3.7, 6.7, 22.6, 22.6);
       h.save();
       h.beginPath(); h.rect(x + 3, 4, 24, 26); h.clip();
-      partyFace(h,p.cls,x+15,17.5,a,s.tick);
+      if (!face(h,p.cls,x+3.5,6.5,23)) partyFace(h,p.cls,x+15,17.5,a,s.tick);
+      else if (a?.flash) rect(h,'#ff746d66',x+3.5,6.5,23,23);
       h.restore();
       this.text(name, x + 30, 5.5, 7, color, 'left', false);
       this.text(String(p.score), x + 110, 5.5, 7, '#ffe2a0', 'right', false);
@@ -1180,6 +1236,20 @@ export class Renderer {
     });
 
     const me = s.players.find((p) => p.slot === view.you);
+    if (players.length===1 && s.phase===C.PH_PLAY) {
+      const stage=C.STAGES[s.stage];
+      const id=view.practicing ? 'PRACTICE' : String(C.chapter(s.stage)+1).padStart(2,'0');
+      plate(h,151,3,178,28);
+      this.text(id+'   '+stage.name.toUpperCase(),240,6,8,ui.gold,'center',false);
+      const wave=Math.min(s.wave+1,stage.waves.length);
+      this.text(wave===stage.waves.length?'BOSS':'WAVE '+wave,165,18,6,ui.text,'left',false);
+      for (let i=0;i<stage.waves.length;i++) {
+        const color=i<s.wave ? '#68e2b9' : i===s.wave ? ui.gold : '#5c4059';
+        rect(h,color,200+i*12,20,10,2.5);
+      }
+      const status=view.practicing && me?.solo ? C.SPELL_NAMES[me.solo.spell].toUpperCase() : 'SMITHS  '+s.rescued+'/'+C.SMITHS;
+      this.text(status,316,18,6,ui.dim,'right',false);
+    }
     if (view.progress && me?.solo) {
       const { home, run } = view.progress;
       const level = levelOf(home);
@@ -1247,7 +1317,7 @@ export class Renderer {
       if (it.kind === C.IT_FLANK && it.t <= C.FLANK_WARNING) {
         const x = it.vx > 0 ? C.VIEW_W - 34 : 34;
         const y = Math.round((this.touch.matches ? 77 : 92) + it.y * .84);
-        const name = it.b ? 'RIDER' : it.a === C.K_BOMBER ? 'BOMBER' : it.a === C.K_ARCHER ? 'ARCHER' : 'WISP';
+        const name = it.b ? 'RIDER' : it.a === C.K_BOMBER ? 'BOMBER' : it.a === C.K_ARCHER ? 'ARCHER' : it.a === C.K_RAIDER ? 'RAIDER' : 'WISP';
         const color = it.t < 18 && (it.t & 4) ? '#fffcc0' : '#ff9960';
         plate(h, x-29, y-1, 58, 16, color);
         rect(h, color, x-27, y+11.5, 54*(1-it.t/C.FLANK_WARNING), 1.2);
@@ -1295,13 +1365,16 @@ export class Renderer {
       this.text(title, C.VIEW_W / 2, 102, 16, color, 'center');
       lines.forEach((line, i) => this.text(line, C.VIEW_W / 2, 126 + i * 12, 7, ui.text, 'center'));
     };
-    if (s.phase === C.PH_CLEAR && s.phaseT > 20) {
+    if (view.practicing && (s.phase === C.PH_WIPE || (s.phase === C.PH_CLEAR && s.phaseT > 20))) {
+      const won = s.phase === C.PH_CLEAR;
+      overlay(won ? 'PRACTICE COMPLETE' : 'TRY AGAIN', won ? ui.gold : '#ff875e', ['Returning to stage select...']);
+    } else if (s.phase === C.PH_CLEAR && s.phaseT > 20) {
       debrief(h,s.phaseT,s.rescued);
       const tale=chapters[s.stage];
-      this.text('STAGE 0'+(s.stage+1)+' CLEARED',164,104,12,'#ffc860');
+      this.text('STAGE '+String(C.chapter(s.stage)+1).padStart(2,'0')+' CLEARED',164,104,12,'#ffc860');
       this.text(tale.find,164,125,7,'#fff0cf');
       this.text(tale.next,164,138,7,'#ffd7af');
-      this.text(s.rescued+' / 10  SMITHS ABOARD',274,158,7,'#9bede8');
+      this.text(s.rescued+' / '+C.SMITHS+'  SMITHS ABOARD',274,158,7,'#9bede8');
     } else if (s.phase === C.PH_BOON) {
       this.drawBoons(view, me);
     } else if (s.phase === C.PH_DUEL) {
@@ -1337,7 +1410,7 @@ export class Renderer {
     h.fillRect(0, 0, C.VIEW_W, C.VIEW_H);
     this.text('THE EMBERS OFFER A BOON', C.VIEW_W / 2, 40, 14, '#ffd24a', 'center');
     const secs = Math.max(0, Math.ceil((C.BOON_TICKS - s.phaseT) / C.TICK_HZ));
-    this.text(`Next: ${C.STAGES[Math.min(C.STAGES.length - 1, s.stage + 1)].name}  ·  ${secs}s`, C.VIEW_W / 2, 60, 7, ui.dim, 'center');
+    this.text(`Next: ${C.STAGES[C.followingStage(s.stage) ?? s.stage].name}  ·  ${secs}s`, C.VIEW_W / 2, 60, 7, ui.dim, 'center');
     if (me && me.conn) {
       for (let k = 0; k < 3; k++) {
         const boon = boonOption(me, k);

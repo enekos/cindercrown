@@ -92,7 +92,7 @@ const foes: Record<number, Eyes> = {
   [C.K_HUSK]: [4,7,10], [C.K_RAIDER]: [5,8,11], [C.K_BRUTE]: [6,7,13],
   [C.K_ARCHER]: [5,8], [C.K_SHIELD]: [3,10,9], [C.K_HEXER]: [7,8], [C.K_BOMBER]: [6,4,12],
 };
-const crowns: Eyes[] = [[5,11,11],[7,11,12],[5,11,9],[6,11,12],[4,12,12]];
+const crowns: Eyes[] = [[5,11,11],[7,11,12],[5,11,9],[6,11,12],[4,12,12],[10,10],[10,10,15],[11,8],[9,9,14],[10,9,15]];
 const cries = [
   pixels(dye,`
   kwwwkk

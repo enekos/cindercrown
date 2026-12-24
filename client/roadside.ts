@@ -3,7 +3,7 @@ import { district, districtReady, type Piece } from './districts.ts';
 import { mulberry } from '@cindercrown/sprites/pixels';
 import { emblem, symbols } from './gallery.ts';
 import { cable, foundry, cottage, watchtower, sentinel } from './landmarks.ts';
-import { GROUND_TOP, VIEW_W } from '../shared/constants.ts';
+import { GROUND_TOP, VIEW_W, QUAY, OBSERVATORY, DUNES, MINES, ABBEY } from '../shared/constants.ts';
 
 type Brush = CanvasRenderingContext2D;
 const ink = '#190f23';
@@ -139,6 +139,7 @@ function standard(g: Brush, palace: boolean): void {
 }
 
 function camp(g: Brush): void {
+  if (district(g,'snowman',-29,-54,58,56)) return;
   // A retired soldier's helm on the snowman.
   g.save();
   g.lineCap='round';
@@ -322,7 +323,7 @@ function street(source:Brush,stage:number,r:()=>number) {
   if(stage===4) {
     for(let x=96;x<width;x+=210) place('brazier',x,25,39);
   }
-  for(let x=0,i=0;x<width;i++,x+=stage===4?420:403+Math.round(r()*72)) {
+  for(let x=0,i=0;x<width;i++,x+=stage===QUAY?448:stage===MINES?456:stage===4?420:403+Math.round(r()*72)) {
     const flip=i%2===1;
     g.save();
     if(stage===0) {
@@ -346,7 +347,7 @@ function street(source:Brush,stage:number,r:()=>number) {
       } else {
         for(let j=0;j<7;j++) {
           const h=14+r()*18;
-          place('reeds',x+j*68+r()*37,h,h,j%2===0,3);
+          place(j%3===0?'fern':'reeds',x+j*68+r()*37,h,h,j%2===0,3);
         }
       }
       for(const d of [-1,1]) {
@@ -376,6 +377,7 @@ function street(source:Brush,stage:number,r:()=>number) {
           box(g,'#121329',6+j,-h,1,h);
         }
         // The cables come down to a stone block at the kerb.
+        if (district(g,'pier',175,-25,23,26)) { g.restore(); continue; }
         g.save();
         g.translate(186,0); g.scale(1/3,1/3);
         for (const [w,h,face,lit] of [[36,22,'#3d4058','#6f7189'],[26,58,'#4a4c66','#8a8ba2'],[34,66,'#0000','#a3a2b4']] as const) {
@@ -388,6 +390,45 @@ function street(source:Brush,stage:number,r:()=>number) {
       }
       place('tower',pier,90,142,flip,3);
       place('navy',pier+(flip?-97:94),46,77,flip);
+    } else if (stage===QUAY) {
+      // Low ropes leave open water around the ship silhouettes.
+      for (let j=0;j<4;j++) {
+        const post=x+j*112;
+        cable(g,post,-17,112,0,9);
+        box(g,ink,post-3,-22,7,23);
+        box(g,'#88482d',post-2,-21,4,21);
+        box(g,'#d09551',post-2,-21,1,18);
+        for (const y of [-20,-17,-14]) box(g,'#e1ae6e',post-3,y,7,1);
+      }
+      place('mast',x+(flip?350:49),84,116,flip,2);
+      place('lantern',x+211,34,74,flip);
+      place('anchor',x+(flip?93:320),56,51,!flip,2);
+    } else if (stage===DUNES) {
+      const centre=x+(flip?254:155);
+      place('palm',centre-85,89,101,flip,2);
+      place('stall',centre,104,84,flip,3);
+      place('obelisk',x+(flip?49:370),70,91,!flip,2);
+      place('urn',centre+(flip?-55:57),17,23,flip,4);
+    } else if (stage===MINES) {
+      // Lanterns hang behind the miners' track on the rear ledge.
+      cable(g,x,-79,456,0,29,true);
+      box(g,ink,x,-6,490,7);
+      box(g,'#787496',x,-5,490,1);
+      place('timber',x+48,117,105,flip);
+      place('amethyst',x+(flip?275:395),69,64,flip,2);
+      place('cartOre',x+(flip?152:265),52,38,!flip,3);
+    } else if (stage===ABBEY) {
+      const tree=x+(flip?310:63);
+      place('cherry',tree,137,129,flip,2);
+      place('belfry',x+(flip?102:311),76,104,!flip);
+      place('roses',tree+58,63,41,flip,4);
+    } else if (stage===OBSERVATORY) {
+      box(g,ink,x,-9,490,10);
+      box(g,'#73608a',x,-8,490,6);
+      box(g,'#e9b565',x,-8,490,1);
+      place('column',x+73,50,125,flip,1);
+      if (flip) place('telescope',x+278,69,94,flip);
+      else place('orrery',x+337,64,114);
     } else {
       place('statue',x+174,73,146,flip);
       box(g,ink,x+249,-89,3,89);
@@ -400,8 +441,8 @@ function street(source:Brush,stage:number,r:()=>number) {
   // Recede behind the fighters without darkening the sky in the gaps.
   g.globalCompositeOperation='source-atop';
   const shade=g.createLinearGradient(0,-140,0,0);
-  shade.addColorStop(0,['#7423353b','#07363942','#182c5766','#2c478639','#641c2147'][stage]);
-  shade.addColorStop(1,['#260c277a','#04202866','#151b3d8c','#2032594d','#240e2388'][stage]);
+  shade.addColorStop(0,['#7423353b','#07363942','#182c5766','#2c478639','#641c2147','#6c334322','#47268129','#66353522','#060e3744','#61143818'][stage]);
+  shade.addColorStop(1,['#260c277a','#04202866','#151b3d8c','#2032594d','#240e2388','#22153080','#1c134780','#491b326e','#130b3297','#42183c82'][stage]);
   g.fillStyle=shade;g.fillRect(0,-GROUND_TOP,width,GROUND_TOP);
   g.globalCompositeOperation='source-over';
   g.resetTransform();
@@ -452,6 +493,10 @@ export function paintRoadside(source: Brush, stage: number, r: () => number) {
       place(ctx=>brocade(ctx,false));
       g.translate(index % 2 ? 224 : -260, 0);
       wreckage(g, stage, r);
+    } else if (stage>=QUAY) {
+      g.translate(90,0);
+      if (stage===QUAY) wreckage(g,stage,r);
+      else { standard(g,false); place(ctx=>brocade(ctx,false)); }
     } else {
       g.translate(164, 0);
       sentinel(g);

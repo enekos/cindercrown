@@ -170,7 +170,7 @@ export function depthStride(g: Ctx, a: Model, view: DepthView, n: number, run: b
   const hero = ghost || kind === C.K_HERO;
   const boss = kind === C.K_BOSS;
   const roots = boss && sub === 1;
-  const floats = !seated && jump === undefined && (hero && sub === 3 || kind === C.K_HEXER || boss && sub === 4 || roots);
+  const floats = !seated && jump === undefined && (hero && sub === 3 || kind === C.K_HEXER || boss && (sub === 4 || sub === C.OBSERVATORY) || roots);
   const cycle = run ? running : walking;
   const [lead,follow] = jump === undefined ? [cycle[n],cycle[(n+cycle.length/2)%cycle.length]] : leap[jump];
   const [, , ,sink,sway,swing] = lead;

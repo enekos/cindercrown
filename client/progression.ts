@@ -226,7 +226,7 @@ export class Journey {
     this.weapon = p.wpn;
     const won = s.phase === C.PH_END;
     this.finished = won || s.phase === C.PH_WIPE;
-    const clears = s.stage + Number(won || s.phase === C.PH_CLEAR || s.phase === C.PH_BOON);
+    const clears = C.chapter(s.stage) + Number(won || s.phase === C.PH_CLEAR || s.phase === C.PH_BOON);
     const firstDay = !this.dayEarned && (p.score >= DAY_SCORE || this.finished || clears > 0);
     const day = Number(firstDay || this.dayEarned);
     const xp = Math.floor(p.score / 220) + clears * 35 + 12 * day + (won ? 120 : this.finished ? 55 : 0);

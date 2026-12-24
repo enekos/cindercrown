@@ -288,6 +288,22 @@ export function buildBackdrop(stage: number): Backdrop {
       fo.fillStyle = '#eef4ff'; fo.beginPath(); fo.ellipse(x, C.VIEW_H + 4, 60 + r() * 40, 16 + r() * 8, 0, 0, 7); fo.fill();
       fo.fillStyle = '#0a1226'; pine(fo, r, x + 30, C.VIEW_H + 14, 46 + r() * 16, '#081020', '#dfe8fa');
     }
+  } else if (stage>=C.DUNES) {
+    const [sky,light,back,hill] = [
+      ['#1498ca','#ffe7a9','#c2734a','#943e36'],
+      ['#100934','#287a95','#132e57','#1a1434'],
+      ['#9053ad','#ffd9ad','#bd6392','#572d58'],
+    ][stage-C.DUNES];
+    gradient(sk,HORIZON,[[0,sky],[1,light]]);
+    peaks(fa,r,134,35,75,35,back,light);
+    ridge(mi,r,145,12,8,hill);
+  } else if (stage===C.QUAY || stage===C.OBSERVATORY) {
+    const port=stage===C.QUAY;
+    gradient(sk,HORIZON,port
+      ? [[0,'#4772a9'],[.7,'#ffb070'],[.71,'#37a4ae'],[1,'#184e67']]
+      : [[0,'#261e66'],[.8,'#ca84ba'],[1,'#4a376e']]);
+    peaks(fa,r,128,20,66,34,port?'#965467':'#52447e',port?'#ffa67f':'#e5b7cd');
+    if (!port) ridge(mi,r,141,16,8,'#392c5b');
   } else {
     // Hall of the Cinder Crown: a throne hall lit by its own ruin.
     gradient(sk, HORIZON, [[0, '#0a050c'], [1, '#24121e']]);
@@ -423,6 +439,21 @@ export class Ambience {
       }
       g.globalCompositeOperation = prev;
     }
+    if (stage===C.QUAY) {
+      // Sunlit wavelets and a small flock crossing the harbour.
+      g.fillStyle='#ffecb592';
+      for(let i=0;i<36;i++) {
+        const x=(i*173+frame*.12)%500-10;
+        g.fillRect(x,136+(i*47)%19,3+2*Math.cos(frame*.07+i),.55);
+      }
+      g.strokeStyle='#372239';
+      g.lineWidth=.85;
+      for(let i=0;i<5;i++) {
+        const x=(frame*.32+31*i)%540-30, y=54+Math.sin(i*9+frame*.02)*9+i*3;
+        const wing=Math.cos(frame*.15+i)*2-1;
+        g.beginPath(); g.moveTo(x-4,y+wing); g.lineTo(x,y); g.lineTo(x+4,y+wing); g.stroke();
+      }
+    }
     return flash;
   }
 
@@ -493,12 +524,12 @@ export class Ambience {
       // Only the fringe passes in front of boots. Draw visible pieces at
       // native resolution instead of enlarging the distant silhouettes.
       g.globalAlpha=.43;
-      const pieces=['cart','reeds','lumber','fir','brazier'] as const;
-      const spacing=[448,277,390,350,490][stage];
+      const pieces=['cart','reeds','lumber','fir','brazier','anchor','telescope','urn','amethyst','roses'] as const;
+      const spacing=[448,277,390,350,490,398,474,475,384,394][stage];
       for(let i=Math.floor(scroll/spacing);i*spacing<scroll+C.VIEW_W+60;i++) {
         const u=spacing*i+107-scroll;
-        const h=[42,38,33,57,51][stage]+7*Math.sin(i*17);
-        const w=[53,53,60,44,35][stage];
+        const h=[42,38,33,57,51,39,47,37,42,37][stage]+7*Math.sin(i*17);
+        const w=[53,53,60,44,35,43,35,29,44,59][stage];
         g.save();
         g.translate(u,C.VIEW_H+11);
         if(i%2) g.scale(-1,1);
@@ -536,6 +567,40 @@ export class Ambience {
           g.fillRect(m.x,m.y,.85,.85);
           this.glow(g, m.x, m.y, 8, 'rgba(180,255,120,0.6)', a * 0.6);
         }
+      } else if (stage===C.ABBEY) {
+        if (i>29) continue;
+        m.x+=.38+Math.sin(m.p+frame*.038)*.35;
+        m.y+=.21+m.v*.4;
+        wrap(m);
+        const angle=frame*.048+m.p;
+        g.fillStyle=i%2 ? '#ff8cb4cd' : '#ffe4dfde';
+        g.beginPath();
+        g.ellipse(m.x,m.y,1.4+m.v,.3+Math.abs(Math.cos(angle)),angle,0,7);
+        g.fill();
+      } else if (stage===C.MINES) {
+        if (i>30) continue;
+        m.y-=.2*m.v; m.x+=Math.cos(frame*.022+m.p)*.2;
+        wrap(m);
+        this.glow(g,m.x,m.y,5,'#29ffef',.32+.25*Math.sin(frame*.044+m.p));
+        g.fillStyle='#b9ffffad'; g.fillRect(m.x,m.y,.86,.86);
+      } else if (stage===C.DUNES) {
+        m.x+=1.3+m.v; m.y+=.16*Math.sin(frame*.024+m.p);
+        wrap(m);
+        g.fillStyle=i%3?'#ffc66477':'#ffeba488';
+        g.fillRect(m.x,m.y,1+m.v*2,.55);
+      } else if (stage===C.OBSERVATORY || stage===C.QUAY) {
+        if (i>38) continue;
+        m.x+=stage===C.QUAY ? .45 : -.06;
+        m.y-=.1+m.v*.25;
+        wrap(m);
+        const light=.5+.5*Math.cos(frame*.052+i);
+        g.fillStyle='rgba(255,235,174,'+light+')';
+        g.fillRect(m.x,m.y,1,1);
+        if (stage===C.OBSERVATORY && light>.83) {
+          g.fillRect(m.x-1,m.y+.33,3,.33);
+          g.fillRect(m.x+.33,m.y-1.6,.33,4);
+          this.glow(g,m.x,m.y,7,'#ac91ff',.4*light);
+        }
       } else {
         if (i > 44) continue;
         m.x += Math.sin(frame * 0.03 + m.p) * 0.3; m.y -= 0.3 + m.v * 0.5;
@@ -544,7 +609,7 @@ export class Ambience {
         g.fillRect(m.x,m.y,.6,.7+m.v);
       }
     }
-    const tint = ['rgba(255,120,40,0.05)', 'rgba(40,170,120,0.07)', 'rgba(60,90,170,0.1)', 'rgba(120,170,255,0.06)', 'rgba(255,80,30,0.06)'][stage];
+    const tint = ['rgba(255,120,40,0.05)', 'rgba(40,170,120,0.07)', 'rgba(60,90,170,0.1)', 'rgba(120,170,255,0.06)', 'rgba(255,80,30,0.06)','#ffbf7610','#8c67ff13','#ffc3610f','#279dff10','#f8859812'][stage];
     g.fillStyle = tint;
     g.fillRect(0, 0, C.VIEW_W, C.VIEW_H);
     g.drawImage(this.vignette, 0, 0);

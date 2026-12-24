@@ -198,7 +198,7 @@ const studies: Record<number, FighterSheets> = {
 export function preloadSheets(study: boolean, embedded?: Record<string, string>) {
   // Decode the entire rig before the first frame, even on a cold cache.
   // A missing file still permits the baked fallback for that actor.
-  const core = ['wardrobe','company','menagerie'].map(file => load({file},embedded));
+  const core = ['wardrobe','company','menagerie','regents','overlords'].map(file => load({file},embedded));
   load(arcs,embedded);
   for (const clip of Object.values(clips)) {
     if (embedded || clip.sheet.file.startsWith('clips/')) load(clip.sheet, embedded);

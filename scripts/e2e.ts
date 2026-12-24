@@ -132,7 +132,7 @@ assert.ok(fallen.rows.some((r) => r.player_name === 'Marascript'), 'fallen hero 
 a.state = null;
 a.ws.send(JSON.stringify({ t: 'start' }));
 await until('second run with a revenant', () => a.state && a.lobby?.playing && a.lobby.revs.length > 0);
-console.log('revenant waiting on stage', a.lobby!.revs[0].stage + 1, '-', a.lobby!.revs[0].title);
+console.log('revenant waiting on stage', C.chapter(a.lobby!.revs[0].stage) + 1, '-', a.lobby!.revs[0].title);
 assert.equal(a.state!.revs[a.lobby!.revs[0].stage].cls, 2);
 
 const full = [0, 1, 2, 3].map((i) => new Client(code, `X${i}`, 0));

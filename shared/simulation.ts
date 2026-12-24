@@ -15,13 +15,17 @@ export function rnd(s: State): number {
   return x / 4294967296;
 }
 
-export function createState(seed: number, stage = 0): State {
+export function createState(seed: number, stage = 0, atBoss = false): State {
   const s: State = {
     tick: 0, rng: (seed >>> 0) || 1, route: seed>>>0, rescued: 0, stage, phase: C.PH_PLAY, phaseT: 0, wave: 0, locked: 0,
     camX: 0, nextId: 1, ending: C.END_NONE, winner: 255, revSlain: 0, hazT: 0,
     players: [], actors: [], items: [],
     revs: C.STAGES.map(() => ({ cls: 0, style: 0, flasks: 0 })),
   };
+  if (atBoss) {
+    s.wave = C.STAGES[stage].waves.length - 1;
+    s.camX = C.STAGES[stage].len - C.VIEW_W;
+  }
   spawnProps(s);
   return s;
 }
@@ -78,8 +82,9 @@ function playerOf(s: State, slot: number): Player | undefined {
 // a margin for projectiles. Use the same precision as a network snapshot.
 function spawnProps(s: State, previous = -Infinity): void {
   const edge = C.VIEW_W + 80;
+  const left = Math.max(Math.fround(s.camX) - 80, Math.fround(previous) + edge);
   for (const [x, y, type] of C.STAGES[s.stage].props) {
-    if (x <= Math.fround(previous) + edge || x > Math.fround(s.camX) + edge) continue;
+    if (x <= left || x > Math.fround(s.camX) + edge) continue;
     const a = newActor(s, C.K_PROP, x, y);
     a.sub = type;
     a.hp = a.maxHp = type === C.PROP_CHEST || type === C.PROP_BARRIER ? 3 : type === C.PROP_CAGE ? 2 : 1;
@@ -95,6 +100,13 @@ function spawnProps(s: State, previous = -Infinity): void {
 
 function spawnHero(s: State, p: Player): void {
   const a = newActor(s, C.K_HERO, s.camX + 70 + p.slot * 26, 18 + p.slot * 17);
+  // A direct boss start skips the approach. Land clear of the Quay bell
+  // and the Hall's pylon so the first attack can't trigger either by mistake.
+  if (s.tick === 0 && s.camX > 0 && s.actors.some(prop => prop.kind === C.K_PROP &&
+      Math.abs(prop.x - a.x) < 30 && Math.abs(prop.y - a.y) < 18)) {
+    a.x += 44;
+    a.y = C.DEPTH / 2;
+  }
   a.sub = p.cls;
   a.slot = p.slot;
   a.hp = a.maxHp = C.HERO[p.cls].hp + 20 * boonLevel(p, C.BOON_VIGOR) + (p.solo?.hp ?? 0);
@@ -525,9 +537,10 @@ function physics(s: State, a: Actor): void {
       if (isFoe(a.kind) && !wall.flash) damage(s, wall, 1, 0, a.face, null, -1);
     }
   }
-  if (a.kind === C.K_HERO) {
-    const lo = s.camX + 10;
-    const hi = s.camX + C.VIEW_W - 10;
+  if (a.kind === C.K_HERO || (a.kind === C.K_BOSS && a.hp > 0)) {
+    const margin = a.kind === C.K_BOSS ? 54 : 10;
+    const lo = s.camX + margin;
+    const hi = s.camX + C.VIEW_W - margin;
     if (a.x < lo) a.x = lo;
     if (a.x > hi) a.x = hi;
   }
@@ -1103,6 +1116,52 @@ function bossSpecial(s: State, a: Actor, h: Actor, dmg: number): void {
     case 3:
       for (let i = -3; i <= 3; i++) hazard(s, h.x + i * 44, h.y, 3, dmg, 1, 50 + Math.abs(i) * 8);
       break;
+    case C.QUAY:
+      // A ship fires across one lane, from the admiral's side of the screen.
+      for (let i = 0; i < 9; i++) {
+        const x = s.camX + 32 + (dir === 1 ? i : 8-i) * 52;
+        hazard(s, x, h.y, C.BROADSIDE, dmg, 1, 42 + i * 7);
+      }
+      break;
+    case C.DUNES: {
+      // A wall of light closes over the middle. One outside lane stays open.
+      const centre = Math.max(s.camX+116,Math.min(s.camX+C.VIEW_W-116,h.x));
+      for (let i=-2; i<=2; i++) {
+        hazard(s,centre+i*52,43,C.SUNBEAM,dmg,1,54);
+        hazard(s,centre+i*52,h.y<43 ? 16 : 70,C.SUNBEAM,dmg,1,82);
+      }
+      break;
+    }
+    case C.MINES: {
+      // Two advancing cracks meet at Orun's target.
+      const centre = Math.max(s.camX+158,Math.min(s.camX+C.VIEW_W-158,h.x));
+      for (const sign of [-1,1]) for (let i=3;i>0;i--)
+        hazard(s,centre+sign*48*i,h.y,C.GEODE,dmg,1,82-i*13);
+      hazard(s,centre,h.y,C.GEODE,dmg,1,88);
+      break;
+    }
+    case C.ABBEY: {
+      // Four petals bloom outwards, then Briar marks the same place again.
+      const x=Math.max(s.camX+122,Math.min(s.camX+C.VIEW_W-122,h.x));
+      hazard(s,x,43,C.ROSE,dmg,1,44);
+      for (const sign of [-1,1]) {
+        for (const y of [16,70]) hazard(s,x+sign*55,y,C.ROSE,dmg,1,68);
+        hazard(s,x+sign*108,43,C.ROSE,dmg,1,89);
+      }
+      hazard(s,x,43,C.ROSE,dmg,1,108);
+      break;
+    }
+    case C.OBSERVATORY: {
+      // The stars close in on the targeted position, then the centre falls.
+      const x = Math.max(s.camX+88, Math.min(s.camX+C.VIEW_W-88, h.x));
+      const y = Math.max(34, Math.min(C.DEPTH-34, h.y));
+      for (let i = 0; i < 6; i++) {
+        const theta = i * Math.PI / 3;
+        hazard(s, x + Math.cos(theta)*72, y + Math.sin(theta)*34, C.FALLING_STAR, dmg, 1, 52);
+      }
+      hazard(s, x, y, C.FALLING_STAR, dmg, 1, 93);
+      break;
+    }
     default:
       for (const v of heroes) hazard(s, v.x, v.y, 4, dmg, 1);
       for (let i = 0; i < 6; i++) hazard(s, a.x + Math.cos(i) * 70, a.y + Math.sin(i) * 30, 4, dmg, 1, 70);
@@ -1114,7 +1173,7 @@ function updateFoe(s: State, a: Actor): void {
   const rev = a.kind === C.K_REVENANT ? s.revs[s.stage] : null;
   const mount = byId(s, a.mount);
   if (a.mount && !mount) a.mount = 0;
-  let dmg = base.dmg + s.stage * 1.5;
+  let dmg = base.dmg + C.chapter(s.stage) * .9;
   let cooldown = base.cooldown;
   let reach = base.reach;
   let burn = 0;
@@ -1171,13 +1230,19 @@ function updateFoe(s: State, a: Actor): void {
         gx = engage ? h.x + side * (reach - 8) : h.x + side * (72 + (a.id % 3) * 24);
         gy = engage ? h.y : Math.min(C.DEPTH, Math.max(0, h.y + ((a.id * 29) % 50) - 25));
       }
-      const speed = mount ? (mount.kind === C.K_HOUND ? 1.9 : 1.6) : base.speed + (rev ? 0 : s.stage * 0.05);
+      const speed = mount ? (mount.kind === C.K_HOUND ? 1.9 : 1.6) : base.speed + (rev ? 0 : C.chapter(s.stage) * 0.03);
       const ex = gx - a.x;
       const ey = gy - a.y;
       a.vx = Math.abs(ex) < speed ? ex : Math.sign(ex) * speed;
       a.vy = Math.abs(ey) < speed * 0.6 ? ey : Math.sign(ey) * speed * 0.6;
       if (!wisp) {
-        if (inPit(s, a.x + a.vx * 6, a.y)) a.vx = 0;
+        // Approach around an exposed pit instead of waiting offscreen
+        // forever when a ranged enemy's preferred lane ends at the gap.
+        if (a.vx && inPit(s, a.x + a.vx * 6, a.y)) {
+          a.vx = 0;
+          if (a.x < s.camX+24 || a.x > s.camX+C.VIEW_W-24)
+            a.vy = Math.sign(C.DEPTH/2-a.y) * speed * .6;
+        }
         if (inPit(s, a.x + a.vx * 6, a.y + a.vy * 6)) a.vy = 0;
       }
       a.face = h.x >= a.x ? 1 : -1;
@@ -1195,8 +1260,10 @@ function updateFoe(s: State, a: Actor): void {
         a.t = 0;
       } else if (a.kind === C.K_BOSS && a.combo === 0 && half) {
         a.combo = 1;
-        spawnFoe(s, a.sub === 3 ? C.K_HEXER : C.K_HUSK, -1, 20, 0);
-        spawnFoe(s, a.sub >= 2 ? C.K_SHIELD : C.K_HUSK, 1, 66, 1);
+        spawnFoe(s, a.sub === C.QUAY ? C.K_RAIDER : a.sub === 3 ? C.K_HEXER : C.K_HUSK, -1, 20, 0);
+        spawnFoe(s, a.sub === C.OBSERVATORY ? C.K_HEXER : a.sub >= 2 ? C.K_SHIELD : C.K_HUSK, 1, 66, 1);
+        a.vx = a.vy = 0;
+        if (a.sub >= C.QUAY) bossSpecial(s, a, h, dmg * .7);
         if (a.sub === 4) {
           const it = newItem(s, C.IT_SPELL, a.x, a.y);
           it.a = C.EL_FLAME;
@@ -1367,8 +1434,15 @@ function spawnFoe(s: State, kind: number, side: number, depth: number, i: number
   const x = side > 0 ? s.camX + C.VIEW_W + 26 + i * 16 : s.camX - 26 - i * 16;
   const a = newActor(s, kind, x, depth);
   const n = Math.max(1, s.players.filter((p) => p.conn).length);
+  if (kind === C.K_BOSS) {
+    // Drop into the arena facing the party, clear of the screen edge.
+    a.x = s.camX + (side > 0 ? C.VIEW_W - 78 : 78);
+    a.st = C.ST_AIR;
+    a.z = 92;
+    a.vx = -side * 1.25;
+  }
   a.sub = s.stage;
-  a.hp = a.maxHp = Math.round(C.FOE[kind].hp * (1 + 0.4 * (n - 1)) * (1 + 0.1 * s.stage));
+  a.hp = a.maxHp = Math.round(C.FOE[kind].hp * (1 + 0.4 * (n - 1)) * (1 + 0.065 * C.chapter(s.stage)));
   a.face = -side;
   a.aiT = 20 + Math.floor(rnd(s) * 40);
   if (mountKind) {
@@ -1943,7 +2017,9 @@ function stepBoons(s: State): void {
 }
 
 function nextStage(s: State): void {
-  s.stage++;
+  const next = C.followingStage(s.stage);
+  if (next === undefined) return;
+  s.stage = next;
   s.wave = 0;
   s.locked = 0;
   s.camX = 0;
@@ -2030,8 +2106,9 @@ function director(s: State): void {
         // so a clamped pattern cannot stack several blasts on a corner.
         const x = Math.max(s.camX + 80, Math.min(s.camX + C.VIEW_W - 80, h.x));
         const y = Math.max(19, Math.min(C.DEPTH - 19, h.y));
+        const look = C.STAGE_HAZARD[s.stage];
         const mark = (dx: number, dy: number, delay: number) =>
-          hazard(s, x + dx, y + dy, s.stage, stage.hazard!.dmg, 2, delay);
+          hazard(s, x + dx, y + dy, look, stage.hazard!.dmg, 2, delay);
         if (s.stage === 1) {
           mark(-31, -8, 62); mark(31, 8, 86);
         } else if (s.stage === 2) {
@@ -2040,6 +2117,21 @@ function director(s: State): void {
         } else if (s.stage === 3) {
           for (const dx of [-60, 60]) mark(dx, 0, 60);
           mark(0, 0, 90);
+        } else if (s.stage === C.DUNES) {
+          mark(-62,0,45); mark(0,0,62); mark(62,0,79);
+        } else if (s.stage === C.MINES) {
+          mark(-60,-16,48); mark(60,16,48); mark(0,0,80);
+        } else if (s.stage === C.ABBEY) {
+          mark(0,0,52);
+          for (const side of [-1,1]) {
+            mark(48*side,17,81); mark(48*side,-17,81);
+          }
+        } else if (s.stage === C.QUAY) {
+          for (let i = -1; i <= 1; i++) mark(i * 62, 0, 70 + i * 17);
+        } else if (s.stage === C.OBSERVATORY) {
+          for (const side of [-1, 1]) mark(56 * side, -18, 54);
+          mark(0, 18, 72);
+          mark(0, -18, 96);
         } else {
           for (const side of [-1, 1]) {
             mark(48 * side, 0, 54);
@@ -2050,7 +2142,7 @@ function director(s: State): void {
     }
   } else if (s.phase === C.PH_CLEAR) {
     if (++s.phaseT >= 240) {
-      if (s.stage < C.STAGES.length - 1) {
+      if (C.followingStage(s.stage) !== undefined) {
         offerBoons(s);
       } else {
         const holders = s.players.filter((p) => p.conn && p.shards > 0 && p.actor);

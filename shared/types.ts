@@ -145,7 +145,7 @@ export interface State {
 export const STATE_SCHEMA: Schema = [
   ['tick', 'u32'], ['rng', 'u32'], ['stage', 'u8'], ['phase', 'u8'], ['phaseT', 'u16'],
   ['wave', 'u8'], ['locked', 'u8'], ['camX', 'f32'], ['nextId', 'u16'], ['ending', 'u8'],
-  ['winner', 'u8'], ['revSlain', 'u8'], ['hazT', 'u16'],
+  ['winner', 'u8'], ['revSlain', 'u16'], ['hazT', 'u16'],
   ['route', 'u32'], ['rescued', 'u8'],
 ];
 

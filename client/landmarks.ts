@@ -1,3 +1,4 @@
+import { district } from './districts.ts';
 import { line, oval, rect, type Ctx } from '@cindercrown/sprites/pixels';
 
 type Random = () => number;
@@ -15,6 +16,7 @@ export function cable(g: Ctx, x: number, y: number, length: number, dy: number, 
     const halo=g.createRadialGradient(0,10,1,0,10,14);
     halo.addColorStop(0,'#ffb22b8c'); halo.addColorStop(1,'#ff6d2200');
     g.fillStyle=halo; g.fillRect(-14,-4,28,28);
+    if (district(g,'lamp',-5,3,10,14)) { g.restore(); continue; }
     g.fillStyle='#321c31'; g.fill(new Path2D('M-5 7 L0 3 L5 7 H4 L3 15 H-3 L-4 7Z'));
     rect(g,'#ca7036',-4,6,8,.7); rect(g,'#ff662b',-2.7,7,5.4,6);
     rect(g,'#ffdc62',-2,8,4,5); rect(g,'#fff5b2',-.7,9,1.4,3);

@@ -21,6 +21,8 @@ interface InputQueue {
 
 interface Checkpoint {
   stage: number;
+  rescued?: number;
+  route?: number;
   revSlain: number;
   revs: State['revs'];
   revInfo: (RevenantInfo & { id: number })[];
@@ -340,7 +342,7 @@ export class MatchRoomDO extends DurableObject<Env> {
     }
     const fallen: RevenantInfo = { stage: hero.stage, name: hero.name, cls: hero.cls, title: profile.title, taunt: profile.taunt, style: profile.style };
     for (const [ws] of this.sockets()) {
-      this.send(ws, { t: 'over', ending: C.END_NONE, score: total, stages: s.stage, winner: '', fallen });
+      this.send(ws, { t: 'over', ending: C.END_NONE, score: total, stages: C.chapter(s.stage), winner: '', fallen });
     }
   }
 
@@ -369,7 +371,7 @@ export class MatchRoomDO extends DurableObject<Env> {
     const s = this.state;
     if (!s) return;
     const data: Checkpoint = {
-      stage: s.stage, revSlain: s.revSlain, revs: s.revs, revInfo: this.revInfo,
+      stage: s.stage, rescued: s.rescued, route: s.route, revSlain: s.revSlain, revs: s.revs, revInfo: this.revInfo,
       players: s.players.map((p) => ({ slot: p.slot, cls: p.cls, lives: p.lives, flasks: p.flasks, shards: p.shards, score: p.score, boons: p.boons })),
     };
     this.ctx.storage.sql.exec("INSERT OR REPLACE INTO ckpt (k, v) VALUES ('run', ?)", JSON.stringify(data));
@@ -389,9 +391,10 @@ export class MatchRoomDO extends DurableObject<Env> {
     } catch {
       return;
     }
-    const s = createState(Date.now() >>> 0, Math.min(C.STAGES.length - 1, data.stage));
+    const s = createState(data.route ?? (Date.now() >>> 0), Math.min(C.STAGES.length - 1, data.stage));
     s.revSlain = data.revSlain;
-    if (data.revs.length === s.revs.length) s.revs = data.revs;
+    s.rescued = data.rescued ?? 0;
+    s.revs = s.revs.map((empty, i) => data.revs[i] ?? empty);
     this.revInfo = data.revInfo;
     for (const [, att] of joined) {
       addPlayer(s, att.slot, att.cls);

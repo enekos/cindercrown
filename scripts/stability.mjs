@@ -19,12 +19,12 @@ const browser = await chromium.launch({ channel: 'chrome' });
 try {
   const page = await browser.newPage();
   await page.addScriptTag({ content: outputFiles[0].text });
-  const sheets=['wardrobe','company','menagerie','arcs'];
+  const sheets=['wardrobe','company','menagerie','regents','overlords','arcs'];
   const embedded=Object.fromEntries(sheets.map(key=>[key,
     'data:image/png;base64,'+readFileSync(assets+'/'+key+'.png').toString('base64')]));
   await page.evaluate(async images => {
     await art.preloadSheets(false,images);
-    for(const key of ['wardrobe','company','menagerie']) {
+    for(const key of ['wardrobe','company','menagerie','regents','overlords']) {
       if (!art.costumeTexture(key)) throw Error('Missing '+key);
     }
   },embedded);
@@ -37,7 +37,7 @@ try {
     for (const name of ['HUSK','RAIDER','BRUTE','ARCHER','SHIELD','HEXER','BOMBER','RAM','HOUND','TOAD','CRAB']) {
       cases.push([name,C['K_'+name],0]);
     }
-    for (let i=0;i<5;i++) cases.push(['Boss '+i,C.K_BOSS,i]);
+    for (let i=0;i<C.STAGES.length;i++) cases.push(['Boss '+i,C.K_BOSS,i]);
     for (const stage of [0,1,3]) cases.push(['Wisp '+stage,C.K_WISP,stage]);
     const canvas = document.createElement('canvas');
     const g = canvas.getContext('2d',{willReadFrequently:true});

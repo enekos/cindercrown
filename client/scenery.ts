@@ -1,3 +1,4 @@
+import { emblem, symbols } from './gallery.ts';
 import { rescueMarker } from './signals.ts';
 import { hoop, pips } from './kit.ts';
 import { district } from './districts.ts';
@@ -596,9 +597,12 @@ const icicle = pixels(palette, `
   ......w
   ......w`);
 
+const warningColors = ['#ff8a2a','#9dff7a','#eaf2ff','#88ebff','#ff6a2a','#d08aff','#ff885e','#ffe074','#ffcf54','#51fff7','#ff75ba'];
+export function hazardColor(kind:number) { return warningColors[kind] ?? '#fff'; }
+
 /** The outer rim is the damage radius. The bright fill reaches it at impact. */
 export function dangerZone(g: Ctx, x: number, y: number, kind: number, ticks: number): string {
-  const color = ['#ff8a2a', '#9dff7a', '#eaf2ff', '#88ebff', '#ff6a2a', '#d08aff'][kind] ?? '#fff';
+  const color = hazardColor(kind);
   const fill = Math.max(0, 1 - ticks / 60);
   const pulse=ticks<C.ROLL_INVULNERABLE ? .68+.29*Math.cos(ticks*.7) : .42;
   const u=x, v=y;
@@ -625,7 +629,45 @@ export function dangerZone(g: Ctx, x: number, y: number, kind: number, ticks: nu
   g.fillStyle='#fff2ae';g.fill(new Path2D('M-2 -7 L2 -7 L1 1 L-1 1 Z'));
   g.beginPath();g.arc(0,4,1.6,0,7);g.fill();
   g.restore();
-  if (kind === 0 || kind === 3) {
+  if (kind===C.SUNBEAM && ticks<36) {
+    const light=g.createLinearGradient(0,v-150,0,v);
+    light.addColorStop(0,'#fffa9100'); light.addColorStop(1,'#ffcb539e');
+    g.fillStyle=light;
+    const w=2+(36-ticks)*.25;
+    g.fillRect(u-w,v-150,2*w,150);
+    emblem(g,symbols.flame,u-8,v-25-ticks,16);
+  } else if (kind===C.GEODE && ticks<32) {
+    const h=(32-ticks)*.97;
+    district(g,'amethyst',u-h*.55,v-h,h*1.1,h);
+  } else if (kind===C.ROSE && ticks<44) {
+    g.save();
+    g.translate(u,v-ticks*.86);
+    g.fillStyle='#fa689ecc';
+    for(let i=0;i<6;i++) {
+      g.rotate(Math.PI/3);
+      g.beginPath(); g.ellipse(0,-6,2.4,4,ticks*.045,0,Math.PI*2); g.fill();
+    }
+    g.restore();
+  } else if (kind===C.BROADSIDE && ticks<36) {
+    // Follow the approaching shell right down to the centre of its mark.
+    g.save();
+    g.translate(u+ticks*.9,v-ticks*3.1);
+    g.rotate(.28);
+    if (district(g,'shell',-7,-23,14,29)) { g.restore(); return color; }
+    g.strokeStyle='#ffae6580';
+    g.lineWidth=3;
+    g.beginPath(); g.moveTo(0,0); g.lineTo(5,-16); g.stroke();
+    g.fillStyle=INK; g.beginPath(); g.arc(0,0,5,0,7); g.fill();
+    g.fillStyle='#85718b'; g.beginPath(); g.arc(1,-1,3,0,7); g.fill();
+    rect(g,'#fff5b9',1,-3,1.5,1.5);
+    g.restore();
+  } else if (kind===C.FALLING_STAR && ticks<50) {
+    const height=ticks*2.7;
+    const streak=g.createLinearGradient(0,v-height-36,0,v-height);
+    streak.addColorStop(0,'#ffce5200'); streak.addColorStop(1,'#ffce52cc');
+    g.fillStyle=streak; g.fillRect(u-1,v-height-36,2,36);
+    emblem(g,symbols.spark,u-9,v-height-9,18);
+  } else if (kind === 0 || kind === 3) {
     const sprite = kind === 0 ? fallingSlag : icicle;
     g.save();
     g.translate(u,v-ticks*5);

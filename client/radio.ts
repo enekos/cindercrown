@@ -16,25 +16,45 @@ export const chapters=[
   { call:'Hear that bell under the bog? That’s my sister Kit.',
     boss:'I traded my voice for a hundred drowned ones.',
     find:'A voice bubbles up through the reeds. “Pip! Cut the cable!”',
-    next:'The bell ropes run beneath the broken bridge.' },
+    next:'A tarred rope leads out to Saltwind Quay.' },
   { call:'Orrik wired the bells together. Crack his gate.',
     boss:'One tug here and the dead march in step.',
     find:'The bridge falls silent. Then a child starts humming.',
-    next:'A single wire still climbs into the snow.' },
+    next:'The humming echoes up from Lumendeep.' },
   { call:'Kit is up here. I can hear her tapping our old code.',
     boss:'I froze their names to keep them from the fire.',
     find:'Kit steps out of the ice with a hammer and a grin.',
-    next:'“One last job, Pip. Let’s ring that crown to pieces.”' },
+    next:'“We need the star chart from the observatory.”' },
   { call:'Kit’s at the guns. Get us close to the throne!',
     boss:'Every name you give back costs you one of your own.',
     find:'The crown hits the stones. All the bells ring at once.',
     next:'Somebody has to decide who gets to wear it.' },
+  { call:'Brine has the cable on his ship. Watch for broadsides!',
+    boss:'A bell for each sailor I lost to the deep.',
+    find:'The last cannon cracks the winch. The rope runs free.',
+    next:'The rope leads inland, over the dunes.' },
+  { call:'Kit says the stars mark a way into the hall.',
+    boss:'I saw you coming before you were born.',
+    find:'Kit fits the star chart over the list of missing smiths.',
+    next:'One bell still rings. Follow it to the abbey.' },
+  { call:'Khepri lights the sand. Leave a side lane open!',
+    boss:'Even the sun kneels at my gate.',
+    find:'Under the sun disk, Kit left a bridge toll in gold.',
+    next:'Someone has scratched a name on it. Orrik.' },
+  { call:'Orun cracked the mine floor. Watch your footing!',
+    boss:'I hear your pulse through the stone.',
+    find:'The cage is empty. A warm hammer lies in the snow.',
+    next:'A set of small footprints climbs Frostspine Pass.' },
+  { call:'The last bell binds the crown. Bring it down!',
+    boss:'A garden grows over every forgotten name.',
+    find:'Kit strikes the bell. Every petal turns to ash.',
+    next:'The gate to the Hall of the Cinder Crown opens.' },
 ];
 
 export function epilogue(s:State):string {
   if (s.ending===C.END_USURPER) return 'Kit hides the last bell. Pip keeps the engine warm.';
-  if (s.rescued===10) return 'All ten smiths sign their names on the Magpie.';
-  if (s.rescued>=5) return 'The rescued smiths turn the throne into ten new bells.';
+  if (s.rescued===C.SMITHS) return 'Every smith signs their name on the Magpie.';
+  if (s.rescued>=C.SMITHS/2) return 'The smiths melt the throne down for new bells.';
   if (s.rescued) return 'Pip flies the crew home. Kit keeps the list of missing names.';
   return 'The sisters turn back for the smiths still in chains.';
 }
@@ -85,10 +105,20 @@ export const rescueCalls=[
   'Two smiths! We just fitted a fourth bomb rack.',
   'Five racks loaded. That’s all this bird can lift!',
   'A smith just fixed the radio. Can you hear me now?',
-  'Half the crew aboard. Kit would be proud.',
+  'Five smiths! They’ve patched the port wing.',
   'They’re singing down in the hold. Hear them?',
-  'Seven! We’re running out of seats up here.',
+  'Seven aboard! Kit would be proud.',
   'Kit owes me a bigger ship.',
+  'The crew rigged a hammock under the wing.',
+  'Ten aboard! Half the crew is safe.',
+  'The new smith found a crack in the rudder.',
+  'The smiths fixed the rudder with a silver spoon.',
+  'Thirteen! Time to throw out the spare anchor.',
+  'Fourteen aboard. The kettle’s on!',
+  'The crew turned a broken bell into a stove.',
+  'Sixteen! Somebody give that smith a blanket.',
+  'Three more names. Keep an eye out for cages!',
+  'Two more names on my list!',
   'One more smith. We’re almost there!',
   'That’s everyone! I’m bringing them home.',
 ];
@@ -122,6 +152,6 @@ export function debrief(h:Ctx,t:number,crew:number) {
   for(let i=0;i<21;i++) rect(h,'#382037',6+5*i,63+i*13%9,6,11-i*13%9);
   h.save();h.beginPath();h.rect(6,6,106,68);h.clip();
   h.translate(63,36+Math.round(Math.cos(t*.06)*3));h.scale(5/3,5/3);magpie(h,t);h.restore();
-  for(let i=0;i<10;i++) rect(h,i<crew ? '#ffcc67':'#5f4558',122+i*10,66,8,3);
+  for(let i=0;i<C.SMITHS;i++) rect(h,i<crew ? '#ffcc67':'#5f4558',122+i*5,66,4,3);
   h.restore();
 }
