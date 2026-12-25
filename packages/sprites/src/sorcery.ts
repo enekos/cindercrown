@@ -1,9 +1,10 @@
 import * as C from '../../../shared/constants.ts';
 import { fill, path } from '../art/ink.ts';
-import { DETAIL, INK, line, makeCanvas, oval, rect, type Ctx } from './pixels.ts';
+import { DETAIL, INK, line as pixelLine, makeCanvas, oval, rect, type Ctx } from './pixels.ts';
 import { enchantment } from './enchantments.ts';
 import { birdHeight, kiteHeight, meteor, phaseOf, sample, spinOf, turn } from './casting.ts';
 import { band, burst, jewel } from './runes.ts';
+import { feather, floret, haloBlade, meteorCore, thread as line } from './spell-art.ts';
 import { fork } from './rituals.ts';
 import { glint } from './trails.ts';
 
@@ -42,31 +43,34 @@ function ward() {
 }
 
 function plumage() {
-  const [canvas,g]=makeCanvas(84,36);
-  fill(g,'#ad2033',0,19,18,12,10,6,47,8,55,2,66,8,72,2,72,11,83,17,71,22,54,22,39,33,35,27,5,30,19,22);
-  fill(g,'#ff7123',2,19,36,13,17,7,55,12,64,7,75,16,61,23,38,27,15,27,24,20);
-  fill(g,'#ffbe25',14,17,35,16,49,10,60,11,70,6,68,17,47,23,24,25);
-  fill(g,'#ffeb69',25,20,51,13,65,10,71,17,59,19,48,18,36,23);
-  fill(g,'#fffada',31,18,55,15,65,9,64,16,42,19);
-  fill(g,'#ffef87',69,14,82,17,72,19);
-  line(g,'#852137',60,11,66,15,2);
-  rect(g,'#fff',64,14,2,2);
-  path(g,'#ffed7d',50,21,58,27,63,26);
-  path(g,'#ff9730',12,29,29,29,39,26);
+  // Sunbird is drawn at 1.85x. Paint the crest and pinions on a
+  // double-width source so the eye and the beak keep separate outlines.
+  const [canvas,g]=makeCanvas(168,72);
+  fill(g,'#761e38',2,38,34,25,11,7,82,16,104,4,126,13,149,2,144,21,166,35,142,40,130,48,93,54,72,67,75,53,9,65,41,43);
+  fill(g,'#c82b23',5,38,46,26,19,10,75,17,99,10,126,16,144,6,140,26,142,36,116,48,78,56,22,61,52,40);
+  fill(g,'#ff7320',13,36,62,27,32,14,79,22,109,9,122,20,140,11,135,33,119,42,87,46,42,56,63,38);
+  fill(g,'#ffc035',49,37,96,23,75,22,103,16,122,23,137,19,130,36,101,43,71,49);
+  fill(g,'#fff78a',63,39,107,26,123,32,109,37,95,37,74,45);
+  for(let i=0;i<5;i++) {
+    const x=41+i*12,y=27+i%2*4;
+    path(g,'#e94d1a',x+5,y,x-5,y+5,x-16,y+6);
+    path(g,'#fff6aa',x+7,y-1,x-5,y+3,x-11,y+3);
+    path(g,'#ffbe31',x+12,44,x-1,50,x-10,52);
+  }
+  path(g,'#fffde4',71,35,90,30,108,20,127,23);
+  fill(g,'#872035',107,23,123,26,135,21,132,30,123,34);
+  pixelLine(g,'#fffddf',111,22,125,25,2);
+  oval(g,'#ffce3c',126,28,5,4);
+  oval(g,INK,127,28,3,3);
+  rect(g,'#fff',125,26,3,2);
+  fill(g,'#ff9b26',136,26,147,29,164,34,146,36,137,40,141,34);
+  path(g,'#fff59c',137,27,144,30,161,34,141,34);
+  path(g,'#a12822',137,35,147,34,160,35);
+  path(g,'#fff2a1',111,42,129,36,121,41,101,46,79,61);
   return canvas;
 }
 
-function primary() {
-  const [canvas,g]=makeCanvas(63,15);
-  fill(g,'#ba2145',0,1,32,2,61,7,56,13,32,14,13,8);
-  fill(g,'#ff6823',2,2,29,3,60,7,54,12,27,11);
-  fill(g,'#ffb32a',11,4,42,5,59,9,42,11);
-  fill(g,'#fff397',15,5,47,6,58,9,38,9);
-  line(g,'#ffffe6',23,6,56,9);
-  return canvas;
-}
-
-const gem=crystal(), bark=ward(), bird=plumage(), feather=primary();
+const gem=crystal(), bark=ward(), bird=plumage();
 const drawGem=(g:Ctx,x:number,y:number)=>g.drawImage(gem,x,y,8,11);
 
 function orbit(g:Ctx,seed:number,t:number,radius:number,n:number,c:string) {
@@ -76,10 +80,15 @@ function orbit(g:Ctx,seed:number,t:number,radius:number,n:number,c:string) {
   band(g,c,radius,.5,a,4.8/lobes,lobes);
   for(let i=0;i<lobes;i++) {
     const theta=a+(i*2*Math.PI-.72)/lobes;
-    const x=Math.round(radius*Math.cos(theta)),y=Math.round(radius*.5*Math.sin(theta));
-    rect(g,INK,x-2,y-1,5,3);
-    rect(g,c,x-1,y,3);
-    rect(g,'#fff9ce',x,y-1,1,3);
+    const x=Math.round(DETAIL*radius*Math.cos(theta)),y=Math.round(DETAIL*radius*.5*Math.sin(theta));
+    g.save();
+    g.scale(1/DETAIL,1/DETAIL);
+    g.translate(x,y);
+    fill(g,INK,-8,0,0,-6,8,0,0,6);
+    fill(g,c,-6,0,0,-4,6,0,0,4);
+    path(g,'#fff9ce',-5,0,0,-3,3,0);
+    rect(g,'#fff',-1,-2,3,4);
+    g.restore();
   }
 }
 
@@ -89,22 +98,20 @@ function comet(g:Ctx,seed:number,age:number,facing:number) {
   const {x,h,tilt}=meteor(seed,age,facing);
   const phase=phaseOf(seed);
   const colors=['#7b2548','#d53532','#ff7d21','#ffd64f','#fffad5'];
-  for(let j=46;j>=0;j--) {
-    const f=j/46;
-    const u=x+Math.round(j*tilt+f*4*Math.sin(j*.24-age*.53+phase));
-    const r=Math.round(11*(1-f)+f*3*Math.cos(.3*j+age));
+  g.save();
+  g.translate(x,-h);
+  g.scale(1/DETAIL,1/DETAIL);
+  for(let j=46*DETAIL;j>=0;j--) {
+    const f=j/(46*DETAIL);
+    const u=Math.round(j*tilt+f*4*DETAIL*Math.sin(j*.24/DETAIL-age*.53+phase));
+    const r=Math.round(DETAIL*(11*(1-f)+f*3*Math.cos(.3*j/DETAIL+age)));
     for(let i=0;i<colors.length;i++) {
-      const w=r-2*i;
-      if(w>0) rect(g,colors[i],u-w,-h-j,2*w+1,2);
+      const w=r-2*i*DETAIL;
+      if(w>0) rect(g,colors[i],u-w,-j,2*w+1);
     }
   }
-  for(let i=0;i<colors.length;i++) oval(g,colors[i],x,-h,11-i,10-i);
-  for(let i=0;i<6;i++) {
-    const a=age*.23+i*Math.PI/3+phase;
-    const u=x+Math.round(7*Math.cos(a)),v=-h+Math.round(7*Math.sin(a));
-    rect(g,'#853442',u-2,v-2,4,4);
-    rect(g,'#ffb736',u-1,v-1,3,2);
-  }
+  g.restore();
+  meteorCore(g,x,-h,age*.23+phase);
   glint(g,x,-h,'#ffffff',7+age%3);
 }
 
@@ -138,12 +145,7 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
         const y=Math.round(24*Math.sin(a-spin*j*.075)-25+Math.cos(t*.17)*5);
         if (j) rect(g,j>4?'#64ffa544':'#ffff9999',x,y,4,3);
         else {
-          g.save(); g.translate(x,y); g.rotate(a+spin*.47);
-          line(g,'#54314f',-2,-10,-2,7,5);
-          line(g,'#96ffc6',-1,-11,-1,4,3);
-          line(g,'#fffada',0,-13,0,4);
-          rect(g,'#ffb949',-5,4,11,2); rect(g,'#ffe494',0,6,2,4);
-          g.restore();
+          haloBlade(g,x,y,a+spin*.47);
           if (age%30<12) glint(g,x,y,'#ffffff',4);
         }
       }
@@ -212,9 +214,7 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
       const c = i%2 ? '#faffab' : '#92ffcc';
       line(g,c,x-2,y-height,x+2,y-height);
       line(g,c,x,y-height-2,x,y-height+2);
-      oval(g,'#7cda57',x,y,4,1);
-      oval(g,'#ffadd2',x+2,y-2,2,2);
-      rect(g,'#ffef9a',x+2,y-3,2,2);
+      floret(g,x,y);
     }
   } else if (id === C.WILDFIRE) {
     const phase = (age + 8)%16;
@@ -293,8 +293,8 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
         g.save();
         g.translate(5-i*.76,y-sign*i*.43);
         g.scale(1,sign);
-        g.rotate(.22+beat*.88-i*.053);
-        g.drawImage(feather,-21+i*1.35,-3,21-i*1.35,5);
+        g.rotate(.32+beat*.88-i*.105);
+        feather(g,false,0,0,-21+i*1.55,-2,5-i*.29);
         g.restore();
       }
     }
@@ -304,12 +304,16 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
     for(let i=0;i<7;i++) {
       const height=(t*2+i*12)%84;
       const r=(11+height*.48)*grow;
-      for(let j=0;j<20;j++) {
-        const a=turn(seed,t,.28)+i*2-spin*j*.11;
-        if((Math.sin(a)<0)!==back) continue;
-        const x=Math.round(r*Math.cos(a)), y=Math.round(r*.25*Math.sin(a)-height+j*.44);
-        rect(g,j>9?'#88c3ff80':'#defcff',x,y,3,1);
-        if(!j && (t+i)%5===0) glint(g,x,y,'#ffffff',4);
+      const start=turn(seed,t,.28)+i*2;
+      let x=r*Math.cos(start),y=r*.25*Math.sin(start)-height;
+      for(let j=1;j<=20;j++) {
+        const a=start-spin*j*.11;
+        const u=r*Math.cos(a),v=r*.25*Math.sin(a)-height+j*.44;
+        if((Math.sin(a)<0)===back) {
+          line(g,j>9?'#88c3ff80':'#defcff',x,y,u,v,1.42-j*.05);
+          if(j===1 && (t+i)%5===0) glint(g,x,y,'#ffffff',4);
+        }
+        x=u;y=v;
       }
     }
     if (!back && left<=14) {
@@ -339,28 +343,28 @@ export function missile(g: Ctx, type: number, tick: number, friendly: boolean) {
   const pulse = tick%4;
   const hostile = '#ff4d5c';
   g.save();
-  g.scale(1/3, 1/3);
+  g.scale(1/DETAIL, 1/DETAIL);
   if (type === C.PR_FEATHER) {
     for (const [dy, reach, color] of [[-5, 46, '#e82731'], [6, 52, '#ffae22'], [0, 60, '#ffef9a']] as const)
-      line(g, color, -reach + pulse*3, dy, -12, Math.round(dy*.3), 2);
+      pixelLine(g, color, -reach + pulse*3, dy, -12, Math.round(dy*.3), 2);
     bolt(g, '#e4481f', ['#fffbd0', '#ffd85c', '#ff9427', '#c43a1e'], 20, 26, 6);
-    line(g, '#fffcdd', -30, 0, 14, 0);
+    pixelLine(g, '#fffcdd', -30, 0, 14, 0);
   } else if (type === C.PR_SPARK) {
     for (const sign of [-1,1]) {
-      line(g,'#a758f8',-72,0,-36,(9+pulse*3)*sign,4);
-      line(g,'#ffc1ff',-36,(9+pulse*3)*sign,0,0,2);
+      pixelLine(g,'#a758f8',-72,0,-36,(9+pulse*3)*sign,4);
+      pixelLine(g,'#ffc1ff',-36,(9+pulse*3)*sign,0,0,2);
     }
-    glint(g,0,0,'#ef8aff',14+pulse*3);
+    glint(g,0,0,'#ef8aff',14+pulse*3,1);
   } else {
     const rim = friendly ? '#2c9fd0' : hostile;
     if (type === C.PR_DRILL) {
       for (let i=0;i<10;i++) {
         const d = Math.round(Math.sin(i+tick)*13);
-        line(g,i%2 ? '#f5ffff' : '#44c8ff',-64+i*5,d,-58+i*5,-d,2);
+        pixelLine(g,i%2 ? '#f5ffff' : '#44c8ff',-64+i*5,d,-58+i*5,-d,2);
       }
     } else {
       for (const [dy, reach] of [[-6, 50], [5, 58], [0, 68]] as const)
-        line(g, dy ? rim : '#c9f6ff', -reach + pulse*3, dy, -18, Math.round(dy*.5), 2);
+        pixelLine(g, dy ? rim : '#c9f6ff', -reach + pulse*3, dy, -18, Math.round(dy*.5), 2);
     }
     bolt(g, rim, ['#ffffff', '#c4f4ff', '#6fc9f0', '#2f6cad'], 24, 20, 8);
   }

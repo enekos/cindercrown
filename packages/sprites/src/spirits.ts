@@ -1,6 +1,7 @@
 import { decoration } from './parts.ts';
 import { RITUAL_IMPACT } from '../../../shared/constants.ts';
-import { INK, pixels, rect, line, oval, type Ctx } from './pixels.ts';
+import { feather, scalePlate, thread as line } from './spell-art.ts';
+import { INK, pixels, rect, oval, type Ctx } from './pixels.ts';
 
 // Faces are drawn at half the size of the apparition. Separate fists,
 // feathers, antlers and jaw pieces move around the centre of the mask.
@@ -128,15 +129,12 @@ export function wings(g:Ctx,t:number,span:number,blue:boolean) {
       const x=Math.round(span*(1-i*.079))*sign;
       const y=Math.round(span*(Math.sin(t*.23-i*.08)*.43-.34+i*.113));
       const u=Math.round(elbow*(1-i*.085)),v=Math.round(arch*(1-i*.09)+i*.9);
-      line(g,p.v,u-2,v,x,y,5);
-      line(g,i%2 ? p.m : p.s,u-1,v-1,x,y-2,4);
-      line(g,p.G,u,v,x,y-2,2);
-      line(g,p.h,u,v,(x+u)/2,(y+v)/2);
-      if ((t+i*3)%8<3) rect(g,p.w,x+sign*3,y-2,2,2);
+      const width=(11-i*.53)*Math.min(1,span/64);
+      feather(g,blue,u,v,x,y,width);
+      if ((t+i*3)%8<3) rect(g,p.w,x+sign,y-1,1,1);
     }
-    line(g,p.s,0,1,elbow,arch,7);
-    line(g,p.G,0,1,elbow,arch,4);
-    line(g,p.w,0,1,elbow,arch,2);
+    feather(g,blue,0,2,elbow+sign*7,arch,Math.min(15,span*.28));
+    line(g,p.h,0,0,elbow,arch,.67);
   }
 }
 
@@ -222,9 +220,7 @@ export function spirit(g:Ctx,mask:number,t:number,left:number) {
       const x=Math.round(i*2.2*Math.sin(t*.056+i*.12));
       const y=Math.round(18*Math.cos(t*.1+i*.19)+i*.9)-10;
       const r=10-(i>>2);
-      oval(g,storm.v,x,y,r+1,r+1);
-      oval(g,i%3 ? storm.m : storm.G,x,y-1,r,r);
-      rect(g,storm.a,x-1,y-r,4,2);
+      scalePlate(g,x,y,Math.sin(t*.056+i*.12)*.35,r/10);
     }
     if(core&2) wings(g,t,76,frost);
     if(frost) antlers(g,t,rise);

@@ -1,14 +1,29 @@
 import type { Cut } from '../art/combos.ts';
-import { rect, type Ctx } from './pixels.ts';
+import { DETAIL, rect, type Ctx } from './pixels.ts';
 import { blit, spin } from './sheets.ts';
 import type { Pose } from './motion.ts';
 
 const rad = Math.PI / 180;
 
-export function glint(g: Ctx, x: number, y: number, color: string, radius: number): void {
-  rect(g, color, x - radius, y, radius * 2 + 1);
-  rect(g, color, x, y - radius, 1, radius * 2 + 1);
-  rect(g, '#fffde7', x - 1, y - 1, 3, 3);
+// Taper both rays to a single texture pixel. Missile art already draws
+// in texture space, while spell and weapon pivots are in world units.
+export function glint(g: Ctx, x: number, y: number, color: string, radius: number, density = DETAIL): void {
+  const r=Math.max(2,Math.round(radius*density));
+  const arm=Math.round(r*.62), core=Math.min(6,Math.round(r*.32));
+  g.save();
+  g.translate(Math.round(x*density)/density,Math.round(y*density)/density);
+  g.scale(1/density,1/density);
+  rect(g,color,-r,0,2*r+1);
+  rect(g,color,0,-r,1,2*r+1);
+  rect(g,color,-arm,-1,2*arm+1,3);
+  rect(g,color,-1,-arm,3,2*arm+1);
+  for(let i=-core;i<=core;i++) {
+    const w=core-Math.abs(i);
+    rect(g,color,-w-1,i,2*w+3);
+    rect(g,'#fffde7',-w,i,2*w+1);
+  }
+  rect(g,'#ffffff',0,-arm,1,2*arm+1);
+  g.restore();
 }
 
 // Sample a tapered stroke at the same density as the assembled figure.

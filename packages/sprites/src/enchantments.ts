@@ -1,5 +1,6 @@
 import * as C from '../../../shared/constants.ts';
-import { INK, rect, line, oval, type Ctx } from './pixels.ts';
+import { blossom, cloud, crownLeaf, debris, leaf, gatePillar, link, moon, petal, trunk, thread as line } from './spell-art.ts';
+import { rect, oval, type Ctx } from './pixels.ts';
 import { fork, inferno, spire } from './rituals.ts';
 import { wings } from './spirits.ts';
 import { glint } from './trails.ts';
@@ -14,9 +15,7 @@ function tree(g:Ctx,age:number,grow:number) {
   for(const sign of [-1,1]) {
     const x=sign*53;
     const u=sign*43+sway;
-    line(g,INK,x-4,-8,u-4,-h,9);
-    line(g,'#884443',x-3,-8,u-3,-h,7);
-    line(g,'#dda148',x,-8,u,-h,2);
+    trunk(g,x,0,Math.atan2(u-x,h),grow,Math.hypot(u-x,h)/53);
     for(let i=0;i<5;i++) {
       const a=i*.84;
       const v=u+sign*round(21*grow*Math.cos(a));
@@ -24,12 +23,9 @@ function tree(g:Ctx,age:number,grow:number) {
       line(g,'#93463c',u,-h+6,v,y,4);
       line(g,'#edc764',u,-h+6,v,y);
       const r=round((9+2*Math.cos(a+age*.12))*grow);
-      oval(g,'#143340',v,y,r+1,r);
-      oval(g,'#2d9152',v,y-2,r,r-1);
-      oval(g,'#a1cf43',v-2,y-5,round(r*.75),round(r*.45));
-      rect(g,'#fff59b',v-4,y-8,4,2);
+      if(r) crownLeaf(g,v,y,sign*i*.12,r/10);
       const d=(age+i*15)%68;
-      rect(g,i%2 ? '#f5ed62' : '#81ea50',v+round(Math.sin(age*.1+i)*7),y+d,3,2);
+      leaf(g,v+Math.sin(age*.1+i)*7,y+d,d*.12+i,.73);
     }
   }
 }
@@ -39,12 +35,9 @@ function lotus(g:Ctx,age:number,grow:number) {
   for(let i=-4;i<=4;i++) {
     const u=round(Math.sin(i*.39)*39*open);
     const v=-round((25+Math.cos(i*.39)*25)*grow)-12;
-    line(g,'#623d76',-4,-9,u-4,v,8);
-    line(g,'#ec75a4',-3,-11,u-3,v-1,6);
-    line(g,'#ffc6bb',-2,-14,u-1,v-1,3);
-    line(g,pearl,u,v-5,u,v+3,2);
+    petal(g,0,-10,Math.atan2(u,-v-10),grow,Math.hypot(u,v+10)/52);
     const d=(age+i*5+64)%49;
-    rect(g,'#ffb0dd',u+round(7*Math.sin(d*.14)),-23-d,4,2);
+    blossom(g,u+7*Math.sin(d*.14),-23-d,.7*Math.sin(i+d*.18));
   }
   glint(g,0,-59,'#fffe9c',8);
 }
@@ -66,24 +59,28 @@ export function enchantment(g:Ctx,id:number,age:number,facing:number,grow:number
       break;
     case C.SUNBIRD:
       if(age<6) break;
-      for(let j=-1;j<=1;j++) for(let i=0;i<35;i++) {
-        const h=round(Math.sin(t*.21-i*.22+phase)*i*.32+j*(6+i*.34));
-        rect(g,j===0 ? '#ffee7c' : j===1 ? '#f34a30' : '#ffae28',-i*3*facing,round(birdHeight(seed,t))+h,4,4-(i>>4));
+      for(let j=-1;j<=1;j++) {
+        const y=birdHeight(seed,t);
+        let last=y;
+        for(let i=1;i<=35;i++) {
+          const h=y+Math.sin(t*.21-i*.22+phase)*i*.32+j*(6+i*.34);
+          const x=-i*3*facing, w=3.6-i*.09;
+          line(g,j===0 ? '#ffee7c' : j===1 ? '#f34a30' : '#ffae28',x+3*facing,last,x,h,w);
+          line(g,'#fff7b5',x+3*facing,last,x,h,.34);
+          last=h;
+        }
       }
       break;
     case C.CYCLONE: {
       for(let i=-4;i<=4;i++) {
         const y=-79-round(4*Math.sin(i+t*.13+phase));
-        oval(g,'#344584',i*11,y,14,9);
-        oval(g,'#787fdc',i*11,y-4,12,8);
-        oval(g,'#bbc7ff',i*11-2,y-7,9,5);
+        cloud(g,i*11,y,.08*Math.sin(i+t*.1),1-.06*Math.abs(i));
       }
       if(age%18<5) fork(g,age,round(82*sample(seed,Math.floor(age/18))-41),-77,0,-4,sky,seed);
       for(let i=0;i<12;i++) {
         const h=(i*17+t*2)%92;
         const x=round(Math.sin(i+turn(seed,t,.25))*(h*.5+19));
-        rect(g,INK,x-1,-h-1,6,5);
-        rect(g,i%2 ? '#d99456' : '#959ac0',x,-h,4,3);
+        (i%2 ? debris : leaf)(g,x,-h,i+t*.17,.7+.1*(i%4));
       }
       break;
     }
@@ -112,8 +109,7 @@ export function enchantment(g:Ctx,id:number,age:number,facing:number,grow:number
       const fall=Math.max(0,age-64);
       const y=-79+fall*4;
       oval(g,'#775ddf55',0,y,23,23);
-      oval(g,'#ffeda1',0,y,16,16);
-      oval(g,'#53529d',6,y-5,14,14);
+      moon(g,0,y,.07*Math.sin(age*.08+phase));
       glint(g,8,y+12,pearl,6);
       for(let i=-3;i<=3;i++) {
         const u=round(i*28*grow);
@@ -129,10 +125,7 @@ export function enchantment(g:Ctx,id:number,age:number,facing:number,grow:number
       for(let i=0;i<32;i++) {
         const a=i*Math.PI/16+turn(seed,t,.105);
         const x=round(Math.cos(a)*49), y=round(Math.sin(a)*24)-25;
-        oval(g,'#8d443a',x,y,5,3);
-        oval(g,'#ffcf55',x,y,5,2);
-        oval(g,INK,x,y,3,1);
-        rect(g,pearl,x-2,y-2,3);
+        link(g,x,y,Math.atan2(.5*Math.cos(a),-Math.sin(a)));
       }
       break;
     case C.STARFALL: {
@@ -158,8 +151,7 @@ export function enchantment(g:Ctx,id:number,age:number,facing:number,grow:number
       for(const x of [0,facing*265]) {
         for(const sign of [-1,1]) {
           const u=x+sign*9;
-          line(g,'#5e4188',u,-1,u,-52,5);
-          line(g,'#db9dfb',u,-1,u,-52,2);
+          gatePillar(g,u,0);
           line(g,'#ffd772',u,-52,x,-64,3);
           for(let i=0;i<4;i++) rect(g,pearl,u-2,-(i*13+age)%52,7,3);
         }

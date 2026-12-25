@@ -18,6 +18,12 @@ const tiny = new Set<Cut>([
   menagerie.owl,menagerie.owlL,menagerie.owlR,
   menagerie.crab,menagerie.pincerL,menagerie.pincerR,menagerie.feetL,menagerie.feetR,
 ]);
+// These full-size summons use up to 210 screen pixels in height.
+// A half-size mip would already be too small at standard game zoom.
+const summons=new Set<Cut>([
+  menagerie.giant,menagerie.frost,menagerie.magma,menagerie.stag,menagerie.dragon,
+  menagerie.phoenix,menagerie.frostbird,menagerie.eye,menagerie.iceEye,
+]);
 const miniatures = new WeakMap<Cut, HTMLCanvasElement>();
 function miniature(image:CanvasImageSource,cut:Cut) {
   let stamp=miniatures.get(cut);
@@ -69,7 +75,11 @@ export function decoration(g:Ctx, id:keyof typeof menagerie, x:number,y:number,w
   if (!image) return false;
   const smooth=g.imageSmoothingEnabled;
   g.imageSmoothingEnabled=true;
-  g.drawImage(miniature(image,menagerie[id]),x,y,width,height);
+  const cut=menagerie[id];
+  const [u,v,w,h]=cut;
+  if (summons.has(cut))
+    g.drawImage(image,u,v,w,h,x,y,width,height);
+  else g.drawImage(miniature(image,cut),x,y,width,height);
   g.imageSmoothingEnabled=smooth;
   return true;
 }

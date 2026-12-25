@@ -1,7 +1,8 @@
 import * as C from '../../../shared/constants.ts';
 import { fissuresFor, phaseOf, sample, spinOf, turn } from './casting.ts';
 import { band, burst, jewel, spiral } from './runes.ts';
-import { INK, rect, line, oval, type Ctx } from './pixels.ts';
+import { spike, thread as line } from './spell-art.ts';
+import { DETAIL, INK, rect, oval, type Ctx } from './pixels.ts';
 import { spirit } from './spirits.ts';
 import { spikeHeight } from './spell-flow.ts';
 import { glint } from './trails.ts';
@@ -23,14 +24,18 @@ export function seal(g:Ctx,mask:number,t:number,r:number,ratio:number,left=1,see
     const a=phase+i*tau/96;
     const x=round(r*Math.cos(a)),y=round(r*ratio*Math.sin(a));
     if(i%8===7) continue;
-    rect(g,INK,x-1,y-1,4,3);
-    rect(g,i<96*left ? color : '#695877',x,y,i%4?2:3,i%4?1:2);
+    const c=i<96*left ? color : '#695877';
+    const dx=Math.cos(a),dy=ratio*Math.sin(a);
+    const tick=i%4===0 ? 3 : 1;
+    line(g,INK,x-dx-1,y-dy-1,x+tick*dx-1,y+tick*dy-1,2);
+    line(g,c,x-dx-.33,y-dy-.33,x+tick*dx-.33,y+tick*dy-.33,.67);
+    if(i%4===0) rect(g,ivory,x-.33,y-.33,.67,.67);
   }
   for(let i=0;i<8;i++) {
     const a=i*tau/8-turn(seed,t,.019);
     const x=round(r*.77*Math.cos(a)), y=round(r*.77*ratio*Math.sin(a));
     const u=round(r*.77*Math.cos(a+tau/4)), v=round(r*.77*ratio*Math.sin(a+tau/4));
-    line(g,color+'88',x,y,u,v);
+    line(g,color+'48',x,y,u,v,.67);
     if(i%2) continue;
     const k=i>>1;
     jewel(g,x,y,k,!!(mask&(1<<k)));
@@ -54,46 +59,33 @@ export function invite(g:Ctx,mask:number,left:number,seed=0) {
 }
 
 export function spire(g:Ctx,x:number,y:number,h:number,dir:number,ice:boolean) {
-  if(h<2) return;
-  const width=Math.min(11,Math.ceil(h*.23));
-  const edge=ice?'#cdffff':'#ffd070', side=ice?'#658cea':'#78403b';
-  for(let j=0;j<h;j++) {
-    const n=Math.ceil(width*(1-j/h)),u=x+round(j*dir*.24);
-    rect(g,ice?'#333894':'#482944',u-n-1,y-j,n*2+2);
-    rect(g,side,u-n,y-j,n*2);
-    rect(g,ice?'#70edff':'#b37641',u-n,y-j,n);
-    const ridge=round(n*(.33+.23*Math.sin(j*.14+x)));
-    rect(g,ice?'#97ffff':'#e5a84e',u-ridge,y-j,Math.max(1,ridge));
-    if(j%13<3) rect(g,ice?'#899dfa':'#562638',u+1,y-j,Math.max(1,n-2));
-    if(j>h*.55 || j%7===0) rect(g,edge,u-n,y-j,2);
-  }
-  for(let i=-1;i<=1;i++) {
-    const u=x+i*width;
-    oval(g,ice?'#4e6bca':'#59273b',u,y,5,3);
-    oval(g,ice?'#83feff':'#bc7544',u-1,y-2,3,2);
-    rect(g,edge,u-3,y-3,3);
-  }
-  rect(g,ivory,x+round(h*dir*.24)-1,y-h,3,2);
+  spike(g,ice?'ice':'stone',x,y,Math.min(11,h*.23),h,dir*.24);
 }
 
 export function inferno(g:Ctx,t:number,x:number,y:number,height:number,steam=false) {
-  const h=round(height);
-  if(h<2) return;
+  if(height<2) return;
+  const h=round(height*DETAIL);
+  g.save();
+  g.translate(x,y);
+  g.scale(1/DETAIL,1/DETAIL);
   const palette=steam ? ['#6c86bf','#a6deff','#c3fcff',ivory] : ['#ae1748','#ff5821','#ffbe27',ivory];
   for(let j=-1;j<=1;j++) {
-    const u=x+j*8, l=round(h*(j ? .62+.17*Math.sin(j+t*.35+x) : 1));
-    for(let i=0;i<l;i+=2) {
+    const u=j*8*DETAIL, l=round(h*(j ? .62+.17*Math.sin(j+t*.35+x) : 1));
+    for(let i=0;i<l;i++) {
       const k=i/l;
-      const dx=round(k*(7*Math.sin(t*.28+u*.36+i*.14)+4*j));
-      const r=round((1-k)*(j ? 6 : 9))+1;
-      rect(g,palette[0],u+dx-r,y-i-1,r*2+1,2);
-      rect(g,palette[1],u+dx-r+1,y-i-1,r*2-1,2);
-      if(r>2) rect(g,palette[2],u+dx-r+2,y-i-1,r*2-4,2);
-      if(k<.48) rect(g,palette[3],u+dx-1,y-i-1,3,2);
+      const wave=Math.sin(t*.28+(x+j*8)*.36+i*.14/DETAIL);
+      const dx=round(k*(7*wave+4*j)*DETAIL);
+      const r=round((1-k)*(j ? 6 : 9)*DETAIL)+1;
+      rect(g,palette[0],u+dx-r,-i,r*2+1);
+      if(r>2) rect(g,palette[1],u+dx-r+2,-i,r*2-3);
+      if(r>6) rect(g,palette[2],u+dx-r+5,-i,r*2-10);
+      if(k<.48) rect(g,palette[3],u+dx-4,-i,round(10-.7*k*10));
+      if(k>.4 && wave>.58) rect(g,palette[2],u+dx-r-3,-i,2);
     }
-    const b=(t*2+u+87)%23;
-    rect(g,palette[2],u+round(Math.sin(t*.2+j)*6),y-l-b,2,b<14 ? 4 : 2);
+    const b=(t*2+x+j*8+87)%23;
+    rect(g,palette[2],u+round(Math.sin(t*.2+j)*6*DETAIL),-l-b*DETAIL,4,b<14 ? 10 : 4);
   }
+  g.restore();
 }
 
 // A bolt forks at two scales. Its main bends persist for three ticks,
@@ -123,7 +115,7 @@ export function fork(g:Ctx,t:number,x:number,y:number,u:number,v:number,c:string
         ex=bx;ey=by;
       }
     }
-    line(g,c+'54',a-3,b-3,p-3,q-3,7);
+    line(g,c+'19',a-3,b-3,p-3,q-3,7);
     line(g,c,a-1,b-1,p-1,q-1,3);
     line(g,'#ffffff',a,b,p,q,i%6===1 ? 2 : 1);
     a=p;b=q;

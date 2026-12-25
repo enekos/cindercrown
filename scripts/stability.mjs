@@ -10,6 +10,10 @@ const { outputFiles } = await build({
   stdin: { resolveDir: process.cwd(), contents: `
     export * as C from './shared/constants.ts';
     export { drawFigure, drawCrab, drawWisp, drawMount, lookOf, HEROES, DETAIL, preloadSheets } from '@cindercrown/sprites';
+    export { sorcery, seal, discharge } from '@cindercrown/sprites';
+    export { rivalArmor, rivalWeapon } from './packages/sprites/src/rivals.ts';
+    export { spire, inferno } from './packages/sprites/src/rituals.ts';
+    export { wings } from './packages/sprites/src/spirits.ts';
     export { cycleTicks, costumeTexture } from '@cindercrown/sprites/sheets';
   ` },
   define: { SPRITE_SHEETS: JSON.stringify(spriteSheets()) },
@@ -28,6 +32,60 @@ try {
       if (!art.costumeTexture(key)) throw Error('Missing '+key);
     }
   },embedded);
+  // A low-resolution sprite enlarged with nearest-neighbour can have
+  // perfect sharpness but no internal colour breaks between whole world
+  // units. Count those breaks at native scale, excluding the silhouette.
+  const coarse=await page.evaluate(()=>{
+    const {C,DETAIL}=art;
+    const canvas=document.createElement('canvas');
+    const size=canvas.width=canvas.height=540;
+    const g=canvas.getContext('2d',{willReadFrequently:true});
+    const failures=[];
+    function check(name,paint,zoom=DETAIL,minimum=.085) {
+      g.resetTransform();
+      g.clearRect(0,0,size,size);
+      g.setTransform(zoom,0,0,zoom,size/2,size/2);
+      g.imageSmoothingEnabled=false;
+      g.save();
+      paint();
+      g.restore();
+      const {data}=g.getImageData(0,0,size,size);
+      let fine=0,area=0;
+      for(let i=size+1;i<size*size;i++) {
+        const p=4*i;
+        if(data[p+3]<210) continue;
+        area++;
+        for(const stride of [1,size]) {
+          if(Math.floor(i/stride)%zoom===0) continue;
+          const q=p-4*stride;
+          if(data[q+3]<210) continue;
+          const delta=Math.abs(data[p]-data[q])+Math.abs(data[p+1]-data[q+1])+Math.abs(data[p+2]-data[q+2]);
+          if(delta>=95) fine++;
+        }
+      }
+      if(!area || fine<area*minimum) failures.push({name,fine,area});
+    }
+    for(const kind of [C.K_KEGKICKER,C.K_RIMECALLER,C.K_BINDER,C.K_IRONBACK]) {
+      const foe={kind,t:9};
+      check('armor '+kind,()=>art.rivalArmor(g,foe,false),4,.23);
+      check('weapon '+kind,()=>art.rivalWeapon(g,foe),4,.16);
+    }
+    check('wings',()=>art.wings(g,13,75,false));
+    check('seal',()=>art.seal(g,15,12,52,1));
+    check('ice',()=>art.spire(g,0,0,55,.7,true));
+    check('rock',()=>art.spire(g,0,0,55,-1,false));
+    check('fire',()=>art.inferno(g,7,0,0,55));
+    for(const hero of [C.CLS_WARDEN,C.CLS_RIME])
+      check('charged strike '+hero,()=>art.discharge(g,hero,C.RELEASE_HIT+2));
+    for(let id=C.OAK_WARD;id<=C.WINTER_STAR;id++) {
+      const age=id===C.STARFALL ? 15 : 29;
+      check(C.SPELL_NAMES[id],()=>{
+        for(const back of [true,false]) art.sorcery(g,id,C.SPELL_TICKS[id]-age,1,back,39);
+      });
+    }
+    return failures;
+  });
+  assert.deepEqual(coarse,[],'missing or low-density sprite details: '+JSON.stringify(coarse));
   const result = await page.evaluate(() => {
     const { C, DETAIL }=art;
     const cases=[];

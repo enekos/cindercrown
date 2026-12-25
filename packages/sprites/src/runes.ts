@@ -1,4 +1,6 @@
-import { INK, line, oval, pixels, rect, type Ctx } from './pixels.ts';
+import { fill, path } from '../art/ink.ts';
+import { tile, thread as line } from './spell-art.ts';
+import { DETAIL, INK, line as stroke, oval, rect, type Ctx } from './pixels.ts';
 import { ELEMENT_COLORS } from './heroes.ts';
 import { phaseOf, sample, spinOf } from './casting.ts';
 
@@ -8,50 +10,45 @@ const tau=2*Math.PI;
 
 // Leaf, flame, fork and cut ice. The same small enamel inlays mark the
 // spell boundary, the co-op sockets and the debris thrown off at impact.
-const symbols=[
-  `......gg.
-   ...gggvg.
-   ..ggvvvg.
-   .gvvvvg..
-   .gvvggg..
-   .gvg.g...
-   .gggg....
-   g........`,
-  `....g....
-   ...gg....
-   ..ggvg...
-   .ggvvg.g.
-   .gvvgggg.
-   .gvvvvg..
-   ..gwwg...
-   ...gg....`,
-  `....ggg..
-   ...ggg...
-   ..gwg....
-   .ggggggg.
-   ....gwg..
-   ...ggg...
-   ..gg.....
-   .g.......`,
-  `....g....
-   ...gwg...
-   ..gwgvg..
-   .gwggvvg.
-   ..ggvvg..
-   ...gvg...
-   ....g....
-   ....g....`,
-].map((art,i)=>pixels({g:ELEMENT_COLORS[i],w:ivory,v:['#4aa454','#ffce46','#6a51bd','#397fce'][i]},art));
+const symbols=ELEMENT_COLORS.map((c,i)=>tile(27,27,13,13,g=>{
+  if(i===0) {
+    fill(g,'#388254',-9,7,-10,0,-6,-6,10,-11,8,2,2,8);
+    fill(g,c,-9,4,-8,-1,-4,-6,9,-10,5,0,-3,6);
+    path(g,ivory,-10,11,0,-1,8,-9);
+    path(g,'#286246',-5,-3,-5,4,4,3);
+  } else if(i===1) {
+    fill(g,'#bb2932',-10,3,-7,-5,-5,-1,1,-12,6,-3,9,-6,10,4,6,9,-5,10);
+    fill(g,c,-8,3,-5,1,1,-9,4,1,8,-2,7,5,3,9,-5,8);
+    fill(g,'#ffb32f',-5,6,-4,2,-2,4,2,-5,5,5,1,9);
+    fill(g,ivory,-2,7,1,1,3,6,1,9);
+  } else if(i===2) {
+    fill(g,'#6539ad',-2,-10,8,-10,2,-2,11,-2,-6,12,-2,2,-10,2);
+    fill(g,c,-2,-10,7,-11,0,-1,9,-1,-6,12,0,1,-9,1);
+    path(g,ivory,4,-10,-4,0,5,0,-4,9);
+  } else {
+    fill(g,'#3774bf',0,-12,9,0,0,12,-9,0);
+    fill(g,c,0,-11,6,0,0,9,-6,0);
+    fill(g,'#528fdd',0,-10,5,0,0,5);
+    path(g,ivory,0,-10,-5,0,0,2,6,0);
+    stroke(g,ivory,0,-9,0,9);
+  }
+}));
 
 export function jewel(g:Ctx,x:number,y:number,element:number,lit:boolean) {
-  oval(g,INK,x,y,6,6);
+  g.save();
+  g.translate(x,y);
+  g.scale(1/DETAIL,1/DETAIL);
+  oval(g,INK,0,0,18,18);
   for(const d of [-1,1]) {
     const c=lit ? d<0 ? '#fff1aa' : '#dd913d' : '#7b6282';
-    line(g,c,x-6,y,x,y+d*6);
-    line(g,c,x+6,y,x,y+d*6);
+    path(g,c,-19,0,0,d*19,19,0);
+    path(g,c,-16,0,0,d*16,16,0);
+    stroke(g,c,-4,d*16,4,d*16);
+    rect(g,lit ? ivory : c,d*16-1,-1,3,3);
   }
-  if(lit) g.drawImage(symbols[element],x-4,y-4);
-  else rect(g,'#81678a',x-1,y-1,3,3);
+  if(lit) symbols[element](g,0,0,0,DETAIL);
+  else fill(g,'#81678a',-3,0,0,-4,3,0,0,4);
+  g.restore();
 }
 
 // Inked arcs taper to a point. Use a single pixel grid for all elements,
@@ -59,10 +56,10 @@ export function jewel(g:Ctx,x:number,y:number,element:number,lit:boolean) {
 export function band(g:Ctx,c:string,r:number,ratio:number,start:number,span:number,parts:number) {
   for(let i=0;i<parts;i++) {
     const a=start+i*tau/parts;
-    let x=round(cos(a)*r),y=round(sin(a)*r*ratio);
+    let x=cos(a)*r,y=sin(a)*r*ratio;
     for(let j=1;j<=6;j++) {
       const t=a+span*j/6;
-      const u=round(cos(t)*r),v=round(sin(t)*r*ratio);
+      const u=cos(t)*r,v=sin(t)*r*ratio;
       if(j<5) line(g,INK,x,y+1,u,v+1);
       line(g,j===1 ? ivory : c,x,y,u,v);
       x=u;y=v;
@@ -91,7 +88,7 @@ export function burst(g:Ctx,mask:number,seed:number,t:number,radius:number) {
       line(g,c+'bf',x-dx,y+dy,x,y,2);
       line(g,ivory,x-dx/2,y+dy/2,x,y);
     }
-    if(i%3===0 && f<.72) g.drawImage(symbols[el],x-4,y-4);
+    if(i%3===0 && f<.72) symbols[el](g,x,y);
     else rect(g,f<.4 ? ivory : c,x,y,2,2);
   }
 }
@@ -110,7 +107,7 @@ export function spiral(g:Ctx,seed:number,t:number,r:number,i:number) {
       if(k<9 && f>k) line(g,k>4 ? c+'91' : c,x,y,u,v,k<3 ? 2 : 1);
       x=u;y=v;
     }
-    if(f>4 && f<42) g.drawImage(symbols[i],x-4,y-4);
+    if(f>4 && f<42) symbols[i](g,x,y);
     else rect(g,ivory,x,y,2,2);
   }
 }
