@@ -38,6 +38,10 @@ export const K_WISP = 13;
 export const K_BOMBER = 14;
 export const K_HOUND = 15;
 export const K_PROP = 16;
+export const K_KEGKICKER = 17;
+export const K_RIMECALLER = 18;
+export const K_BINDER = 19;
+export const K_IRONBACK = 20;
 
 export const PROP_BARREL = 0;
 export const PROP_CRATE = 1;
@@ -288,6 +292,10 @@ export const FOE: Record<number, FoeStats> = {
   [K_SHIELD]: { hp: 70, speed: 0.6, dmg: 10, reach: 28, windup: 24, cooldown: 80, score: 300, heavy: false },
   [K_HEXER]: { hp: 40, speed: 0.8, dmg: 12, reach: 240, windup: 30, cooldown: 170, score: 350, heavy: false },
   [K_WISP]: { hp: 12, speed: 1.6, dmg: 5, reach: 14, windup: 0, cooldown: 80, score: 80, heavy: false },
+  [K_KEGKICKER]: { hp: 38, speed: 1.28, dmg: 7, reach: 23, windup: 32, cooldown: 76, score: 230, heavy: false },
+  [K_RIMECALLER]: { hp: 42, speed: .92, dmg: 8, reach: 29, windup: 52, cooldown: 112, score: 350, heavy: false },
+  [K_BINDER]: { hp: 48, speed: 1.32, dmg: 8, reach: 30, windup: 30, cooldown: 66, score: 290, heavy: false },
+  [K_IRONBACK]: { hp: 86, speed: .93, dmg: 13, reach: 30, windup: 42, cooldown: 92, score: 390, heavy: true },
   [K_BOMBER]: { hp: 26, speed: 1.5, dmg: 22, reach: 24, windup: 34, cooldown: 0, score: 200, heavy: false },
 };
 
@@ -321,8 +329,8 @@ export const STAGES: StageDef[] = [
     ],
     waves: [
       { x: 620, foes: [[H, 1, 20], [H, 1, 60], [H, -1, 40]] },
-      { x: 1040, foes: [[H, 1, 15], [R, 1, 45], [H, -1, 70]], flank: [160, [A, 1, 30]], crab: true },
-      { x: 1500, foes: [[R, 1, 40, K_RAM], [H, 1, 70], [H, -1, 20], [B, 1, 50], [M, -1, 60]] },
+      { x: 1040, foes: [[K_KEGKICKER, 1, 52], [R, 1, 45], [H, -1, 70]], flank: [160, [A, 1, 30]], crab: true },
+      { x: 1500, foes: [[K_BINDER, 1, 40, K_RAM], [H, 1, 70], [H, -1, 20], [B, 1, 50], [M, -1, 60]] },
       { x: 2100, foes: [[K_BOSS, 1, 43], [H, -1, 20], [H, -1, 66]], crab: true },
     ],
   },
@@ -337,9 +345,9 @@ export const STAGES: StageDef[] = [
       [1990, 40, PROP_BLOOM], [2050, 30, PROP_CHEST], [2110, 62, PROP_URN], [2210, 42, PROP_CRYSTAL], [2260, 61, PROP_BLOOM],
     ],
     waves: [
-      { x: 600, foes: [[W, 1, 20], [W, 1, 60], [W, -1, 40], [H, 1, 43], [H, -1, 70]] },
-      { x: 1080, foes: [[A, 1, 20], [A, 1, 66], [R, -1, 30], [R, 1, 50], [M, -1, 60]], crab: true },
-      { x: 1560, foes: [[R, 1, 43, K_TOAD], [W, -1, 20], [W, 1, 70], [H, 1, 60]], flank: [180, [M, 1, 30], [M, -1, 55]] },
+      { x: 600, foes: [[W, 1, 20], [W, 1, 60], [W, -1, 40], [K_RIMECALLER, 1, 43], [H, -1, 70]] },
+      { x: 1080, foes: [[A, 1, 20], [A, 1, 66], [R, -1, 30], [K_KEGKICKER, 1, 50], [M, -1, 60]], crab: true },
+      { x: 1560, foes: [[K_BINDER, 1, 43, K_TOAD], [W, -1, 20], [W, 1, 70], [H, 1, 60]], flank: [180, [M, 1, 30], [M, -1, 55]] },
       { x: 1960, foes: [[B, 1, 43], [A, -1, 20], [A, 1, 70]], flank: [145, [W, 1, 30], [W, -1, 60], [W, 1, 50]], crab: true },
       { x: 2300, foes: [[K_BOSS, 1, 43], [H, -1, 25], [H, -1, 62]] },
     ],
@@ -355,10 +363,10 @@ export const STAGES: StageDef[] = [
       [2090, 62, PROP_BARRIER], [2200, 22, PROP_CHEST], [2290, 52, PROP_CANNON], [2350, 21, PROP_SAW], [2410, 50, PROP_KEG],
     ],
     waves: [
-      { x: 600, foes: [[S, 1, 60], [S, 1, 30], [R, -1, 45], [R, -1, 70]] },
+      { x: 600, foes: [[S, 1, 60], [K_IRONBACK, 1, 66], [R, -1, 45], [R, -1, 70]] },
       { x: 1100, foes: [[B, 1, 40], [A, 1, 15], [A, 1, 70]], flank: [186, [R, -1, 50, K_RAM]], crab: true },
-      { x: 1620, foes: [[S, -1, 30], [S, 1, 60], [B, 1, 20], [R, -1, 70], [A, 1, 43], [R, 1, 43]] },
-      { x: 2040, foes: [[R, 1, 30, K_RAM], [M, 1, 50], [M, 1, 75], [H, -1, 20]], flank: [198, [R, -1, 60, K_RAM]], crab: true },
+      { x: 1620, foes: [[S, -1, 30], [S, 1, 60], [B, 1, 20], [R, -1, 70], [A, 1, 43], [K_KEGKICKER, 1, 34]] },
+      { x: 2040, foes: [[K_BINDER, 1, 30, K_RAM], [M, 1, 50], [M, 1, 75], [H, -1, 20]], flank: [198, [R, -1, 60, K_RAM]], crab: true },
       { x: 2500, foes: [[K_BOSS, 1, 43], [S, -1, 25], [S, -1, 62]] },
     ],
   },
@@ -373,9 +381,9 @@ export const STAGES: StageDef[] = [
       [2210, 68, PROP_BARRIER], [2300, 29, PROP_CHEST], [2380, 68, PROP_SENTRY], [2460, 33, PROP_CRYSTAL],
     ],
     waves: [
-      { x: 560, foes: [[X, 1, 43], [H, 1, 20], [H, 1, 66], [H, -1, 43], [W, -1, 20], [W, 1, 60]] },
-      { x: 1100, foes: [[B, 1, 30], [B, -1, 60], [A, 1, 15], [A, 1, 72], [X, -1, 20]], crab: true },
-      { x: 1640, foes: [[S, 1, 20], [S, -1, 66], [W, 1, 30], [W, -1, 50], [W, 1, 70]], flank: [150, [R, 1, 43, K_HOUND]] },
+      { x: 560, foes: [[K_RIMECALLER, 1, 43], [H, 1, 20], [H, 1, 66], [H, -1, 43], [W, -1, 20], [W, 1, 60]] },
+      { x: 1100, foes: [[B, 1, 30], [K_IRONBACK, -1, 60], [A, 1, 15], [A, 1, 72], [X, -1, 20]], crab: true },
+      { x: 1640, foes: [[S, 1, 20], [K_KEGKICKER, -1, 43], [W, 1, 30], [W, -1, 50], [W, 1, 70]], flank: [150, [R, 1, 43, K_HOUND]] },
       { x: 2140, foes: [[X, 1, 20], [X, -1, 66], [B, 1, 43], [R, 1, 75], [R, -1, 15]], flank: [210, [M, -1, 30], [M, 1, 60]], crab: true },
       { x: 2600, foes: [[K_BOSS, 1, 43], [X, -1, 43]] },
     ],
@@ -391,10 +399,10 @@ export const STAGES: StageDef[] = [
       [2290, 53, PROP_BELL], [2400, 16, PROP_PYLON], [2400, 66, PROP_PYLON], [2500, 43, PROP_BLOOM], [2600, 18, PROP_VENT], [2700, 64, PROP_CRYSTAL],
     ],
     waves: [
-      { x: 560, foes: [[B, 1, 43], [S, 1, 15], [S, 1, 70], [A, -1, 30], [A, -1, 60]] },
-      { x: 1160, foes: [[R, 1, 43, K_TOAD], [R, -1, 43, K_RAM], [R, 1, 20, K_HOUND], [X, -1, 70], [H, 1, 70]], crab: true },
-      { x: 1700, foes: [[B, 1, 25], [B, -1, 60], [W, -1, 43], [W, 1, 15], [W, 1, 75]], flank: [180, [M, 1, 60], [M, -1, 25], [M, 1, 43]] },
-      { x: 2240, foes: [[S, 1, 30], [S, -1, 56], [X, 1, 15], [X, -1, 72], [B, 1, 43]], flank: [210, [A, 1, 72], [A, -1, 15]], crab: true },
+      { x: 560, foes: [[K_IRONBACK, 1, 43], [S, 1, 15], [S, 1, 70], [A, -1, 30], [A, -1, 60]] },
+      { x: 1160, foes: [[R, 1, 43, K_TOAD], [R, -1, 43, K_RAM], [K_BINDER, 1, 20, K_HOUND], [X, -1, 70], [H, 1, 70]], crab: true },
+      { x: 1700, foes: [[K_KEGKICKER, 1, 30], [B, -1, 60], [W, -1, 43], [W, 1, 15], [W, 1, 75]], flank: [180, [M, 1, 60], [M, -1, 25], [M, 1, 43]] },
+      { x: 2240, foes: [[S, 1, 30], [S, -1, 56], [X, 1, 15], [K_RIMECALLER, -1, 72], [B, 1, 43]], flank: [210, [A, 1, 72], [A, -1, 15]], crab: true },
       { x: 2800, foes: [[K_BOSS, 1, 43], [B, -1, 43]] },
     ],
   },
@@ -409,9 +417,9 @@ export const STAGES: StageDef[] = [
       [1800, 23, PROP_BELL], [1875, 65, PROP_CHEST], [1960, 18, PROP_CANNON], [2050, 56, PROP_BARREL], [2140, 30, PROP_KEG],
     ],
     waves: [
-      { x: 590, foes: [[A, 1, 23], [R, 1, 27], [R, -1, 65]], flank: [145, [M, 1, 50]] },
-      { x: 1030, foes: [[B, 1, 43], [H, 1, 23], [H, 1, 65], [A, -1, 44]], crab: true },
-      { x: 1450, foes: [[R, -1, 44, K_TOAD], [A, 1, 22], [A, 1, 64]], flank: [174, [R, -1, 19], [R, 1, 46]] },
+      { x: 590, foes: [[A, 1, 23], [K_IRONBACK, 1, 19], [R, -1, 65]], flank: [145, [M, 1, 50]] },
+      { x: 1030, foes: [[B, 1, 43], [K_KEGKICKER, 1, 24], [H, 1, 65], [A, -1, 44]], crab: true },
+      { x: 1450, foes: [[K_BINDER, -1, 44, K_TOAD], [A, 1, 22], [A, 1, 64]], flank: [174, [R, -1, 19], [R, 1, 46]] },
       { x: 1800, foes: [[S, 1, 28], [R, -1, 64], [M, 1, 43], [M, 1, 66]], crab: true },
       { x: 2220, foes: [[K_BOSS, 1, 43], [R, -1, 28], [A, 1, 69]] },
     ],
@@ -429,10 +437,10 @@ export const STAGES: StageDef[] = [
       [2470, 34, PROP_CRYSTAL], [2590, 68, PROP_URN],
     ],
     waves: [
-      { x: 600, foes: [[X, 1, 43], [S, 1, 20], [S, 1, 66], [W, -1, 28], [W, -1, 62]] },
-      { x: 1110, foes: [[B, -1, 36], [R, 1, 22, K_HOUND], [R, 1, 67]], flank: [158, [A, -1, 20], [A, 1, 69]], crab: true },
+      { x: 600, foes: [[K_RIMECALLER, 1, 43], [S, 1, 20], [S, 1, 66], [W, -1, 28], [W, -1, 62]] },
+      { x: 1110, foes: [[B, -1, 36], [K_BINDER, 1, 22, K_HOUND], [R, 1, 67]], flank: [158, [A, -1, 20], [A, 1, 69]], crab: true },
       { x: 1650, foes: [[X, -1, 66], [X, 1, 24], [R, 1, 43], [M, -1, 18]], flank: [190, [W, 1, 28], [W, -1, 59], [W, 1, 43]] },
-      { x: 2190, foes: [[B, 1, 43], [S, -1, 29], [S, -1, 65], [A, 1, 20]], flank: [180, [R, 1, 58, K_RAM]], crab: true },
+      { x: 2190, foes: [[K_IRONBACK, 1, 68], [S, -1, 29], [S, -1, 65], [A, 1, 20]], flank: [180, [R, 1, 58, K_RAM]], crab: true },
       { x: 2680, foes: [[K_BOSS, 1, 43], [W, -1, 18], [W, -1, 68], [X, 1, 27]] },
     ],
   },
@@ -448,11 +456,11 @@ export const STAGES: StageDef[] = [
       [2274,16,PROP_URN], [2438,64,PROP_VENT], [2550,27,PROP_KEG], [2660,68,PROP_CHEST],
     ],
     waves: [
-      { x: 570, foes: [[A,1,16],[R,1,60,K_HOUND],[H,-1,42]], flank:[160,[R,-1,72]] },
+      { x: 570, foes: [[A,1,16],[K_BINDER,1,60,K_HOUND],[H,-1,42]], flank:[160,[R,-1,72]] },
       { x: 980, foes: [[S,1,42],[A,1,22],[M,-1,68],[H,-1,36]], crab:true },
-      { x: 1390, foes: [[R,1,25,K_RAM],[R,-1,65],[A,1,43]], flank:[185,[M,1,66],[H,-1,29]] },
+      { x: 1390, foes: [[R,1,25,K_RAM],[R,-1,65],[K_KEGKICKER,1,30]], flank:[185,[M,1,66],[H,-1,29]] },
       { x: 1830, foes: [[B,1,44],[R,-1,22],[A,1,71],[A,-1,52]], crab:true },
-      { x: 2260, foes: [[S,1,18],[S,-1,66],[R,1,38],[H,-1,54]], flank:[155,[R,1,38,K_HOUND]] },
+      { x: 2260, foes: [[S,1,18],[S,-1,66],[R,1,38],[K_RIMECALLER,-1,54]], flank:[155,[R,1,38,K_HOUND]] },
       { x: 2720, foes: [[K_BOSS,1,43],[A,-1,68],[R,1,24]] },
     ],
   },
@@ -468,10 +476,10 @@ export const STAGES: StageDef[] = [
       [2350,66,PROP_CANNON], [2450,62,PROP_CRYSTAL], [2570,21,PROP_SAW], [2705,60,PROP_CHEST], [2820,28,PROP_BARREL],
     ],
     waves: [
-      { x: 600, foes: [[B,1,52],[H,-1,22],[W,1,62],[W,-1,43]] },
+      { x: 600, foes: [[B,1,52],[K_RIMECALLER,-1,22],[W,1,62],[W,-1,43]] },
       { x: 1050, foes: [[X,1,19],[R,-1,64,K_TOAD],[H,1,40]], flank:[155,[W,-1,17],[W,1,70]] },
-      { x: 1510, foes: [[S,1,24],[B,-1,60],[M,1,45],[A,-1,22]], crab:true },
-      { x: 1960, foes: [[M,-1,20],[B,1,67],[H,-1,47],[M,1,22]], flank:[180,[R,1,57,K_RAM]] },
+      { x: 1510, foes: [[S,1,24],[K_IRONBACK,-1,23],[M,1,45],[A,-1,22]], crab:true },
+      { x: 1960, foes: [[M,-1,20],[B,1,67],[H,-1,47],[K_RIMECALLER,1,36]], flank:[180,[R,1,57,K_RAM]] },
       { x: 2410, foes: [[X,1,63],[X,-1,23],[S,1,46],[W,-1,40]], flank:[210,[M,-1,18]], crab:true },
       { x: 2880, foes: [[K_BOSS,1,45],[H,1,30],[M,-1,62]] },
     ],
@@ -489,11 +497,11 @@ export const STAGES: StageDef[] = [
       [2780,26,PROP_BLOOM], [2880,65,PROP_CHEST], [2990,23,PROP_CRYSTAL],
     ],
     waves: [
-      { x: 610, foes: [[S,1,45],[A,1,62],[R,-1,20],[W,-1,55]], flank:[140,[W,-1,20],[W,1,68]] },
-      { x: 1100, foes: [[R,1,18,K_HOUND],[R,-1,66,K_HOUND],[X,1,45],[H,-1,44]], crab:true },
-      { x: 1580, foes: [[B,1,36],[H,-1,60],[X,1,68],[H,1,22]], flank:[166,[A,-1,20],[A,1,60]] },
+      { x: 610, foes: [[K_IRONBACK,1,26],[A,1,62],[R,-1,20],[W,-1,55]], flank:[140,[W,-1,20],[W,1,68]] },
+      { x: 1100, foes: [[K_BINDER,1,18,K_HOUND],[R,-1,66,K_HOUND],[X,1,45],[H,-1,44]], crab:true },
+      { x: 1580, foes: [[K_IRONBACK,1,23],[H,-1,60],[X,1,68],[H,1,22]], flank:[166,[A,-1,20],[A,1,60]] },
       { x: 2050, foes: [[X,-1,23],[A,1,70],[R,1,42,K_RAM],[M,-1,62],[W,1,30]] },
-      { x: 2550, foes: [[S,1,24],[S,-1,60],[X,1,50],[W,-1,20],[W,1,68]], flank:[195,[R,1,52,K_TOAD]], crab:true },
+      { x: 2550, foes: [[S,1,24],[S,-1,60],[K_RIMECALLER,1,50],[W,-1,20],[W,1,68]], flank:[195,[R,1,52,K_TOAD]], crab:true },
       { x: 3060, foes: [[K_BOSS,1,43],[W,1,22],[W,-1,60],[S,-1,22]] },
     ],
   },

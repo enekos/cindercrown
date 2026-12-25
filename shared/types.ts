@@ -37,7 +37,7 @@ export interface Actor {
   run: number;
   lastHit: number; // slot of the last hero to damage this actor, or -1
   frz: number; // frozen ticks left
-  sp: number; // boss special-attack timer or loose mount's stampede timer
+  sp: number; // boss/loose mount timer or rival's linked actor id
 }
 
 export const ACTOR_SCHEMA: Schema = [
@@ -121,6 +121,8 @@ export interface Revenant {
 export const REVENANT_SCHEMA: Schema = [['cls', 'u8'], ['style', 'u8'], ['flasks', 'u8']];
 
 export interface State {
+  practiceSpell?: number; // local spell trial, never part of a save or room
+  practiceFoe?: number; // isolated local sparring, never sent to rooms
   tick: number;
   rng: number;
   route: number; // original run seed

@@ -2,6 +2,9 @@ import * as C from '../../../shared/constants.ts';
 import { fill, path } from '../art/ink.ts';
 import { DETAIL, INK, line, makeCanvas, oval, rect, type Ctx } from './pixels.ts';
 import { enchantment } from './enchantments.ts';
+import { birdHeight, kiteHeight, meteor, phaseOf, sample, spinOf, turn } from './casting.ts';
+import { band, burst, jewel } from './runes.ts';
+import { fork } from './rituals.ts';
 import { glint } from './trails.ts';
 
 // The orbiting pieces are immutable. Paint them once on the same
@@ -66,33 +69,76 @@ function primary() {
 const gem=crystal(), bark=ward(), bird=plumage(), feather=primary();
 const drawGem=(g:Ctx,x:number,y:number)=>g.drawImage(gem,x,y,8,11);
 
-function orbit(g: Ctx, t: number, radius: number, n: number, c: string) {
-  for (let i=0;i<n;i++) {
-    const angle = i*2*Math.PI/n + t*.035;
-    const x = Math.round(radius*Math.cos(angle)), y = Math.round(radius*.5*Math.sin(angle));
-    rect(g,INK,x-1,y-1,4,3);
-    rect(g,i%4===0 ? '#ffffff' : c,x,y,2);
+function orbit(g:Ctx,seed:number,t:number,radius:number,n:number,c:string) {
+  if(radius<2) return;
+  const a=turn(seed,t,.035);
+  const lobes=n>=40 ? 8 : 6;
+  band(g,c,radius,.5,a,4.8/lobes,lobes);
+  for(let i=0;i<lobes;i++) {
+    const theta=a+(i*2*Math.PI-.72)/lobes;
+    const x=Math.round(radius*Math.cos(theta)),y=Math.round(radius*.5*Math.sin(theta));
+    rect(g,INK,x-2,y-1,5,3);
+    rect(g,c,x-1,y,3);
+    rect(g,'#fff9ce',x,y-1,1,3);
   }
+}
+
+// Five nested, stepped facets point along the trajectory. The tail shears
+// as the stone picks up speed, with a bright edge on the leading face.
+function comet(g:Ctx,seed:number,age:number,facing:number) {
+  const {x,h,tilt}=meteor(seed,age,facing);
+  const phase=phaseOf(seed);
+  const colors=['#7b2548','#d53532','#ff7d21','#ffd64f','#fffad5'];
+  for(let j=46;j>=0;j--) {
+    const f=j/46;
+    const u=x+Math.round(j*tilt+f*4*Math.sin(j*.24-age*.53+phase));
+    const r=Math.round(11*(1-f)+f*3*Math.cos(.3*j+age));
+    for(let i=0;i<colors.length;i++) {
+      const w=r-2*i;
+      if(w>0) rect(g,colors[i],u-w,-h-j,2*w+1,2);
+    }
+  }
+  for(let i=0;i<colors.length;i++) oval(g,colors[i],x,-h,11-i,10-i);
+  for(let i=0;i<6;i++) {
+    const a=age*.23+i*Math.PI/3+phase;
+    const u=x+Math.round(7*Math.cos(a)),v=-h+Math.round(7*Math.sin(a));
+    rect(g,'#853442',u-2,v-2,4,4);
+    rect(g,'#ffb736',u-1,v-1,3,2);
+  }
+  glint(g,x,-h,'#ffffff',7+age%3);
 }
 
 // Draw at the simulation's ground mark. The two halves of the orbit pass
 // behind and in front of fighters in the depth-sorted playfield.
-export function sorcery(g: Ctx, id: number, left: number, facing: number, back: boolean) {
+export function sorcery(g: Ctx, id: number, left: number, facing: number, back: boolean, seed=0, still=false) {
+  const phaseOffset=phaseOf(seed), spin=spinOf(seed);
   const age = C.SPELL_TICKS[id] - left;
   const t = Math.max(0,age-6);
   const grow = Math.min(1, age/8, left/10);
-  if (back) enchantment(g,id,age,facing,grow);
+  g.imageSmoothingEnabled=false;
+  if (back) {
+    enchantment(g,id,age,facing,grow,seed);
+    if (!still && age<18) {
+      const el=(id-C.OAK_WARD)%4;
+      const r=9+Math.round(Math.sqrt(age)*6);
+      g.save();
+      g.globalAlpha*=Math.min(grow,(18-age)/7);
+      band(g,'#ffdc84',r,.48,turn(seed,age,.1),1.2,4);
+      for(const d of [-1,1]) jewel(g,d*r,-Math.round(17*Math.sin(age*Math.PI/18)),el,true);
+      g.restore();
+    }
+  }
   if (id === C.IRON_HALO) {
-    if (back) orbit(g,t,56,36,'#ffe196');
+    if (back) orbit(g,seed,t,56,36,'#ffe196');
     for (let i=0;i<6;i++) {
-      const a=i*Math.PI/3+t*.105;
+      const a=i*Math.PI/3+turn(seed,t,.105);
       if ((Math.sin(a)<0)!==back) continue;
       for (let j=9;j>=0;j--) {
-        const x=Math.round(48*Math.cos(a-j*.075));
-        const y=Math.round(24*Math.sin(a-j*.075)-25+Math.cos(t*.17)*5);
+        const x=Math.round(48*Math.cos(a-spin*j*.075));
+        const y=Math.round(24*Math.sin(a-spin*j*.075)-25+Math.cos(t*.17)*5);
         if (j) rect(g,j>4?'#64ffa544':'#ffff9999',x,y,4,3);
         else {
-          g.save(); g.translate(x,y); g.rotate(a+.47);
+          g.save(); g.translate(x,y); g.rotate(a+spin*.47);
           line(g,'#54314f',-2,-10,-2,7,5);
           line(g,'#96ffc6',-1,-11,-1,4,3);
           line(g,'#fffada',0,-13,0,4);
@@ -106,19 +152,16 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
     const phase=age%30;
     if (back) {
       oval(g,'#ef4e2938',0,0,52,26);
-      orbit(g,t,52,38,'#ffb052');
-      if(phase<18) orbit(g,-t,52-phase*2,22,'#fff7b2');
+      orbit(g,seed,t,52,38,'#ffb052');
+      if(phase<18) orbit(g,seed,-t,52-phase*2,22,'#fff7b2');
     } else if (phase<18) {
-      const h=(18-phase)*9;
-      const x=Math.round(h*.43*facing);
-      oval(g,'#af2634',x,-h,10,10);
-      oval(g,'#ff912e',x,-h,9,9);
-      oval(g,'#fff8b6',x,-h,7,7);
-      glint(g,x,-h,'#ffffff',10);
+      comet(g,seed,age,facing);
     } else {
       const k=phase-18;
+      const shot=seed+Math.floor(age/30);
+      if(!still) burst(g,2,shot,k*2,57);
       for(let i=-6;i<=6;i++){
-        const h=Math.round(Math.sin((k+1)*.24)*(51-Math.abs(i)*6));
+        const h=Math.round(Math.sin((k+1)*.24)*(38+sample(shot,i+6)*19-Math.abs(i)*5));
         line(g,'#fd5135',i*6,0,i*8,-h,5);
         line(g,'#ffe280',i*6,0,i*8,-h+6,3);
         rect(g,'#fffebb',i*9,-h-k,2,3);
@@ -134,23 +177,20 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
         line(g,'#ba8bff',x,0,x,-52,3);
         drawGem(g,x-4,-56);
       }
-      if (age%20>=6 && age%20<15) for(let d=-1;d<=1;d++) {
-        let last=-24+d*11;
-        for(let x=0;x<265;x+=10){
-          const y=Math.round(-24+d*11+Math.sin(x*5+age*2+d)*8);
-          line(g,'#a965ed',x,last,x+10,y,4);
-          line(g,'#ebffff',x+1,last+1,x+11,y+1,2);
-          last=y;
-        }
+      if (age%20>=6 && age%20<15) {
+        const beat=seed+Math.floor(age/20);
+        const y=-24+Math.round(10*Math.sin(age*.46+phaseOffset));
+        fork(g,age,0,y,265,-48-y,'#b67cff',beat);
+        if(!still && age%20<11) fork(g,age,265,y,0,-48-y,'#75eaff',beat+7);
       }
     }
   } else if (id === C.WINTER_STAR) {
-    if (back) orbit(g,t,age<36 ? 20 : 108,42,'#97ffff');
+    if (back) orbit(g,seed,t,age<36 ? 20 : 108,42,'#97ffff');
     const distance=Math.max(0,age-36)*5;
     for (let i=0;i<16;i++) {
-      const a=i*Math.PI/8+Math.min(36,age)*.13;
+      const a=i*Math.PI/8+turn(seed,Math.min(36,age),.13);
       if((Math.sin(a)<0)!==back) continue;
-      const r=distance+(i%2?10:21);
+      const r=distance+(i%2?10:21)+Math.round(5*sample(seed,i));
       const x=Math.round(r*Math.cos(a)), y=Math.round(r*Math.sin(a)*(distance?.5:1))-22;
       line(g,'#459dff',x*.5,y*.5-11,x,y,3);
       line(g,'#cfffff',x*.5,y*.5-11,x,y);
@@ -160,12 +200,12 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
   } else if (id === C.SPRINGWELL) {
     if (back) {
       oval(g,'#37f6bb2b',0,0,62,31);
-      orbit(g,t,62,44,'#88f9bd');
-      orbit(g,-t,Math.round(62*((age+25)%30)/30),28,'#fff7a4');
+      orbit(g,seed,t,62,44,'#88f9bd');
+      orbit(g,seed,-t,Math.round(62*((age+25)%30)/30),28,'#fff7a4');
     }
     for (let i=0;i<18;i++) {
-      const angle = i*2.4 + t*.02;
-      const height = (age+i*9)%42;
+      const angle = i*2.4 + turn(seed,t,.02);
+      const height = (age+Math.floor(42*sample(seed,i)))%42;
       const x = Math.round(Math.cos(angle)*(24+2*i));
       const y = Math.round(Math.sin(angle)*(12+i));
       if ((y<0)!==back) continue;
@@ -181,13 +221,14 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
     if (age < 8) { if (!back) glint(g,facing*24,-5,'#ffaf3f',age); return; }
     if (back) {
       oval(g,'#ff3e293a',0,0,48,24);
-      orbit(g,t,48,38,'#ffad38');
+      orbit(g,seed,t,48,38,'#ffad38');
     }
     if(!back && phase<7) glint(g,0,-12,'#fff6ab',14-phase);
+    if(!still && !back) burst(g,2,seed+Math.floor((age+8)/16),phase*1.5,46);
   } else if (id === C.STORM_KITE && !back) {
-    const y = -62 + Math.round(4*Math.sin(t*.14));
+    const y = kiteHeight(seed,t);
     for (let i=0;i<3;i++) {
-      const span = 15-i*4, lift = Math.round(6*Math.cos(t*.32))+i*3;
+      const span = 15-i*4, lift = Math.round(6*Math.cos(t*.32+phaseOffset))+i*3;
       for (const sign of [-1,1]) {
         line(g,'#9266fd',0,y+3+i*3,sign*span,y+lift-3,3);
         line(g,'#e2ecff',0,y+2+i*3,sign*span,y+lift-4);
@@ -195,19 +236,19 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
     }
     drawGem(g,-4,y-5);
     if ((age+28)%36 < 10) glint(g,0,y,'#ffffff',9);
-    for (let i=1;i<=5;i++) rect(g,'#b2a1ff',Math.round(3*Math.sin(t*.2-i)),y+7+i*3,2,2);
+    for (let i=1;i<=5;i++) rect(g,'#b2a1ff',Math.round(5*Math.sin(t*.2-i+phaseOffset)),y+7+i*3,2,2);
   } else if (id === C.MOON_SNARE) {
     const radius = Math.round(91*grow);
     if (back) {
       oval(g,'#5274e936',0,0,radius,radius>>1);
-      orbit(g,-t,radius,52,'#75ebff');
-      orbit(g,t,Math.round(radius*.8),29,'#c9b0ff');
+      orbit(g,seed,-t,radius,52,'#75ebff');
+      orbit(g,seed,t,Math.round(radius*.8),29,'#c9b0ff');
     }
     for (let i=0;i<16;i++) {
-      const angle = i*Math.PI/8+t*.012;
+      const angle = i*Math.PI/8+turn(seed,t,.012);
       const x = Math.round(Math.cos(angle)*radius), y = Math.round(Math.sin(angle)*radius*.5);
       if ((y<0)!==back) continue;
-      const h = Math.round((9+5*Math.sin(i+t*.1)+(age>=64 ? (left/20)*50 : 0))*grow);
+      const h = Math.round((9+5*Math.sin(i+t*.1+phaseOffset)+(age>=64 ? (left/20)*50 : 0))*grow);
       line(g,'#237abf',x,y,x,y-h,3);
       line(g,'#94eaff',x+1,y,x,y-h);
       drawGem(g,x-4,y-h-5);
@@ -219,23 +260,23 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
     const color = stone ? '#acfc59' : '#71faff';
     if (back) {
       oval(g,stone?'#8cff5c23':'#24cfff25',0,0,radius,radius>>1);
-      orbit(g,t,radius,stone?48:32,color);
-      if (!stone && (age+35)%45 < 12) orbit(g,-t,Math.round((age+35)%45*4),18,'#ecffff');
+      orbit(g,seed,t,radius,stone?48:32,color);
+      if (!stone && (age+35)%45 < 12) orbit(g,seed,-t,Math.round((age+35)%45*4),18,'#ecffff');
     }
     const count = stone ? 10 : 5;
     for (let i=0; i<count; i++) {
-      const angle = i*2*Math.PI/count + (stone ? 0 : t*.084);
+      const angle = i*2*Math.PI/count + (stone ? phaseOffset : turn(seed,t,.084));
       const x = Math.round((radius-3)*Math.cos(angle));
       const y = Math.round((radius*.5-2)*Math.sin(angle));
       if ((y<0)!==back) continue;
       if (stone) {
         const rise = Math.round(grow*(13+2*Math.sin(i+t*.1)));
         if (rise) g.drawImage(bark,0,0,bark.width,rise*DETAIL,x-5,y-rise,10,rise);
-        rect(g,'#dcff9e',x-2,y-rise-2-(t+i*6)%11,1,2);
+        rect(g,'#dcff9e',x-2,y-rise-2-(t+i*6+seed%11)%11,1,2);
       } else {
         const h = Math.round(grow*(24+7*Math.sin(2*angle+t*.06)));
         for (let j=1; j<=6; j++) {
-          const prev = angle-j*.07;
+          const prev = angle-spin*j*.07;
           rect(g,j>3?'#3ad9ec88':'#adfaff',Math.round(44*Math.cos(prev)),Math.round(21*Math.sin(prev))-h,3,1);
         }
         drawGem(g,x-4,y-h-5);
@@ -244,12 +285,11 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
     }
   } else if (id === C.SUNBIRD && !back) {
     g.scale(facing*1.85,1.85);
-    g.imageSmoothingEnabled=true;
-    const y=-16+3*Math.sin(.28*t);
+    const y=birdHeight(seed,t)/1.85;
     if (age < 6) { glint(g,0,y,'#ffb833',age+1); return; }
     for (const sign of [-1,1]) {
       for (let i=0;i<7;i++) {
-        const beat=.5+.5*Math.cos(t*.32-i*.11);
+        const beat=.5+.5*Math.cos(t*.32-i*.11+phaseOffset);
         g.save();
         g.translate(5-i*.76,y-sign*i*.43);
         g.scale(1,sign);
@@ -260,12 +300,12 @@ export function sorcery(g: Ctx, id: number, left: number, facing: number, back: 
     }
     g.drawImage(bird,-12,y-6,28,12);
   } else if (id === C.CYCLONE) {
-    if (back) orbit(g,t,69,32,'#92caff');
+    if (back) orbit(g,seed,t,69,32,'#92caff');
     for(let i=0;i<7;i++) {
       const height=(t*2+i*12)%84;
       const r=(11+height*.48)*grow;
       for(let j=0;j<20;j++) {
-        const a=t*.28+i*2-j*.11;
+        const a=turn(seed,t,.28)+i*2-spin*j*.11;
         if((Math.sin(a)<0)!==back) continue;
         const x=Math.round(r*Math.cos(a)), y=Math.round(r*.25*Math.sin(a)-height+j*.44);
         rect(g,j>9?'#88c3ff80':'#defcff',x,y,3,1);

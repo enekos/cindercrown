@@ -3,6 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#100b1b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cindercrown">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/crown-192.png">
 <title>Cindercrown: Cursed Bloodlines</title>
 <link rel="preload" href="/sprites/title.webp" as="image">
 <link rel="preload" href="/sprites/wordmark.webp" as="image">
@@ -24,7 +31,8 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #07040a; color: var(--text); font-family: var(--mono); overflow: hidden; }
-  body { display: grid; place-items: center; }
+  body { display: grid; place-items: center; height:100dvh; overscroll-behavior:none; }
+  html:fullscreen { background:#07040a; }
   #screen {
     position: relative; width: min(100vw, calc(100dvh * 16 / 9)); aspect-ratio: 16 / 9;
     background: var(--ink); overflow: hidden; user-select: none; -webkit-user-select: none; container-type: inline-size;
@@ -121,6 +129,12 @@
   #menu > footer kbd:not(:first-child) { margin-left: 1.3cqw; }
   #bar { position: absolute; right: 3cqw; bottom: 1.25cqw; display: flex; gap: .6cqw; z-index: 5; }
   #bar button { padding: .32em .6em; font: 400 max(12px,1.4cqw)/1 var(--display); letter-spacing: .04em; color: var(--dim); background: #100b1bdd; border-width: 1px; }
+  #bar #fullBtn { min-width:30px; color:var(--gold); padding:.3em .42em; }
+  #fullBtn svg { width:1.04em; height:1.04em; display:block; margin:auto; }
+  #fullBtn[aria-pressed=false] .shrink, #fullBtn[aria-pressed=true] .expand { display:none; }
+  #rotateFull { padding:12px 24px; color:var(--gold); }
+  #fullscreenHelp { max-width:min(90vw,480px); max-height:90dvh; }
+  #fullscreenHelp p { font:15px/1.45 system-ui,sans-serif; }
   #bar [aria-pressed=true] { color: var(--gold); }
   .playing #bar { right: .6cqw; bottom: .6cqw; }
   .playing #bar button { font-size: max(12px,1.25cqw); }
@@ -221,7 +235,7 @@
     #bar button { padding: .2em .4em; font-size: 12px; }
   }
   @media (prefers-reduced-motion: reduce) { .cls { transition: none; } }
-  #touch, #rotate { display: none; }
+  #touch, #rotate, #scenicEdge { display: none; }
   @media (pointer: coarse) and (orientation: portrait) {
     #screen { visibility: hidden; }
     #rotate {
@@ -240,15 +254,25 @@
   @media (pointer: coarse) and (orientation: landscape) {
     #menu > footer { display: none; }
     body:has(.playing) { touch-action: none; }
-    #screen.playing { --bottom: max(10px, env(safe-area-inset-bottom)); }
+    #screen.playing {
+      --bottom: max(10px, env(safe-area-inset-bottom));
+      overflow:visible; box-shadow:0 0 0 1px #ffcd6d42,0 0 20px #07040a;
+    }
+    #scenicEdge {
+      display:block; position:fixed; inset:0; width:100vw; height:100dvh;
+      object-fit:cover; pointer-events:none; opacity:.36;
+    }
     .playing #bar { right: 50%; translate: 50% 0; bottom: var(--bottom); gap: 5px; }
     .playing #bar button { padding: 8px; background: #110b1cb8; font: 16px/1 var(--display); border-radius: 4px; }
     #screen.playing #touch {
       --unit: clamp(44px, 8.3cqw, 76px);
       display: flex; position: absolute; z-index: 4; inset: auto 0 var(--bottom);
       justify-content: space-between; align-items: flex-end; pointer-events: none;
-      padding-left: max(2cqw, env(safe-area-inset-left) - (100vw - 100cqw) / 2);
-      padding-right: max(2cqw, env(safe-area-inset-right) - (100vw - 100cqw) / 2);
+      /* Spend the extra width on thumbs, keeping the whole fight at 16:9. */
+      left:min(0px, (100cqw - 100vw) / 2);
+      right:min(0px, (100cqw - 100vw) / 2);
+      padding-left:max(2cqw, env(safe-area-inset-left));
+      padding-right:max(2cqw, env(safe-area-inset-right));
       -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; font-size: var(--unit);
     }
     #stick, #buttons { opacity: .76; }
@@ -331,6 +355,13 @@
   #practice h2 { margin:0; font-size:4cqw; }
   #practice header span { color:var(--dim); font-size:1.98cqw; margin-right:auto; }
   #practice button { font-size:2.5cqw; padding:.78cqw 1.25cqw; }
+  .practiceTabs { display:flex; gap:.3cqw; }
+  #practice .practiceTabs button { padding:.64cqw 1.4cqw; }
+  #practice .practiceTabs [aria-pressed=true] { border-color:#ffdc7f; color:var(--gold); background:#672c30; }
+  #practice .rivalList button { font-size:2.9cqw; padding-left:1.55cqw; }
+  #practice .rivalList button small { display:block; font-size:2cqw; color:var(--accent); margin-top:.4cqw; }
+  #practice .rivalList canvas { mask-image:none; object-fit:contain; opacity:1; width:39%; image-rendering:pixelated; }
+  #practice .launch button[hidden] { display:none; }
   .practiceBody { display:grid; grid-template-columns:36fr 62fr; gap:1.6cqw; margin-top:1.4cqw; }
   #practice nav { display:grid; grid-auto-rows:1fr; gap:.48cqw; }
   #practice nav button { position:relative; isolation:isolate; overflow:hidden; font-size:2.22cqw; text-align:left; text-transform:none; letter-spacing:0; white-space:nowrap; padding:.21cqw .92cqw; }
@@ -340,9 +371,13 @@
   #practice nav [aria-pressed=true] { border-color:#ffdc7f; background:linear-gradient(105deg,#85382b,#411e37); box-shadow:inset .35cqw 0 var(--ember); }
   .arena { min-width:0; display:flex; flex-direction:column; }
   .arena > canvas { display:block; width:100%; border:2px solid #996053; }
-  .mounts { display:grid; grid-template-columns:repeat(4,1fr); gap:.56cqw; margin-top:.76cqw; }
+  .books[hidden],.mounts[hidden] { display:none; }
+  #practice .books button { padding:.76cqw 0; }
+  #practice nav.spellList button { font-size:2.6cqw; padding-left:1.55cqw; }
+  #practice nav.spellList button span { color:var(--accent); }
+  .books,.mounts { display:grid; grid-template-columns:repeat(4,1fr); gap:.56cqw; margin-top:.76cqw; }
   #practice .mounts button { display:flex; gap:.3cqw; align-items:center; justify-content:center; text-transform:none; letter-spacing:0; padding:.2cqw; font-size:2.38cqw; }
-  .mounts [aria-pressed=true] { border-color:#ffdc7f; background:linear-gradient(#81332c,#421e36); color:var(--gold); }
+  .books [aria-pressed=true],.mounts [aria-pressed=true] { border-color:#ffdc7f; background:linear-gradient(#81332c,#421e36); color:var(--gold); }
   .mounts canvas { width:5.4cqw; height:3.64cqw; }
   .versusLine { margin-top:1.2cqw; }
   .versus { color:var(--dim); }
@@ -359,9 +394,13 @@
     .cls .element { padding: .5cqw 1cqw; }
     .practiceBody { display:flex; flex-direction:column; }
     #practice section { padding:3cqw; }
-    #practice header span { font-size:3.3cqw; }
+    #practice header span { display:none; }
+    #practice header .practiceTabs button { padding:.5cqw .85cqw; font-size:3.6cqw; }
+    #practice header form { margin-left:auto; }
+    #practice .rivalList button { min-height:16cqw; font-size:3.7cqw; }
+    #practice .rivalList button small { font-size:3cqw; }
     #practice nav { grid-template-columns:1fr 1fr; }
-    #practice nav button { font-size:3.4cqw; white-space:normal; }
+    #practice nav.spellList button, #practice nav button { font-size:3.4cqw; white-space:normal; }
     #practice h2, #practice h3 { font-size:5cqw; }
     #practice p, .versusLine, #practice button { font-size:4cqw; }
     #practice button { min-height:38px; }
@@ -392,6 +431,7 @@
 </style>
 </head>
 <body>
+<canvas id="scenicEdge" width="640" height="320" aria-hidden="true"></canvas>
 <div id="screen">
   <canvas id="game"></canvas>
   <canvas id="hud"></canvas>
@@ -437,7 +477,12 @@
       <section>
         <header>
           <h2>Practice</h2>
-          <span>Use your Hearth gear. No rewards or save changes.</span>
+          <div class="practiceTabs" role="group" aria-label="Practice mode">
+            <button id="stagesTab" aria-pressed="true">Stages</button>
+            <button id="rivalsTab" aria-pressed="false">Rivals</button>
+            <button id="magicTab" aria-pressed="false">Magic</button>
+          </div>
+          <span>No rewards or save changes.</span>
           <form method="dialog"><button>Back</button></form>
         </header>
         <div class="practiceBody">
@@ -445,6 +490,7 @@
           <div class="arena">
             <canvas width="960" height="378" aria-hidden="true"></canvas>
             <div class="mounts" role="group" aria-label="Choose a mount"></div>
+            <div class="books" role="group" aria-label="Spell book" hidden></div>
             <div class="versusLine" aria-live="polite">
               <span class="versus"></span><h3></h3><span class="waveCount"></span>
             </div>
@@ -535,6 +581,12 @@
   <div id="bar">
     <button id="pauseBtn" hidden>Pause</button>
     <button id="quit" hidden>Leave</button>
+    <button id="fullBtn" data-fullscreen aria-label="Fullscreen">
+      <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" shape-rendering="crispEdges">
+        <path class="expand" d="M1 6V1h5M10 1h5v5M1 10v5h5M10 15h5v-5"/>
+        <path class="shrink" d="M1 6h5V1M10 1v5h5M1 10h5v5M10 15v-5h5"/>
+      </svg>
+    </button>
     <button id="crtBtn">CRT</button>
     <button id="muteBtn">Sound</button>
   </div>
@@ -560,7 +612,13 @@
   </svg>
   <h2 id="rotate-title">Rotate to play</h2>
   <p id="rotate-note">Turn your device sideways to enter the fight.</p>
+  <button id="rotateFull" data-fullscreen>Fullscreen</button>
 </section>
+<dialog id="fullscreenHelp" aria-labelledby="helpTitle">
+  <h2 id="helpTitle">Play without the browser bar</h2>
+  <p id="displayHelp"></p>
+  <form method="dialog"><button autofocus>Got it</button></form>
+</dialog>
 <script type="module" src="/main.js"></script>
 </body>
 </html>

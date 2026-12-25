@@ -122,7 +122,17 @@ autoplay run independently of the Hearth.
 | Evade | I | Right bumper | Roll |
 
 Press J to attack or use the object shown in the prompt. Down + J dismounts.
-In Practice, pick a mount before launching a full stage or boss fight.
+In **Practice → Magic**, preview all 27 spells and choose **Try spell** to use one
+in the last stage you selected. Flasks refill after the spell ends. Hold Down
+and tap Magic for the Quick and Veil books. Tap Magic alone for Rituals and
+Frost. Practice leaves your unlocks and saved run alone.
+
+In **Practice → Rivals**, try the four new encounters on foot or mounted.
+Strike a Kegkicker’s rolling barrel to return it. Break a Rimecaller’s crystal
+or jump over the frost ring. Beat the Beastbinder to the loose hound, or
+lure Ironback into a fence to interrupt the charge.
+
+You can also pick a mount before launching a full stage or boss fight.
 The toad lashes with J and slams down with K followed by J in midair.
 Steer a ram charge with W or S and pull back to brake. Move or turn between
 the hound’s three bursts of flame. Tap K after contact to jump out of an
@@ -139,6 +149,10 @@ Hold a direction while pressing Evade to roll that way. Leave movement neutral t
 On a phone, keep your left thumb on the stick while tapping actions with your right thumb.
 Play in landscape on a touchscreen. The stick and buttons sit over the game and fade when your
 hero passes behind them. Turning upright pauses solo play. Online rooms keep running.
+On touch devices, starting a run requests fullscreen. Use the four-corner
+button to switch modes. Exiting switches off automatic entry until you turn
+it back on. If the browser blocks fullscreen, use the button to see Home
+Screen instructions. Launch the installed game from its icon.
 
 ## Layout
 
@@ -244,6 +258,14 @@ For ground attacks and charged releases, `hit` is the zero-based **tick** of imp
 retimes startup and recovery separately to preserve contact when attack speed changes. Movement
 and idle loops repeat. Other clips hold the last frame until the actor changes state. Mounted riders
 and heroes holding pickup weapons use the articulated poses so the equipment stays visible.
+
+### Spell animation
+
+Each cast uses the run seed and item ID for its direction, rhythm, paths
+and fracture pattern. The painted sprites and fluid effects share the same
+motion helpers in `packages/sprites/src/casting.ts`. Hit ticks and damage
+stay in the simulation. The Practice preview uses the same sprite functions
+with a separate particle field so you can switch spells freely.
 
 ### Renderer
 

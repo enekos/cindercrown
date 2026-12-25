@@ -5,7 +5,8 @@ import { cpSync, mkdirSync } from 'node:fs';
 const watch = process.argv.includes('--watch');
 mkdirSync('dist/client', { recursive: true });
 cpSync('client/index.html', 'dist/client/index.html');
-cpSync('client/hearth.css', 'dist/client/hearth.css');
+for (const file of ['hearth.css','manifest.webmanifest','crown-192.png','crown-512.png'])
+  cpSync('client/'+file,'dist/client/'+file);
 cpSync('client/fonts', 'dist/client/fonts', { recursive: true });
 cpSync(assets, 'dist/client/sprites', { recursive: true });
 

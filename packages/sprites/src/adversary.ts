@@ -2,6 +2,7 @@ import * as C from '../../../shared/constants.ts';
 import { fill, path } from '../art/ink.ts';
 import { costumeTexture } from './sheets.ts';
 import { company } from './company.ts';
+import { rivalArmor, rivalPose, rivalWeapon, skeleton } from './rivals.ts';
 import { armament, buckler } from './armory.ts';
 import type { Look } from './costumes.ts';
 import { depthView, gait, guards, rigTicks, type Figure, type Pose } from './motion.ts';
@@ -77,7 +78,9 @@ export function adversary(g:Ctx, image:CanvasImageSource, a:Figure, look:Look, p
   const fit=boss ? costumes[a.sub as keyof typeof costumes] : undefined;
   const costume=fit && costumeTexture(fit.sheet);
   if (fit && !costume) return false;
-  const model=company[fit?.rig ?? (boss ? rank.length+a.sub : rank.indexOf(a.kind))];
+  const rig=skeleton[a.kind];
+  if (rig) rivalPose(p,a);
+  const model=company[fit?.rig ?? (boss ? rank.length+a.sub : rank.indexOf(rig ?? a.kind))];
   if (!model) return false;
   const {id,waist,collar,floor,top,limbs}=model;
   const unit=(floor-top)/(look.head+look.torso+look.leg);
@@ -91,10 +94,11 @@ export function adversary(g:Ctx, image:CanvasImageSource, a:Figure, look:Look, p
   const clock=2*Math.PI*(a.t+11*a.id)/rigTicks.guard;
   const breath=guard ? (2.2-1.6*weight)*Math.sin(clock) : 0;
   const swing=step ? step.swing*weight:0;
-  const lean=guard ? weight*.055+swing*.019 : tilt*rad*.82;
+  const settle=guard ? a.stride?.settle??0 : 0;
+  const lean=guard ? weight*.055+swing*.019+settle*.12 : tilt*rad*.82;
   const bob=step ? (3.4+4.5*step.support)*weight:0;
   const float=p.hover ? 3+.92*Math.sin(clock) : 0;
-  const offset=guard ? 0 : drop*unit;
+  const offset=guard ? 4*unit*settle : drop*unit;
   const hip=plus(waist,guard?0:shift*unit,offset+bob+(mounted?21:0));
   const follow=([u,v]:Point):Point=>plus(hip,
     (u-waist[0])*Math.cos(lean)-(v-waist[1])*Math.sin(lean),
@@ -178,7 +182,7 @@ export function adversary(g:Ctx, image:CanvasImageSource, a:Figure, look:Look, p
     g.translate(...main);
     g.rotate(turn*rad);
     g.scale(unit,unit);
-    const tip=armament(g,fit?.weapon ?? id,a.t,p.drawn);
+    const tip=rig ? rivalWeapon(g,a) : armament(g,fit?.weapon ?? id,a.t,p.drawn);
     g.restore();
     if (p.trail) {
       g.save();
@@ -198,6 +202,14 @@ export function adversary(g:Ctx, image:CanvasImageSource, a:Figure, look:Look, p
     g.drawImage(costume,away?w:0,v,w,h,-(away?back:front),-belt,w,h);
     g.restore();
   } else part(g,image,away?model.back:model.body,waist,plus(hip,0,breath),lean);
+  if (rig) {
+    g.save();
+    g.translate(...neck);
+    g.rotate(lean);
+    g.scale(unit,unit);
+    rivalArmor(g,a,away);
+    g.restore();
+  }
   const near=off??arm(2);
   if (!away) drawSteel();
   if (!fit && (id==='shield'||id==='orrik') && !p.unarmed) {

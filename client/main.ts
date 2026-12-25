@@ -1,11 +1,12 @@
 import * as C from '../shared/constants.ts';
 import { botInput } from '../shared/bot.ts';
 import { decodeState, encodeInput } from '../shared/protocol.ts';
-import { addPlayer, byId, createState, practiceMount, step } from '../shared/simulation.ts';
+import { addPlayer, byId, createState, practiceMount, practiceRival, step } from '../shared/simulation.ts';
 import type { ClientMsg, RevenantInfo, RosterEntry, ServerMsg, State } from '../shared/types.ts';
 import { Audio } from './audio.ts';
 import { Input } from './input.ts';
 import { inProgress, packRun, RUN_KEY, unpackRun } from './expedition.ts';
+import { fullscreenControls } from './fullscreen.ts';
 import { practicePicker } from './practice.ts';
 import { hearth } from './hearth.ts';
 import { Journey, loadout } from './progression.ts';
@@ -36,6 +37,11 @@ window.addEventListener('resize', () => {
 const audio = new Audio();
 const renderer = new Renderer($<HTMLCanvasElement>('game'), $<HTMLCanvasElement>('hud'), audio);
 
+const fullscreen=fullscreenControls(()=>{
+  input.reset();
+  renderer.resize();
+  if (touchLandscape.matches && mode==='game') input.touch.measure();
+});
 type Mode = 'menu' | 'lobby' | 'game';
 let mode: Mode = 'menu';
 let online = false;
@@ -237,7 +243,7 @@ function rest() {
   }));
   const player=state.players[0];
   const wave = Math.min(stage.waves.length, state.wave + 1);
-  $('restStats').textContent=[C.CLASS_NAMES[player.cls], 'Wave '+wave+' / '+stage.waves.length,
+  $('restStats').textContent=[C.CLASS_NAMES[player.cls], state.practiceFoe ? 'Rivals' : 'Wave '+wave+' / '+stage.waves.length,
     player.score+' pts',state.rescued+' smith'+(state.rescued===1?'':'s')].join('   ·   ');
   $('suspend').hidden=!run || !inProgress(state);
   $('saveError').textContent='';
@@ -281,7 +287,7 @@ $('suspend').onclick=()=>{
   note.textContent='Saved at '+where+'. Choose Continue to return.';
 };
 
-function startSolo(stage?:number, boss=false, mount=0) {
+function startSolo(stage?:number, boss=false, mount=0, foe=0, spell=0) {
   if (ws) disconnect('');
   audio.unlock();
   autoplay = false;
@@ -289,6 +295,7 @@ function startSolo(stage?:number, boss=false, mount=0) {
   you = 0;
   roster = [{ slot: 0, name: playerName(), cls }];
   revs = [];
+  fullscreen.enter();
   practicing = stage!==undefined;
   const saved=practicing ? undefined : unpackRun(preference(RUN_KEY));
   if (saved) {
@@ -303,6 +310,11 @@ function startSolo(stage?:number, boss=false, mount=0) {
   const s = createState((Math.random() * 0xffffffff) >>> 0, stage, boss);
   run = practicing ? undefined : new Journey();
   addPlayer(s, 0, cls, loadout(camp.home,cls));
+  if (practicing && spell) {
+    s.practiceSpell=spell;
+    if (spell>=C.OAK_WARD) s.players[0].solo!.spell=spell;
+  }
+  if (practicing && foe) practiceRival(s,foe);
   if (practicing && mount) practiceMount(s,mount);
   enterGame(s);
 }
@@ -323,6 +335,7 @@ function finishSolo(): void {
 
 $('create').addEventListener('click', async () => {
   audio.unlock();
+  fullscreen.enter();
   note.textContent = 'Opening a room...';
   try {
     const res = await fetch('/api/rooms', { method: 'POST' });
@@ -342,6 +355,7 @@ $('join').addEventListener('click', () => {
     return;
   }
   joinDialog.close();
+  fullscreen.enter();
   connect(code);
 });
 codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join').click(); });
@@ -542,7 +556,7 @@ function tick(): void {
     }
     return;
   }
-  const inp = touchPortrait.matches ? 0 : input.read();
+  const inp = touchPortrait.matches || fullscreen.help.open ? 0 : input.read();
   if (autoplay && params.has('boon') && state.phase === C.PH_BOON) return;
   if (autoplay) {
     for (const p of state.players) p.inp = botInput(state, p.slot);
@@ -555,6 +569,10 @@ function tick(): void {
     if (batch.length >= C.NET_TICKS) flush();
   }
   step(state);
+  if (practicing && state.practiceSpell && !state.players[0].flasks &&
+      !state.items.some(it=>it.kind===C.IT_RITUAL || it.kind===C.IT_SPELL && it.own===0)) {
+    state.players[0].flasks=2;
+  }
   if (practicing && state.phaseT >= 175 && (state.phase === C.PH_CLEAR || state.phase === C.PH_WIPE)) {
     finishSolo();
     return;
@@ -565,15 +583,27 @@ function tick(): void {
   }
 }
 
+let edgeStage=-2;
+const edge=$<HTMLCanvasElement>('scenicEdge').getContext('2d')!;
 let last = performance.now();
 let acc = 0;
 function frame(now: number): void {
   // Solo time stops here. A live room keeps ticking and receives neutral input.
-  if (pause.open || (touchPortrait.matches && !online)) {
+  if (pause.open || ((touchPortrait.matches || fullscreen.help.open) && !online)) {
     acc = 0;
     last = now;
     requestAnimationFrame(frame);
     return;
+  }
+  if (touchLandscape.matches) {
+    const id=mode==='game' ? state.stage : -1;
+    if (edgeStage!==id) {
+      const image=sceneImage(id===-1?'title':'horizon-'+id);
+      if (loaded(image)) {
+        edge.drawImage(image,0,0,edge.canvas.width,edge.canvas.height);
+        edgeStage=id;
+      }
+    }
   }
   if (mode !== 'game') {
     // Character select runs at sprite cadence. Only ?demo runs a fight behind it.

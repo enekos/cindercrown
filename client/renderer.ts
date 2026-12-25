@@ -2,7 +2,7 @@ import * as C from '../shared/constants.ts';
 import { boonLevel, boonOption, byId, isFoe, isMount } from '../shared/simulation.ts';
 import type { Actor, Item, Player, RevenantInfo, RosterEntry, State } from '../shared/types.ts';
 import { steedOf, STOMP_RADIUS } from '../shared/riding.ts';
-import { advanceRide, type Ride, DETAIL, plume, detail, drop, treasure, apparition, field, fork, invite, seal, wake, CLASS_COLORS, ELEMENT_COLORS, partyFace, gather, discharge, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
+import { advanceRide, type Ride, DETAIL, plume, detail, drop, treasure, castSeed, apparition, field, fork, invite, seal, wake, CLASS_COLORS, ELEMENT_COLORS, partyFace, gather, discharge, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
   bridle, drawWeapon, drawWisp, lookOf, preloadSheets, spark } from '@cindercrown/sprites';
 import { INK, makeCanvas, outline, pixels, rect } from '@cindercrown/sprites/pixels';
 import { advanceStride, travelAngle, turnStep, type Stride } from '@cindercrown/sprites/motion';
@@ -13,6 +13,8 @@ import { advanceMarker, strikeMarker } from './signals.ts';
 import { column, gauge, hoop, legend, legendWidth, lettering, measure, plate, ui } from './kit.ts';
 import { shimmer } from './inlays.ts';
 import { drawRubble } from './sites.ts';
+import { rivalOf } from '../shared/rivals.ts';
+import { rivalFloors, rivalLinks } from './rivals.ts';
 import { pylonArcs, trapFloors } from './machines.ts';
 import { crawler, airDrop, magpie } from './convoy.ts';
 import { chapters, epilogue, receiver, debrief, rescueCalls, report } from './radio.ts';
@@ -211,7 +213,7 @@ export class Renderer {
       this.bursts.length = 0;
       if (!quiet) this.audio.music(s.stage);
       this.banner=null;
-      this.radio={title:String(C.chapter(s.stage)+1).padStart(2,'0')+'   '+C.STAGES[s.stage].name.toUpperCase(),
+      this.radio=s.practiceFoe ? undefined : {title:String(C.chapter(s.stage)+1).padStart(2,'0')+'   '+C.STAGES[s.stage].name.toUpperCase(),
         line:chapters[s.stage].call,color:'#ffdb87',until:s.tick+235};
     }
     if (s.phase !== this.lastPhase) {
@@ -231,6 +233,10 @@ export class Renderer {
       const p = this.seen.get(a.id);
       const hp = a.kind === C.K_CRAB ? a.combo : a.hp;
       if (!p) {
+        const rival=rivalOf(a.kind);
+        if (rival && !s.practiceFoe) {
+          this.radio={title:rival.name.toUpperCase(),line:rival.tip,color:rival.color,until:s.tick+205};
+        }
         if (a.kind === C.K_CRAB) play('crab');
         if (a.kind === C.K_REVENANT) {
           play('taunt');
@@ -333,7 +339,18 @@ export class Renderer {
           this.spark(a.x + a.face * 8, a.y, a.z + 18, 8, '#ffffff', 3, 1);
           this.floaters.push({ x: a.x, y: a.y, rise: 40, text: 'BLOCK', life: 0, color: '#c8d4e8', size: 6 });
         }
+        if (a.kind===C.K_IRONBACK && a.st===C.ST_TACKLE && a.t>p.t && a.t%3===0)
+          this.dust(a.x-10*a.face,a.y,4);
         if (a.st !== p.st) {
+          if (a.st===C.ST_WINDUP && (a.sp || a.kind===C.K_IRONBACK) && rivalOf(a.kind)) {
+            play(a.kind===C.K_KEGKICKER?'fuse':a.kind===C.K_BINDER?'bell':a.kind===C.K_RIMECALLER?'freeze':'warn');
+          }
+          if (a.kind===C.K_IRONBACK && a.st===C.ST_HURT && a.ai) {
+            play('clang');
+            this.dust(a.x+18*a.face,a.y,14);
+            this.spark(a.x+18*a.face,a.y,25,14,'#ffb656',3);
+            this.shake=Math.max(this.shake,3);
+          }
           if (a.st===C.ST_AIR && (p.st===C.ST_FREE || p.st===C.ST_MOUNTATK) && a.kind===C.K_HERO) {
             play('jump');
             this.dust(a.x,a.y,4);
@@ -576,10 +593,12 @@ export class Renderer {
     road.translate(MARGIN,-C.GROUND_TOP);
     shimmer(road,s.stage,cam,s.tick);
     animateRifts(road, s.stage, cam, this.frame);
-    drawRubble(road, s, cam);
+    if (!s.practiceFoe) drawRubble(road, s, cam);
     trapFloors(road, s, cam);
+    rivalFloors(road,s,cam);
     lens.floor(g,road.canvas,this.density);
     pylonArcs(g,s,cam,lens);
+    rivalLinks(g,s,cam,lens);
     g.save();
     g.translate(0,tilt);
     slag(g, snap(cam * NEAR), this.frame, b.ladles);
@@ -601,8 +620,9 @@ export class Renderer {
     for (const it of summons) {
       const t=C.SPELL_TICKS[it.a]-it.t;
       const x=spiritX(it,lens,cam);
-      apparition(g,it.a,t,it.t,x,lens.horizon-48,it.c!==0);
-      field(g,it.a,t,lens.horizon);
+      const seed=castSeed(s.route,it.id);
+      apparition(g,it.a,t,it.t,x,lens.horizon-48,it.c!==0,seed,this.still.matches);
+      field(g,it.a,t,lens.horizon,seed);
     }
     for (const it of s.items) {
       if (it.kind===C.IT_SORTIE) {
@@ -633,7 +653,7 @@ export class Renderer {
     for (const it of s.items) {
       if (it.kind === C.IT_SPELL) this.drawSpell(s, it, cam);
       if (it.kind === C.IT_ARC) fork(g,s.tick,lens.x(it.x-cam,it.y),lens.y(it.y)-it.z-19,
-        lens.x(it.vx-cam,it.vz),lens.y(it.vz)-it.b-19,'#ee9aff');
+        lens.x(it.vx-cam,it.vz),lens.y(it.vz)-it.b-19,'#ee9aff',castSeed(s.route,it.id));
     }
     this.drawBursts(cam);
 
@@ -1019,7 +1039,7 @@ export class Renderer {
     const x = snap(this.lens.x(it.x-cam,it.y));
     const y = snap(this.lens.y(it.y) - it.z);
     if (x < -120 || x > C.VIEW_W + 120) return;
-    g.imageSmoothingEnabled = true;
+    g.imageSmoothingEnabled = it.kind!==C.IT_SPELL && it.kind!==C.IT_RITUAL;
     const bob = it.z > 0 ? 0 : Math.sin((s.tick + it.id * 9) * 0.12);
     if (it.kind === C.IT_FLASK) {
       this.drawShadow(x, it.y, it.z, 4);
@@ -1106,7 +1126,7 @@ export class Renderer {
     } else if (it.kind === C.IT_SPELL && it.a >= C.OAK_WARD) {
       g.save();
       g.translate(x,y);
-      sorcery(g, it.a, it.t, it.vx, true);
+      sorcery(g, it.a, it.t, it.vx, true, castSeed(s.route,it.id), this.still.matches);
       g.restore();
     } else if (it.kind === C.IT_HAZARD) {
       const gy = this.lens.y(it.y);
@@ -1121,10 +1141,10 @@ export class Renderer {
     } else if (it.kind === C.IT_RITUAL || it.kind === C.IT_SPELL) {
       g.save();
       g.translate(x,y);
-      if (it.kind===C.IT_RITUAL) invite(g,it.a,it.t);
+      if (it.kind===C.IT_RITUAL) invite(g,it.a,it.t,castSeed(s.route,it.id));
       else {
         g.globalAlpha=Math.min(.8,it.t/20);
-        seal(g,it.a,C.SPELL_TICKS[it.a]-it.t,50+it.b*4,.45);
+        seal(g,it.a,C.SPELL_TICKS[it.a]-it.t,50+it.b*4,.45,1,castSeed(s.route,it.id));
       }
       g.restore();
     } else if (it.kind === C.IT_MAGMA) {
@@ -1156,13 +1176,14 @@ export class Renderer {
       g.save();
       g.translate(snap(x), snap(gy));
       g.scale(this.lens.width(it.y),this.lens.width(it.y));
-      sorcery(g, it.a, it.t, it.vx, false);
+      sorcery(g, it.a, it.t, it.vx, false, castSeed(s.route,it.id), this.still.matches);
       g.restore();
       return;
     }
-    wake(g,it.a,e,it.b,x,gy);
+    const seed=castSeed(s.route,it.id);
+    wake(g,it.a,e,it.b,x,gy,seed,this.still.matches);
     const color=(it.a & C.EL_FROST) ? '#80fcff' : (it.a&7)===6 ? '#ef7aff' : '#5acdff';
-    lightning(s,it,this.lens,cam,(a,b,c,d)=>fork(g,e,a,b,c,d,color));
+    lightning(s,it,this.lens,cam,(a,b,c,d)=>fork(g,e,a,b,c,d,color,seed));
   }
 
   private text(str: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left', outline = true): void {
@@ -1263,17 +1284,25 @@ export class Renderer {
     const me = s.players.find((p) => p.slot === view.you);
     if (players.length===1 && s.phase===C.PH_PLAY) {
       const stage=C.STAGES[s.stage];
-      const id=view.practicing ? 'PRACTICE' : String(C.chapter(s.stage)+1).padStart(2,'0');
-      plate(h,151,3,178,28);
-      this.text(id+'   '+stage.name.toUpperCase(),240,6,8,ui.gold,'center',false);
-      const wave=Math.min(s.wave+1,stage.waves.length);
-      this.text(wave===stage.waves.length?'BOSS':'WAVE '+wave,165,18,6,ui.text,'left',false);
-      for (let i=0;i<stage.waves.length;i++) {
-        const color=i<s.wave ? '#68e2b9' : i===s.wave ? ui.gold : '#5c4059';
-        rect(h,color,200+i*12,20,10,2.5);
+      const rival=rivalOf(s.practiceFoe??0);
+      if (rival) {
+        plate(h,151,3,178,28);
+        this.text('RIVAL   '+rival.name.toUpperCase(),240,6,9,rival.color,'center',false);
+        const foe=s.actors.find(a=>a.kind===rival.kind);
+        gauge(h,164,20,152,4,foe ? foe.hp/foe.maxHp : 0,'ruby');
+      } else {
+        const id=view.practicing ? 'PRACTICE' : String(C.chapter(s.stage)+1).padStart(2,'0');
+        plate(h,151,3,178,28);
+        this.text(id+'   '+stage.name.toUpperCase(),240,6,8,ui.gold,'center',false);
+        const wave=Math.min(s.wave+1,stage.waves.length);
+        this.text(wave===stage.waves.length?'BOSS':'WAVE '+wave,165,18,6,ui.text,'left',false);
+        for (let i=0;i<stage.waves.length;i++) {
+          const color=i<s.wave ? '#68e2b9' : i===s.wave ? ui.gold : '#5c4059';
+          rect(h,color,200+i*12,20,10,2.5);
+        }
+        const status=view.practicing && me?.solo ? C.SPELL_NAMES[s.practiceSpell ?? me.solo.spell].toUpperCase() : 'SMITHS  '+s.rescued+'/'+C.SMITHS;
+        this.text(status,316,18,6,ui.dim,'right',false);
       }
-      const status=view.practicing && me?.solo ? C.SPELL_NAMES[me.solo.spell].toUpperCase() : 'SMITHS  '+s.rescued+'/'+C.SMITHS;
-      this.text(status,316,18,6,ui.dim,'right',false);
     }
     if (view.progress && me?.solo) {
       const { home, run } = view.progress;
@@ -1324,7 +1353,7 @@ export class Renderer {
           : mount.kind===C.K_RAM ? ['Back','Brake'] : ['WASD','Aim'];
         legend(h,[['J',steedOf(mount.kind).move],extra,['K','Jump'],['L','Ritual'],['U','Dismount']],
           C.VIEW_W / 2 - 28,257,6);
-      } else if (s.stage===0 && s.wave===0 && s.tick<750) {
+      } else if (!s.practiceFoe && s.stage===0 && s.wave===0 && s.tick<750) {
         legend(h, [['WASD','Move'], ['J','Attack / Use'], ['Hold J','Charge'], ['K','Jump'], ['L','Ritual'], ['Down + L','Spell'], ['I','Evade']],
           C.VIEW_W / 2 - 28, 257, 6);
       }

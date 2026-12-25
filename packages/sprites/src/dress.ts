@@ -168,7 +168,10 @@ export function dress(g: Ctx, image: CanvasImageSource, a: Figure, look: Look, p
   const reverse = !!view?.startsWith('up') || p.back;
   const straight = view === 'up' || view === 'down';
   const base = st === C.ST_FREE && !mounted;
-  const rest = base && !p.moving;
+  // Absorb the landing in the knees and shoulders. The planted feet and
+  // world position stay put and the next input can interrupt immediately.
+  const settle=base ? a.stride?.settle??0 : 0;
+  const rest = base && !p.moving && !settle;
   const ready = base && weapon === look.weapon;
   const step = base && p.moving ? gait(a) : undefined;
   const weight = step?.weight??0;
@@ -182,12 +185,12 @@ export function dress(g: Ctx, image: CanvasImageSource, a: Figure, look: Look, p
   const lateral = step ? weight*step.depth : 0;
   const lean = step ? (tilt-guards[weapon][5])*.82+weight*1.7*Math.sin(phase-.48) :
     quiet ? 0 : tilt;
-  const theta=lean*rad*(straight?.25:.85);
+  const theta=(lean+settle*8)*rad*(straight?.25:.85);
   const prone = st===C.ST_DOWN || st===C.ST_DEAD || st===C.ST_GETUP;
   const depthShift=lateral*Math.sin(phase)*8;
-  const hip = add(waist, base ? depthShift : shift*unit, mounted ? floor-waist[1]-9*unit/look.scale : rest ? 0 : p.tuck ? 23 : 5*drop);
+  const hip = add(waist, base ? depthShift : shift*unit, mounted ? floor-waist[1]-9*unit/look.scale : base ? 30*settle+(step ? 5*drop : 0) : p.tuck ? 23 : 5*drop);
   const follow = (q: Point): Point => project(hip,angle(waist,q)+theta,distance(waist,q));
-  const collar = add(follow(neck),0,breathing);
+  const collar = add(follow(neck),0,breathing+5*settle);
   const head = add(collar, step ? rush*5-depthShift*.42 : p.profile ? 5 : 0, (quiet ? 0 : p.nod*4) - (p.tuck ? 0 : 1));
   const flour = salute<1 ? Math.sin(Math.PI*salute) : 0;
   const stamp = (part: Part, anchor: Point, at: Point, r=0) => piece(g,image,part,anchor,at,r);
@@ -206,8 +209,8 @@ export function dress(g: Ctx, image: CanvasImageSource, a: Figure, look: Look, p
   }
   g.translate(-waist[0],-floor-hover*unit);
   if (!p.tuck) {
-    const wind = step ? weight*(.23+step.sprint*.31+.06*Math.sin(phase*2-.82))+.03*sway :
-      (p.moving ? .25 : 0)+sway*.026;
+    const wind = .19*settle+(step ? weight*(.23+step.sprint*.31+.06*Math.sin(phase*2-.82))+.03*sway :
+      (p.moving ? .25 : 0)+sway*.026);
     if (id==='s') {
       if (!walkingAway) stamp('sHair',[527,283],add(head,-24,-74),wind*.85+theta*.35+weight*.055*Math.sin(phase*2-1.6));
       stamp('sScarf',neck,collar,wind*.58);
@@ -275,7 +278,7 @@ export function dress(g: Ctx, image: CanvasImageSource, a: Figure, look: Look, p
     : add(collar,x*unit,y*unit);
   const off: Point = ready || quiet ? add(near[2],collar[0]-neck[0]+swing,collar[1]-neck[1]-swing*.46)
     : add(collar,p.off[0]*unit,p.off[1]*unit);
-  const mainAngle = ready ? grip+rush*26+swing*.32+breathing*.35-20*flour : degrees+breathing*.35;
+  const mainAngle = ready ? grip+settle*11+rush*26+swing*.32+breathing*.35-20*flour : degrees+breathing*.35;
   const empty = p.unarmed || (st===C.ST_CAST && p.charge>.42);
   function arm(joint: Joint, target: Point, sleeve: Part) {
     const [shoulder,elbow,wrist] = joint;

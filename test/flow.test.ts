@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as C from '../shared/constants.ts';
 import { CELL, W, H, Flow } from '../packages/sprites/src/flow.ts';
 import { FlowArt } from '../packages/sprites/src/flow-art.ts';
+import { castSeed, meteor, fissuresFor, turn } from '../packages/sprites/src/casting.ts';
 import { SpellFlow } from '../packages/sprites/src/spell-flow.ts';
 
 function center(dye:Float32Array) {
@@ -99,4 +100,31 @@ test('overlapping effects stay finite at screen edges and dissipate after emissi
   f.solid.fill(0);
   for(let i=0;i<72;i++) f.step();
   assert.ok(f.dye.every(layer=>layer.every(v=>v===0)));
+});
+
+test('spell variations replay by cast and keep every meteor on its impact mark',()=>{
+  const traces=new Set<string>();
+  const angles=new Set<number>();
+  const slopes=new Set<number>();
+  for(let id=1;id<=16;id++) {
+    const seed=castSeed(41,id);
+    const cracks=fissuresFor(seed);
+    assert.equal(cracks,fissuresFor(castSeed(41,id)));
+    assert.ok(cracks.every(c=>c.delay>=0 && c.delay<8 && c.depth>=18 && c.depth<=90));
+    traces.add(JSON.stringify(cracks));
+    angles.add(turn(seed,18,.084));
+    for(let beat=0;beat<3;beat++) {
+      const t=beat*30;
+      const shot=meteor(seed,t,1);
+      slopes.add(Math.sign(shot.tilt));
+      assert.equal(shot.x,-meteor(seed,t,-1).x);
+      assert.ok(shot.h>meteor(seed,t+1,1).h);
+      const hit=meteor(seed,t+18,1);
+      assert.equal(hit.h,0);
+      assert.equal(hit.x,0);
+      assert.equal(hit.tilt,shot.tilt);
+    }
+  }
+  assert.equal(slopes.size,2);
+  assert.ok(traces.size>=10 && angles.size>=14);
 });

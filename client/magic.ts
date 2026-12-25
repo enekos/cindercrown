@@ -1,7 +1,7 @@
 import * as C from '../shared/constants.ts';
 import { isFoe, isMount } from '../shared/simulation.ts';
 import type { Actor, Item, State } from '../shared/types.ts';
-import { FlowArt, SpellFlow } from '@cindercrown/sprites';
+import { castSeed, FlowArt, SpellFlow } from '@cindercrown/sprites';
 import { makeCanvas } from '@cindercrown/sprites/pixels';
 import type { RoadCamera } from './camera.ts';
 import type { View } from './renderer.ts';
@@ -156,13 +156,13 @@ export class Magic {
     const x=lens.x(it.x-cam,it.y),y=lens.y(it.y),scale=lens.width(it.y);
     switch(it.kind) {
       case C.IT_RITUAL:
-        fx.invitation(x,y,C.RITUAL_RADIUS*scale,it.a,C.RITUAL_TICKS-it.t-lag);
+        fx.invitation(x,y,C.RITUAL_RADIUS*scale,it.a,C.RITUAL_TICKS-it.t-lag,castSeed(s.route,it.id));
         break;
       case C.IT_SPELL: {
         const age=Math.max(0,C.SPELL_TICKS[it.a]-it.t-lag);
-        if(it.a>=C.OAK_WARD) fx.quick(it.a,age,x,y,scale,it.vx);
+        if(it.a>=C.OAK_WARD) fx.quick(it.a,age,x,y,scale,it.vx,castSeed(s.route,it.id));
         else {
-          fx.ritual(it.a,age,it.t,x,y,spiritX(it,lens,cam),lens.horizon,it.b);
+          fx.ritual(it.a,age,it.t,x,y,spiritX(it,lens,cam),lens.horizon,it.b,castSeed(s.route,it.id));
           lightning(s,it,lens,cam,(a,b,c,d)=>fx.arc(a,b,c,d,it.a,age));
         }
         break;

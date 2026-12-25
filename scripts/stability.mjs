@@ -34,7 +34,7 @@ try {
     for (const [i,{name}] of art.HEROES.entries()) {
       cases.push([name,C.K_HERO,i],[name+' revenant',C.K_REVENANT,i]);
     }
-    for (const name of ['HUSK','RAIDER','BRUTE','ARCHER','SHIELD','HEXER','BOMBER','RAM','HOUND','TOAD','CRAB']) {
+    for (const name of ['HUSK','RAIDER','BRUTE','ARCHER','SHIELD','HEXER','BOMBER','KEGKICKER','RIMECALLER','BINDER','IRONBACK','RAM','HOUND','TOAD','CRAB']) {
       cases.push([name,C['K_'+name],0]);
     }
     for (let i=0;i<C.STAGES.length;i++) cases.push(['Boss '+i,C.K_BOSS,i]);

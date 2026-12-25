@@ -452,3 +452,26 @@ test('holding a pickup attack only spends one charge, early release and evade bo
     assert.equal(p.uses,2);
   }
 });
+
+test('landings compress, freeze in hitstop and settle without delaying travel',()=>{
+  const {a}=actor(0);
+  const air={...a,st:C.ST_AIR,t:22,vz:-4,z:3};
+  const grounded={...a,st:C.ST_FREE,t:0,vz:0,z:0};
+  const stride=advanceStride(grounded,air)!;
+  assert.ok(stride.settle!>0);
+  const previous={...grounded,stride};
+  assert.equal(advanceStride(grounded,previous),stride);
+  const walking=advanceStride({...grounded,x:a.x+1,vx:1,t:1},previous)!;
+  assert.ok(walking.phase>0 && walking.settle!<stride.settle!);
+  assert.equal(advanceStride({...grounded,t:12},previous)!.settle,0);
+});
+
+test('prolonged stuns never extrapolate the weapon past the recovery pose',()=>{
+  const {a}=actor(0);
+  const iron={...a,kind:C.K_IRONBACK,st:C.ST_HURT,ai:1};
+  const look=lookOf(iron);
+  for(let t=0;t<66;t++) {
+    const [x,y,angle]=poseOf({...iron,t},look,look.weapon,false).key;
+    assert.ok(Math.abs(x)<20 && Math.abs(y)<20 && Math.abs(angle)<100);
+  }
+});

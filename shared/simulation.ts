@@ -4,6 +4,7 @@ import { boonLevel, hasArt, isMount, swingOf, weaponUses } from './combat.ts';
 import { FOLLOW_UP, STOMP_RADIUS, steedOf } from './riding.ts';
 import { crosses, distanceSquared, inRadius, pairedPylon, sawOffset, traps } from './encounters.ts';
 import { collectNearby, equip, nearestGear } from './pickups.ts';
+import { available, FROST_TICKS, frostRadius, IRON_SPEED, IRON_TICKS, opportunity, rivalOf, rollingKeg } from './rivals.ts';
 import * as Ops from './sorties.ts';
 export { boonLevel, isMount, swingOf, type Swing } from './combat.ts';
 
@@ -71,7 +72,7 @@ export function byId(s: State, id: number): Actor | undefined {
 }
 
 export function isFoe(kind: number): boolean {
-  return (kind >= C.K_HUSK && kind <= C.K_REVENANT) || (kind >= C.K_ARCHER && kind <= C.K_BOMBER);
+  return C.FOE[kind] !== undefined;
 }
 function playerOf(s: State, slot: number): Player | undefined {
   if (slot < 0) return undefined;
@@ -342,12 +343,13 @@ function updateProp(s: State, a: Actor): void {
   } else if (a.sub === C.PROP_KEG || a.sub === C.PROP_CRYSTAL) {
     if (a.vx) {
       a.x += a.vx;
-      if (s.actors.some(v => (isFoe(v.kind) || isBarrier(v) || (v.kind === C.K_PROP && v.sub === C.PROP_KEG)) &&
+      if (s.actors.some(v => (isBarrier(v) || (v.kind===C.K_PROP && v.sub===C.PROP_KEG) ||
+          (rollingKeg(a) ? v.kind===C.K_HERO && !v.inv && v.z<15 : isFoe(v.kind))) &&
           v.hp > 0 && Math.abs(v.x - a.x) < 14 && Math.abs(v.y - a.y) < 13)) a.t = 0;
     }
     if (!a.t) {
       a.kind = 0;
-      if (a.sub === C.PROP_KEG) blast(s, a.x, a.y, 65, 38, 0, a.lastHit);
+      if (a.sub === C.PROP_KEG) blast(s,a.x,a.y,65,a.ai===1 ? 14 : 38,a.ai===1 ? 2 : 0,a.lastHit);
       else blast(s, a.x, a.y, 76, 8, 0, a.lastHit, 120);
     }
   }
@@ -362,8 +364,20 @@ function canHit(s: State, a: Actor, v: Actor): boolean {
   return v.kind === C.K_HERO;
 }
 
+function returnKeg(keg:Actor, slot:number):void {
+  keg.ai=0;
+  keg.vx=-Math.sign(keg.vx)*5;
+  keg.t=76;
+  keg.lastHit=slot;
+  keg.flash=5;
+}
+
 /** kb: 0 none, 1 stagger, 2 knockdown. Returns true when the hit landed (or was blocked). */
 function damage(s: State, v: Actor, dmg: number, kb: number, dir: number, src: Actor | null, slot: number): boolean {
+  if (slot>=0 && rollingKeg(v)) {
+    returnKeg(v,slot);
+    return true;
+  }
   if (v.inv > 0 || v.st === C.ST_DEAD || v.st === C.ST_FALL || v.st === C.ST_GETUP || v.hp <= 0) return false;
   if (v.st === C.ST_DOWN && v.z <= 0 && v.vz === 0) return false; // lying on the ground
   if (src) {
@@ -454,6 +468,7 @@ function damage(s: State, v: Actor, dmg: number, kb: number, dir: number, src: A
       }
     }
   }
+  if (kb && rivalOf(v.kind)) v.sp=v.ai=0;
   const dead = v.hp <= 0;
   if (dead) {
     v.hp = 0;
@@ -601,7 +616,7 @@ function doMagic(s: State, a: Actor, p: Player): void {
     a.t = a.run = a.vx = a.vy = 0;
     return;
   }
-  const elements = (1 << p.cls) | p.rune;
+  const elements = s.practiceSpell && s.practiceSpell<C.OAK_WARD ? s.practiceSpell : (1 << p.cls) | p.rune;
   const power = p.flasks + boonLevel(p, C.BOON_ALCHEMY);
   for (const it of s.items) {
     if (it.kind !== C.IT_RITUAL) continue;
@@ -638,7 +653,7 @@ export function useTarget(s: State, a: Actor): Item | Actor | undefined {
   // Nearby loot should not steal the Use button from a mount or mechanism.
   const p = playerOf(s, a.slot);
   return s.actors.find(m => isMount(m.kind) && !m.rider && Math.abs(m.x - a.x) < 28 && Math.abs(m.y - a.y) < 14)
-    ?? s.actors.find(v => v.kind === C.K_PROP && v.hp > 0 && Math.abs(v.x - a.x) < 26 && Math.abs(v.y - a.y) < 14 &&
+    ?? s.actors.find(v => v.kind === C.K_PROP && (v.hp > 0 || rollingKeg(v)) && Math.abs(v.x - a.x) < 26 && Math.abs(v.y - a.y) < 14 &&
       (v.sub === C.PROP_CANNON || v.sub === C.PROP_BELL || v.sub === C.PROP_KEG ||
        (v.sub === C.PROP_SENTRY && v.face < 0)))
     ?? (p && nearestGear(s, a, p));
@@ -659,6 +674,8 @@ function useAction(s: State, a: Actor, p: Player): void {
     equip(s, p, target);
   } else if (isMount(target.kind)) {
     saddle(a,target);
+  } else if (rollingKeg(target)) {
+    returnKeg(target,p.slot);
   } else if (target.sub === C.PROP_SENTRY) {
     target.face = 1;
     target.lastHit = p.slot;
@@ -1033,7 +1050,8 @@ function updateCommon(s: State, a: Actor): void {
     case C.ST_HURT:
       a.vx *= 0.85;
       physics(s, a);
-      if (a.t >= 18) {
+      if (a.t >= (a.kind===C.K_IRONBACK && a.ai ? 66 : 18)) {
+        if (a.kind===C.K_IRONBACK) a.ai=0;
         a.st = a.z > 0 ? C.ST_AIR : C.ST_FREE;
         a.vx = 0;
       }
@@ -1216,6 +1234,147 @@ function bossSpecial(s: State, a: Actor, h: Actor, dmg: number): void {
   }
 }
 
+// Special attacks use the same stagger, hitstop, knockdown and cooldown
+// rules as other foes. With no available prop the first three fight on foot.
+function planRival(s:State, a:Actor, hero:Actor, speed:number):boolean {
+  if (a.aiT || a.mount || s.phase!==C.PH_PLAY) return false;
+  const onScreen=a.x>s.camX+12 && a.x<s.camX+C.VIEW_W-12;
+  if (a.kind===C.K_IRONBACK) {
+    if (!onScreen || Math.abs(hero.x-a.x)>IRON_TICKS*IRON_SPEED || Math.abs(hero.y-a.y)>10) return false;
+    a.face=hero.x>=a.x ? 1 : -1;
+  } else {
+    const obj=opportunity(s,a,hero);
+    if (!obj) { a.sp=a.ai=0; return false; }
+    a.sp=obj.id;
+    if (a.kind===C.K_RIMECALLER) {
+      if (!onScreen) return false;
+      a.face=obj.x>=a.x ? 1 : -1;
+    } else {
+      const keg=a.kind===C.K_KEGKICKER;
+      const side=hero.x>=obj.x ? 1 : -1;
+      const dx=obj.x-(keg ? side*20 : 0)-a.x;
+      const dy=obj.y-a.y;
+      // Give up on a fleeing beast or a prop behind impassable terrain.
+      if (++a.ai>205 || inPit(s,a.x+Math.sign(dx)*6,a.y+Math.sign(dy)*4)) {
+        a.sp=a.ai=0;
+        a.aiT=100;
+        return false;
+      }
+      if (!onScreen || Math.abs(dx)>(keg?4:24) || Math.abs(dy)>7) {
+        a.vx=Math.sign(dx)*Math.min(speed,Math.abs(dx));
+        a.vy=Math.sign(dy)*Math.min(speed*.6,Math.abs(dy));
+        if (dx) a.face=Math.sign(dx);
+        return true;
+      }
+      a.face=keg ? side : Math.sign(obj.x-a.x) || a.face;
+    }
+  }
+  a.st=C.ST_WINDUP;
+  a.t=a.ai=a.vx=a.vy=0;
+  return true;
+}
+
+function finishRival(a:Actor, cooldown:number):void {
+  a.st=C.ST_FREE;
+  a.t=a.sp=a.ai=a.vx=a.vy=0;
+  a.aiT=cooldown;
+}
+
+function rivalAttack(s:State, a:Actor, dmg:number):boolean {
+  if (a.kind===C.K_IRONBACK) {
+    if (a.st===C.ST_WINDUP) {
+      if (a.t>=C.FOE[a.kind].windup) {
+        a.st=C.ST_TACKLE;
+        a.atkN=(a.atkN+1)&255;
+        a.t=0;
+      }
+      return true;
+    }
+    if (a.st!==C.ST_TACKLE) return false;
+    a.vx=a.face*IRON_SPEED;
+    // Resolve the obstacle before the body check, so a fence really is cover.
+    for (const prop of s.actors) {
+      if (prop.kind!==C.K_PROP || prop.hp<=0 || Math.abs(a.y-prop.y)>11) continue;
+      const dx=(prop.x-a.x)*a.face;
+      if (dx<0 || dx>24) continue;
+      if (isBarrier(prop)) {
+        prop.hp=0;
+        breakProp(s,prop,-1);
+        finishRival(a,90);
+        a.st=C.ST_HURT;
+        a.ai=1;
+        a.vx=-a.face*1.7;
+        a.flash=6;
+        return true;
+      }
+      if (prop.sub===C.PROP_KEG || prop.sub===C.PROP_CRATE || prop.sub===C.PROP_BARREL)
+        damage(s,prop,1,0,a.face,a,-1);
+    }
+    strike(s,a,dmg,21,2,-1,{depth:11});
+    if (a.t>=IRON_TICKS || inPit(s,a.x+a.vx,a.y) ||
+        a.x+a.vx<s.camX+14 || a.x+a.vx>s.camX+C.VIEW_W-14) finishRival(a,C.FOE[a.kind].cooldown);
+    return true;
+  }
+  if (!a.sp || (a.st!==C.ST_WINDUP && a.st!==C.ST_ATTACK)) return false;
+  const obj=byId(s,a.sp);
+  const frost=a.kind===C.K_RIMECALLER;
+  if (!obj || !available(a.kind,obj) || (!frost && !inRadius(a,obj,38))) {
+    finishRival(a,60);
+    if (frost) freeze(a,72);
+    return true;
+  }
+  if (a.st===C.ST_WINDUP) {
+    if (a.t>=C.FOE[a.kind].windup) {
+      a.st=C.ST_ATTACK;
+      a.atkN=(a.atkN+1)&255;
+      a.t=0;
+    }
+    return true;
+  }
+  if (a.t<C.FOE_HIT_TICK) return true;
+  if (frost) {
+    const r=frostRadius(a.t);
+    for (const v of targetsOf(s,1)) {
+      const d=Math.sqrt(distanceSquared(obj,v));
+      if (v.z<13 && Math.abs(d-r)<=5 && damage(s,v,dmg,1,v.x<obj.x?-1:1,a,-1)) freeze(v,22);
+    }
+    if (a.t>=FROST_TICKS) finishRival(a,C.FOE[a.kind].cooldown);
+  } else {
+    if (a.kind===C.K_BINDER) {
+      saddle(a,obj);
+      finishRival(a,28);
+    } else {
+      obj.hp=0;
+      obj.ai=1; // An enemy kick stays deflectable until contact.
+      obj.t=100;
+      obj.vx=a.face*3.1;
+    }
+    a.sp=0; // Finish the recovery of the normal attack.
+  }
+  return true;
+}
+
+// The same actors and moves as a campaign fight, isolated for local Practice.
+export function practiceRival(s:State, kind:number):void {
+  const hero=byId(s,s.players[0]?.actor);
+  if (!hero || !rivalOf(kind)) return;
+  s.practiceFoe=kind;
+  s.locked=1;
+  s.actors=s.actors.filter(a=>a.kind!==C.K_PROP);
+  hero.x=100;
+  hero.y=43;
+  hero.inv=54;
+  const a=spawnFoe(s,kind,1,43,0);
+  a.x=390;
+  a.aiT=36;
+  if (kind===C.K_BINDER) newActor(s,C.K_HOUND,250,43);
+  else {
+    const obj=newActor(s,C.K_PROP,kind===C.K_KEGKICKER?304:212,43);
+    obj.sub=kind===C.K_KEGKICKER ? C.PROP_KEG : kind===C.K_IRONBACK ? C.PROP_BARRIER : C.PROP_CRYSTAL;
+    if (isBarrier(obj)) obj.hp=obj.maxHp=3;
+  }
+}
+
 function updateFoe(s: State, a: Actor): void {
   const base = C.FOE[a.kind];
   const rev = a.kind === C.K_REVENANT ? s.revs[s.stage] : null;
@@ -1240,6 +1399,11 @@ function updateFoe(s: State, a: Actor): void {
   const wisp = a.kind === C.K_WISP;
   a.t++;
   if (a.buf > 0 && a.st !== C.ST_DOWN) a.buf--;
+  const rival=rivalOf(a.kind);
+  if (rival && rivalAttack(s,a,dmg)) {
+    physics(s,a);
+    return;
+  }
 
   switch (a.st) {
     case C.ST_FREE: {
@@ -1253,6 +1417,7 @@ function updateFoe(s: State, a: Actor): void {
         a.vx = a.vy = 0;
         break;
       }
+      if (rival && planRival(s,a,h,base.speed+chapter*.03)) break;
       const melee = !ranged && !wisp && a.kind !== C.K_BOMBER;
       let rank = 0;
       if (melee) {
@@ -1349,7 +1514,7 @@ function updateFoe(s: State, a: Actor): void {
           a.t = 0;
           a.st = C.ST_WINDUP;
         }
-      } else if (ready && engage && adx <= reach && ady < 9 && h.z < 24) {
+      } else if (a.kind!==C.K_IRONBACK && ready && engage && adx <= reach && ady < 9 && h.z < 24) {
         a.vx = a.vy = 0;
         a.t = 0;
         if (mount && mount.kind === C.K_RAM) {
@@ -1497,7 +1662,12 @@ function spawnFoe(s: State, kind: number, side: number, depth: number, i: number
   a.hp = a.maxHp = Math.round(C.FOE[kind].hp * (1 + 0.4 * (n - 1)) * (1 + 0.065 * C.chapter(s.stage)));
   a.face = -side;
   a.aiT = 20 + Math.floor(rnd(s) * 40);
-  if (mountKind) {
+  if (mountKind && kind===C.K_BINDER) {
+    // Let both sides race to the beast, starting clear of pits and fences.
+    const mx=s.camX+(side>0 ? C.VIEW_W-140 : 140);
+    const safe=(y:number)=>!inPit(s,mx,y) && !s.actors.some(v=>isBarrier(v) && inRadius(v,{x:mx,y},28));
+    newActor(s,mountKind,mx,[depth,43,18,68].find(safe) ?? 43);
+  } else if (mountKind) {
     const m = newActor(s, mountKind, x, depth);
     m.rider = a.id;
     a.mount = m.id;
@@ -2144,11 +2314,11 @@ function director(s: State): void {
         crab.hp = crab.maxHp = 99;
       }
       s.wave++;
-      if (s.wave >= stage.waves.length) {
+      if (s.practiceFoe || s.wave >= stage.waves.length) {
         s.phase = C.PH_CLEAR;
         s.phaseT = 0;
       }
-    } else if (stage.hazard && ++s.hazT >= stage.hazard.every) {
+    } else if (!s.practiceFoe && stage.hazard && ++s.hazT >= stage.hazard.every) {
       // The stage itself strikes: telegraphed blasts near a random hero, dangerous to everyone.
       s.hazT = 0;
       const heroes = s.actors.filter((a) => a.kind === C.K_HERO && a.hp > 0);
@@ -2226,6 +2396,7 @@ function director(s: State): void {
     }
   }
 
+  if (s.practiceFoe) return;
   // Camera only scrolls forward, and never past the next wave's gate.
   if (s.phase <= C.PH_CLEAR) {
     let sum = 0;

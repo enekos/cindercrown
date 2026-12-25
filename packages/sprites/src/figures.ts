@@ -10,6 +10,7 @@ import { depthStride, depthRoll } from './turns.ts';
 import { arm, fist, leg } from './limbs.ts';
 import { drawWeapon } from './weapons.ts';
 import { glint, trail } from './trails.ts';
+import { skeleton } from './rivals.ts';
 import { adversary } from './adversary.ts';
 import { dress } from './dress.ts';
 import { costumeTexture, fighterFrame, blit, studyFrame } from './sheets.ts';
@@ -58,6 +59,7 @@ export function drawFigure(g: Ctx, a: Figure, look: Look, footY: number, weapon:
     return;
   }
   if (clip && turned) g.scale(-1, 1);
+  if (skeleton[a.kind]) a={...a,kind:skeleton[a.kind]};
   const view = depthView(a);
   // Match the sheet keys while carrying a pickup, riding, or waiting on the PNG.
   const blocking = a.buf && (a.kind === C.K_SHIELD || a.kind === C.K_BOSS && a.sub === 2);

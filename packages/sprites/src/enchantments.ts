@@ -3,6 +3,7 @@ import { INK, rect, line, oval, type Ctx } from './pixels.ts';
 import { fork, inferno, spire } from './rituals.ts';
 import { wings } from './spirits.ts';
 import { glint } from './trails.ts';
+import { birdHeight, kiteHeight, meteor, phaseOf, sample, turn } from './casting.ts';
 
 const round=Math.round;
 const pearl='#fffcd6', sky='#9ffcff';
@@ -50,36 +51,37 @@ function lotus(g:Ctx,age:number,grow:number) {
 
 // Extra silhouettes sit behind the fighters. The front layer carries the
 // moving blades, projectiles and other hints about the actual damage radius.
-export function enchantment(g:Ctx,id:number,age:number,facing:number,grow:number) {
+export function enchantment(g:Ctx,id:number,age:number,facing:number,grow:number,seed=0) {
+  const phase=phaseOf(seed);
   const t=Math.max(0,age-6);
   g.save();
   g.globalAlpha*=grow;
   switch(id) {
     case C.OAK_WARD:
       oval(g,'#8ffe7338',0,-16,57,51);
-      tree(g,age,grow);
+      tree(g,age+seed%68,grow);
       break;
     case C.SPRINGWELL:
-      lotus(g,age,grow);
+      lotus(g,age+seed%49,grow);
       break;
     case C.SUNBIRD:
       if(age<6) break;
       for(let j=-1;j<=1;j++) for(let i=0;i<35;i++) {
-        const h=round(Math.sin(t*.21-i*.22)*i*.32+j*(6+i*.34));
-        rect(g,j===0 ? '#ffee7c' : j===1 ? '#f34a30' : '#ffae28',-i*3*facing,-24+h,4,4-(i>>4));
+        const h=round(Math.sin(t*.21-i*.22+phase)*i*.32+j*(6+i*.34));
+        rect(g,j===0 ? '#ffee7c' : j===1 ? '#f34a30' : '#ffae28',-i*3*facing,round(birdHeight(seed,t))+h,4,4-(i>>4));
       }
       break;
     case C.CYCLONE: {
       for(let i=-4;i<=4;i++) {
-        const y=-79-round(4*Math.sin(i+t*.13));
+        const y=-79-round(4*Math.sin(i+t*.13+phase));
         oval(g,'#344584',i*11,y,14,9);
         oval(g,'#787fdc',i*11,y-4,12,8);
         oval(g,'#bbc7ff',i*11-2,y-7,9,5);
       }
-      if(age%18<5) fork(g,age,age%36<5 ? 41 : -41,-77,0,-4,sky);
+      if(age%18<5) fork(g,age,round(82*sample(seed,Math.floor(age/18))-41),-77,0,-4,sky,seed);
       for(let i=0;i<12;i++) {
         const h=(i*17+t*2)%92;
-        const x=round(Math.sin(i+t*.25)*(h*.5+19));
+        const x=round(Math.sin(i+turn(seed,t,.25))*(h*.5+19));
         rect(g,INK,x-1,-h-1,6,5);
         rect(g,i%2 ? '#d99456' : '#959ac0',x,-h,4,3);
       }
@@ -88,22 +90,22 @@ export function enchantment(g:Ctx,id:number,age:number,facing:number,grow:number
     case C.RIME_ORBIT: {
       const phase=(age+35)%45;
       if(phase<20) for(let i=-3;i<=3;i++) {
-        spire(g,i*13,-11,round((Math.abs(i)*7+15)*Math.sin(phase*Math.PI/20)),i*.42,true);
+        spire(g,i*13,-11,round((Math.abs(i)*7+10+sample(seed,i+3)*11)*Math.sin(phase*Math.PI/20)),i*.42,true);
       }
       break;
     }
     case C.WILDFIRE:
       if(age>=8) {
         const k=(age+8)%16;
-        for(const sign of [-1,1]) inferno(g,age,sign*(14+2*k),2,Math.sin((k+1)*Math.PI/17)*60);
+        for(const sign of [-1,1]) inferno(g,age,sign*(14+2*k),2,Math.sin((k+1)*Math.PI/17)*(56+sign*16*Math.sin(phase+Math.floor((age+8)/16))));
       }
       break;
     case C.STORM_KITE: {
-      const y=-62+round(4*Math.sin(t*.14));
+      const y=kiteHeight(seed,t);
       line(g,'#a9fff995',0,-14,0,y);
       g.translate(0,y);
       wings(g,age,35,true);
-      if ((age+28)%36<6) fork(g,age,0,-50,0,0,'#e180ff');
+      if ((age+28)%36<6) fork(g,age,round(38*Math.sin(phase+age*.02)),-50,0,0,'#e180ff',seed);
       break;
     }
     case C.MOON_SNARE: {
@@ -115,7 +117,7 @@ export function enchantment(g:Ctx,id:number,age:number,facing:number,grow:number
       glint(g,8,y+12,pearl,6);
       for(let i=-3;i<=3;i++) {
         const u=round(i*28*grow);
-        const v=round(Math.sin(i+age*.08)*8)-8;
+        const v=round(Math.sin(i+age*.08+phase)*8)-8;
         const m=round(u*.37),n=round(y*.38);
         line(g,'#9b99ec',-6,y+14,m,n);
         line(g,sky,m,n,u,v);
@@ -125,7 +127,7 @@ export function enchantment(g:Ctx,id:number,age:number,facing:number,grow:number
     }
     case C.IRON_HALO:
       for(let i=0;i<32;i++) {
-        const a=i*Math.PI/16+t*.105;
+        const a=i*Math.PI/16+turn(seed,t,.105);
         const x=round(Math.cos(a)*49), y=round(Math.sin(a)*24)-25;
         oval(g,'#8d443a',x,y,5,3);
         oval(g,'#ffcf55',x,y,5,2);
@@ -136,15 +138,16 @@ export function enchantment(g:Ctx,id:number,age:number,facing:number,grow:number
     case C.STARFALL: {
       const k=age%30;
       if(k<18) {
-        const h=(18-k)*9;
-        inferno(g,age,round(h*.43*facing),-h,51);
-        for(let i=-2;i<=2;i++) {
-          const u=round(h*.43*facing)+i*12;
-          const v=-h-(i*i)*5;
-          line(g,'#ffb044',u,v,u+facing*12,v-26,3);
-          oval(g,'#ff5028',u,v,6,6);
-          oval(g,'#6b3446',u,v,5,4);
-          rect(g,'#ffce83',u-4,v-1,5,2);
+        const m=meteor(seed,age,facing);
+        // Fragments peel away from the head, curving into its wake.
+        for(let i=0;i<5;i++) {
+          const f=(i*8+age*2)%39;
+          const side=(i%2 ? 1 : -1)*(5+f*.42)*sample(seed,i);
+          const u=m.x+round(m.tilt*f+side),v=-m.h-f;
+          line(g,'#ffb044',u,v,u+round(m.tilt*9),v-10,2);
+          oval(g,'#ff5028',u,v,4,4);
+          oval(g,'#6b3446',u,v,3,3);
+          rect(g,'#ffce83',u-2,v,3,2);
         }
       } else {
         for(const sign of [-1,1]) spire(g,sign*36,0,round(45*Math.sin((k-18)*Math.PI/12)),sign*2,false);
@@ -160,7 +163,7 @@ export function enchantment(g:Ctx,id:number,age:number,facing:number,grow:number
           line(g,'#ffd772',u,-52,x,-64,3);
           for(let i=0;i<4;i++) rect(g,pearl,u-2,-(i*13+age)%52,7,3);
         }
-        if((age+12)%20<6) fork(g,age,x,-110,x,-54,'#ad84ff');
+        if((age+12)%20<6) fork(g,age,x,-110,x,-54,'#ad84ff',seed);
       }
       break;
     case C.WINTER_STAR:
@@ -168,7 +171,7 @@ export function enchantment(g:Ctx,id:number,age:number,facing:number,grow:number
         const r=round(18+age*.87);
         oval(g,'#48ceff45',0,-22,r,r);
         for(let i=0;i<6;i++) {
-          const a=i*Math.PI/3+t*.036;
+          const a=i*Math.PI/3+turn(seed,t,.036);
           const x=r*Math.cos(a),y=r*Math.sin(a);
           line(g,sky,0,-22,x,y-22,3);
           for(const d of [-.24,.24]) line(g,pearl,x*.58,y*.58-22,x*.78-y*d,y*.78+x*d-22,2);

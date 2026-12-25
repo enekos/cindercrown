@@ -1,4 +1,5 @@
 import * as C from '../../../shared/constants.ts';
+import { rivals } from '../../../shared/rivals.ts';
 import { steedOf } from '../../../shared/riding.ts';
 import { isMount } from '../../../shared/combat.ts';
 import { lookOf } from '../src/costumes.ts';
@@ -39,6 +40,7 @@ for (const [kind, name] of [
   [C.K_SHIELD, 'Shield-bearer'], [C.K_HEXER, 'Hexer'], [C.K_BOMBER, 'Bomber'],
   [C.K_RAM, 'Ram'], [C.K_HOUND, 'Hound'], [C.K_TOAD, 'Toad'], [C.K_CRAB, 'Hoard crab'],
 ] as const) roster.push({ kind, name, sub: 0 });
+for (const {kind,name} of rivals) roster.push({kind,name,sub:0});
 for (const [sub, name] of ['Cinder wisp', 'Willow wisp', 'Frost wisp'].entries()) {
   roster.push({ kind: C.K_WISP, name, sub });
 }
@@ -90,7 +92,7 @@ function takes({ kind, sub, study }: Entry): Take[] {
     { name: 'Release', state: C.ST_RELEASE, length: C.RELEASE_TICKS, hit: C.RELEASE_HIT },
     { name: 'Kneel', state: C.ST_KNEEL, length: 30 });
   if (hero || kind === C.K_BOSS || kind === C.K_REVENANT) actions.push({ name: 'Cast', state: C.ST_CAST, length: hero ? 20 : 30 });
-  if (hero || kind === C.K_BOSS || kind === C.K_RAIDER || kind === C.K_REVENANT) {
+  if (hero || kind === C.K_BOSS || kind===C.K_IRONBACK || kind === C.K_RAIDER || kind === C.K_REVENANT) {
     actions.push({ name: 'Tackle', state: C.ST_TACKLE, length: hero ? 22 : kind === C.K_BOSS ? 46 : 28, speed: 2 });
   }
   actions.push(hurt, { name: 'Knockdown', state: C.ST_DOWN, length: 36 }, { name: 'Get up', state: C.ST_GETUP, length: 18 });

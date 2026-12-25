@@ -1,5 +1,7 @@
-import { drawFigure, drawIdle, drawMount, HEROES, lookOf } from '@cindercrown/sprites';
+import { drawFigure, drawIdle, ELEMENT_COLORS, drawMount, HEROES, lookOf } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
+import { spellBooks, SpellPreview } from './spell-preview.ts';
+import { rivals } from '../shared/rivals.ts';
 import { steedOf } from '../shared/riding.ts';
 import { loaded, sceneImage, stageFloor, stageImages } from './gallery.ts';
 
@@ -24,13 +26,23 @@ const ridingTips: Record<number,string> = {
 };
 
 export function practicePicker(dialog: HTMLDialogElement, hero: () => number,
-  start: (stage: number, boss: boolean, mount: number) => void) {
+  start: (stage: number, boss: boolean, mount: number, foe: number, spell:number) => void) {
   const list = dialog.querySelector('nav')!;
-  const mounts=dialog.querySelector('.mounts')!;
+  const mounts=dialog.querySelector<HTMLElement>('.mounts')!;
+  const books=dialog.querySelector<HTMLElement>('.books')!;
   const canvas = dialog.querySelector<HTMLCanvasElement>('.arena > canvas')!;
   const g = canvas.getContext('2d')!;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let selected = 0;
+  let sparring=false;
+  let magic=false;
+  let book=0,lastSpell=0,serial=0,castAt=0;
+  let spells:SpellPreview|undefined;
+  const spell=()=>spellBooks[book].first+selected;
+  let lastStage=0;
+  let lastRival=0;
+  const current=()=>sparring ? rivals[selected] : undefined;
+  const district=()=>current()?.stage ?? C.CAMPAIGN[magic ? lastStage : selected];
   let mount=0;
   let demonstration=-Infinity;
   let frame = 0;
@@ -38,7 +50,7 @@ export function practicePicker(dialog: HTMLDialogElement, hero: () => number,
   dialog.addEventListener('close',()=>cancelAnimationFrame(animation));
 
   function preview(tick: number) {
-    const id = C.CAMPAIGN[selected];
+    const id = district();
     const sky = sceneImage('horizon-'+id);
     const {image:floor,row} = stageFloor(id);
     g.setTransform(3,0,0,3,0,-72);
@@ -56,6 +68,12 @@ export function practicePicker(dialog: HTMLDialogElement, hero: () => number,
     shade.addColorStop(1,'#10071af0');
     g.fillStyle=shade;
     g.fillRect(0,0,320,150);
+    if(magic) {
+      g.imageSmoothingEnabled=false;
+      spells??=new SpellPreview();
+      spells.draw(g,spell(),hero(),Math.max(0,tick-castAt),still.matches,serial);
+      return;
+    }
     // Play the selected attack once, unless reduced motion is enabled.
     const spec=steedOf(mount);
     const age=tick-demonstration;
@@ -85,7 +103,8 @@ export function practicePicker(dialog: HTMLDialogElement, hero: () => number,
     g.restore();
     g.save();
     g.translate(246,132);
-    const boss = { kind:C.K_BOSS, sub:id, id:2, face:-1, st:C.ST_FREE, t:tick,
+    if (sparring) g.scale(1.38,1.38);
+    const boss = { kind:current()?.kind ?? C.K_BOSS, sub:id, id:2, face:-1, st:C.ST_FREE, t:tick,
       vx:0, vy:0, vz:0, z:0, run:0, combo:0, flash:0, buf:0, atkN:0 };
     const look = lookOf(boss);
     drawFigure(g,boss,look,0,look.weapon,look.trim);
@@ -95,7 +114,7 @@ export function practicePicker(dialog: HTMLDialogElement, hero: () => number,
   function animate(now: number) {
     if (!dialog.open) return;
     const tick=Math.floor(now/C.TICK_MS);
-    if (tick-demonstration<32 || now-frame >= 1000/20) {
+    if (tick-demonstration<32 || now-frame >= (magic ? 31 : 48)) {
       preview(still.matches ? 0 : tick);
       frame=now;
     }
@@ -104,19 +123,25 @@ export function practicePicker(dialog: HTMLDialogElement, hero: () => number,
 
   function select(index: number) {
     selected = index;
-    const id = C.CAMPAIGN[index];
+    const id = district();
     const stage = C.STAGES[id];
     Array.from(list.children).forEach((el,i)=>el.setAttribute('aria-pressed',String(i===index)));
-    dialog.querySelector('h3')!.textContent=stage.boss;
-    dialog.querySelector('.tactics')!.textContent=ridingTips[mount] ?? tactics[id];
+    const rival=current();
+    const quick=magic && spell()>=C.OAK_WARD;
+    castAt=Math.floor(performance.now()/C.TICK_MS);
+    serial++;
+    dialog.querySelector('h3')!.textContent=magic ? C.SPELL_NAMES[spell()] : rival?.name ?? stage.boss;
+    dialog.querySelector('.tactics')!.textContent=magic ?
+      (quick ? 'Hold Down and tap Magic (L) to cast.' : 'Tap Magic (L) to start this ritual.')+
+        ' Flasks refill when your spells end.' : rival?.tip ?? ridingTips[mount] ?? tactics[id];
     for (const button of mounts.querySelectorAll('button')) {
       button.setAttribute('aria-pressed',String(Number(button.value)===mount));
     }
-    dialog.querySelector('.versus')!.textContent=HEROES[hero()].name+'  vs';
-    dialog.querySelector('.waveCount')!.textContent=stage.waves.length+' waves';
+    dialog.querySelector('.versus')!.textContent=HEROES[hero()].name+(magic ? '  ·' : '  vs');
+    dialog.querySelector('.waveCount')!.textContent=magic ? stage.name : rival ? rival.action : stage.waves.length+' waves';
     preview(0);
     Promise.allSettled(stageImages(id).map(i=>i.decode())).then(()=>{
-      if (dialog.open && selected===index) preview(0);
+      if (dialog.open && selected===index) preview(still.matches ? 0 : Math.floor(performance.now()/C.TICK_MS));
     });
   }
 
@@ -132,11 +157,70 @@ export function practicePicker(dialog: HTMLDialogElement, hero: () => number,
     b.addEventListener('click',()=>select(i));
     list.append(b);
   }
+  const stages=Array.from(list.children);
+  const opponents=rivals.map(({name,action,color},i)=>{
+    const button=document.createElement('button');
+    button.style.setProperty('--accent',color);
+    const art=document.createElement('canvas');
+    art.width=276;
+    art.height=240;
+    art.setAttribute('aria-hidden','true');
+    const caption=document.createElement('small');
+    caption.textContent=action;
+    button.append(art,name,caption);
+    button.addEventListener('click',()=>select(i));
+    return button;
+  });
+  function showBook(index:number,entry=0) {
+    book=index;
+    Array.from(books.children).forEach((el,i)=>el.setAttribute('aria-pressed',String(i===book)));
+    const {first,count}=spellBooks[index];
+    list.replaceChildren(...Array.from({length:count},(_,i)=>{
+      const b=document.createElement('button');
+      const id=first+i;
+      const icon=document.createElement('span');
+      icon.textContent='✦';
+      icon.setAttribute('aria-hidden','true');
+      icon.style.setProperty('--accent',id>=C.OAK_WARD ? ELEMENT_COLORS[id%4] :
+        id>=8 ? ELEMENT_COLORS[3] : '#ffc571');
+      b.append(icon,C.SPELL_NAMES[id]);
+      b.addEventListener('click',()=>select(i));
+      return b;
+    }));
+    select(entry);
+  }
+  spellBooks.forEach(({name},i)=>{
+    const b=document.createElement('button');
+    b.textContent=name;
+    b.addEventListener('click',()=>showBook(i));
+    books.append(b);
+  });
+  const tabs=dialog.querySelectorAll('header .practiceTabs button');
+  tabs.forEach((tab,i)=>tab.addEventListener('click',()=>{
+    if (magic) lastSpell=selected;
+    else if (sparring) lastRival=selected;
+    else lastStage=selected;
+    sparring=i===1;
+    magic=i===2;
+    books.hidden=!magic;
+    mounts.hidden=magic;
+    list.classList.toggle('spellList',magic);
+    tabs.forEach(t=>t.setAttribute('aria-pressed',String(t===tab)));
+    list.classList.toggle('rivalList',sparring);
+    list.setAttribute('aria-label',magic?'Choose a spell':sparring?'Choose a rival':'Choose a stage');
+    dialog.querySelector<HTMLButtonElement>('#bossPractice')!.hidden=sparring || magic;
+    dialog.querySelector('#stagePractice')!.lastChild!.textContent=magic?'Try spell':sparring?'Fight rival':'Full stage';
+    if(magic) showBook(book,lastSpell);
+    else {
+      list.replaceChildren(...(sparring?opponents:stages));
+      select(sparring?lastRival:lastStage);
+    }
+  }));
   list.addEventListener('keydown',e=>{
     const dir = e.key==='ArrowDown' ? 1 : e.key==='ArrowUp' ? -1 : 0;
     if (!dir) return;
     e.preventDefault();
-    select((selected+dir+C.CAMPAIGN.length)%C.CAMPAIGN.length);
+    select((selected+dir+list.childElementCount)%list.childElementCount);
     list.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
   });
   for (const kind of [0,C.K_TOAD,C.K_RAM,C.K_HOUND]) {
@@ -161,7 +245,7 @@ export function practicePicker(dialog: HTMLDialogElement, hero: () => number,
     const button=dialog.querySelector<HTMLButtonElement>(boss?'#bossPractice':'#stagePractice')!;
     button.addEventListener('click',()=>{
       dialog.close();
-      start(C.CAMPAIGN[selected],boss,mount);
+      start(district(),boss,magic ? 0 : mount,current()?.kind ?? 0,magic ? spell() : 0);
     });
   }
   // The ten thumbnails are built once, on the first visit to Practice.
@@ -169,6 +253,14 @@ export function practicePicker(dialog: HTMLDialogElement, hero: () => number,
   function thumbnails() {
     if (loadedThumbs) return;
     loadedThumbs=true;
+    opponents.forEach((button,i)=>{
+      const actor={kind:rivals[i].kind,sub:rivals[i].stage,id:1,face:-1,st:C.ST_FREE,t:0,
+        vx:0,vy:0,vz:0,z:0,run:0,combo:0,flash:0,buf:0,atkN:0};
+      const look=lookOf(actor);
+      const ctx=button.querySelector('canvas')!.getContext('2d')!;
+      ctx.setTransform(3,0,0,3,155,217);
+      drawFigure(ctx,actor,look,0,look.weapon,look.trim);
+    });
     for (const icon of mounts.querySelectorAll('canvas')) {
       const ctx=icon.getContext('2d')!;
       ctx.setTransform(2.85,0,0,2.85,76,108);

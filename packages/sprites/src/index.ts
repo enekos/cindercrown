@@ -13,6 +13,7 @@ export { treasure, drop } from './treasure.ts';
 export { drawWeapon } from './weapons.ts';
 export { missile, sorcery } from './sorcery.ts';
 export { SpellFlow } from './spell-flow.ts';
+export { castSeed } from './casting.ts';
 export { FlowArt } from './flow-art.ts';
 export { apparition, field, fork, invite, seal, wake } from './rituals.ts';
 export { lookOf, WEAPON_SPRITE } from './costumes.ts';

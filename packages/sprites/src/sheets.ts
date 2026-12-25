@@ -1,7 +1,8 @@
 import * as C from '../../../shared/constants.ts';
 import type { Player } from '../../../shared/types.ts';
+import { rivalOf } from '../../../shared/rivals.ts';
 import { swingOf } from '../../../shared/combat.ts';
-import { depthView, gaitAction, rigTicks, type Figure } from './motion.ts';
+import { depthView, gaitAction, rigTicks, strideTicks, type Figure } from './motion.ts';
 import { swingIndex } from './strikes.ts';
 import { detailedFrame } from './detail.ts';
 import { costumeAtlas } from './texels.ts';
@@ -40,6 +41,10 @@ const hasClips = Object.keys(clips).length > 0;
 
 export function cycleTicks(kind: number, sub: number, action: string): number | undefined {
   const clip = clips[kind + '/' + sub + '/' + action + '/0'];
+  if (!clip && rivalOf(kind)) {
+    if (action==='guard') return rigTicks.guard;
+    if (action.startsWith('walk')) return strideTicks({kind,sub},false);
+  }
   if (clip?.sheet.file.startsWith('painted/')) {
     if (action==='guard') return [C.K_RAM,C.K_HOUND,C.K_TOAD].includes(kind) ? rigTicks.mount : rigTicks.guard;
     if (action.startsWith('hover')) return rigTicks.hover;

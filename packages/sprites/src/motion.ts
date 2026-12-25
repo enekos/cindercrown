@@ -6,7 +6,7 @@ import { strokeOf, type Key } from './strikes.ts';
 import type { Look, Weapon } from './costumes.ts';
 
 export type Figure = Pick<Actor, 'kind' | 'sub' | 'id' | 'face' | 'st' | 't' | 'vx' | 'vy' | 'vz' | 'z' |
-  'run' | 'combo' | 'flash' | 'buf' | 'atkN'> & { stride?: Stride; ride?: Ride };
+  'run' | 'combo' | 'flash' | 'buf' | 'atkN'> & { stride?: Stride; ride?: Ride; sp?:number; ai?:number };
 
 // Draw once facing screen right, mirror at the sole pivot for the other half
 // of the compass. The simulation compresses lane speed to 60% of ground speed.
@@ -90,6 +90,7 @@ export interface Stride {
   sprint: number;
   across: number;
   depth: number;
+  settle?: number; // remaining body compression after a landing or stop
   floor?: readonly [number,number]; // projected stride vector, in drawing units
 }
 
@@ -100,7 +101,9 @@ export function advanceStride(a:Actor, previous?:StepOrigin):Stride|undefined {
   if (a.st!==C.ST_FREE || a.mount) return;
   const last=previous?.stride;
   if (!previous || previous.st!==C.ST_FREE || a.t<previous.t) {
-    return {phase:0,weight:0,sprint:0,across:1,depth:0};
+    const from=previous?.st;
+    const settle=from===C.ST_AIRATK ? 1.25 : from===C.ST_AIR ? 1 : from===C.ST_ROLL ? .72 : 0;
+    return {phase:0,weight:0,sprint:0,across:1,depth:0,settle};
   }
   const elapsed=a.t-previous.t;
   if (!elapsed || a.frz) return last;
@@ -114,7 +117,9 @@ export function advanceStride(a:Actor, previous?:StepOrigin):Stride|undefined {
   const approach=(v:number,target:number)=>v+(target-v)*Math.min(1,elapsed*.36);
   const sprint=approach(last?.sprint??0,moving && a.run ? 1:0);
   const distance=moving ? Math.min(speed*elapsed,travel) : 0;
+  const brake=!moving && last?.weight===1 ? .33+.39*last.sprint : 0;
   return {
+    settle:Math.max(brake,(last?.settle??0)-elapsed/9),
     phase:weight ? (last?.phase??0)+distance/distancePerCycle(sprint) : 0,
     weight,sprint,
     across:moving ? approach(last?.weight ? last.across:x/travel,x/travel) : last?.across??1,
@@ -156,6 +161,7 @@ const breathe = [0, 1, 2, 2, 1, 0, -1, -1, -1, 0];
 const stream = [0, 1, 2, 3, 2, 1, 0, -1, -2, -2, -1, 0];
 
 function mix(from: Key, to: Key, t: number): Key {
+  t=Math.min(1,Math.max(0,t));
   const at = (i: number) => Math.round(from[i] + (to[i] - from[i]) * t);
   return [at(0), at(1), at(2), at(3), at(4), at(5)];
 }
@@ -169,7 +175,12 @@ export function strideTicks(a: Pick<Figure, 'kind'|'sub'>, running: boolean): nu
   return Math.round((running ? 42 : 36) / pace);
 }
 
-function locomotion(pose: Pose, a: Figure, look: Look, guard: Key, clock: number): void {
+function ease(x:number) {
+  const u=Math.min(1,Math.max(0,x));
+  return u*u*(3-2*u);
+}
+
+function locomotion(pose: Pose, a: Figure, look: Look, guard: Key): void {
   const {front,rear,weight,sprint,support,swing}=gait(a);
   const scale=Math.min(1,look.leg/20);
   pose.front=[front.x*scale,front.lift*scale];
@@ -202,7 +213,7 @@ function attack(pose: Pose, a: Figure, weapon: Weapon, guard: Key, spread: numbe
   // A held anticipation, a single fast breakdown, then a firm stop on the hit.
   // Never skip the contact key, even with a six-tick boosted swing.
   if (wind) {
-    const weight = [0.18, 0.45, 0.78, 0.92, 1][Math.min(4, Math.floor(ready * 7))];
+    const weight = .15+.85*ease(ready*1.7);
     pose.key = mix(guard, stroke.load, weight);
     pose.charge = ready;
   } else if (t < 0) {
@@ -213,9 +224,9 @@ function attack(pose: Pose, a: Figure, weapon: Weapon, guard: Key, spread: numbe
     pose.key = stroke.hit;
     pose.contact = true;
   } else if (recovery < 0.47) {
-    pose.key = stroke.follow;
+    pose.key = mix(stroke.hit,stroke.follow,ease((recovery-.16)/.18));
   } else {
-    const settle = recovery < 0.62 ? 0.19 : recovery < 0.78 ? 0.51 : recovery < 0.9 ? 0.82 : 1;
+    const settle = ease((recovery-.43)/.51);
     pose.key = mix(stroke.follow, guard, settle);
   }
   const extended = !wind && t >= 0 && recovery < 0.62;
@@ -289,7 +300,7 @@ function charged(pose:Pose,a:Figure,guard:Key,spread:number) {
 export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, player?: Player, salute = 1): Pose {
   const { t, st, kind, sub } = a;
   const hero = kind === C.K_HERO || kind === C.K_REVENANT;
-  const floating = hero && sub === C.CLS_RIME || kind === C.K_HEXER || kind === C.K_BOSS && (sub === 4 || sub === C.OBSERVATORY);
+  const floating = hero && sub === C.CLS_RIME || kind === C.K_HEXER || kind===C.K_RIMECALLER || kind === C.K_BOSS && (sub === 4 || sub === C.OBSERVATORY);
   const spread = hero ? [10, 12, 10, 6][sub] : Math.ceil(look.w * 0.54);
   const guard = guards[weapon];
   const clock = t + a.id * 17;
@@ -306,7 +317,7 @@ export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, 
     case C.ST_FREE:
     case C.ST_TACKLE: {
       if (moving) {
-        locomotion(pose, a, look, guard, clock);
+        locomotion(pose, a, look, guard);
       } else {
         const [x, y, angle, hip, drop, tilt] = guard;
         const flourish = Math.round(Math.sin(Math.PI * salute) * 5);
@@ -336,18 +347,24 @@ export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, 
       attack(pose, a, weapon, guard, spread, player);
       break;
     case C.ST_AIR: {
-      const rising = a.vz > 1, falling = a.vz < -1;
-      pose.key = rising ? [12, -1, -58, 0, 2, 13] : falling ? [14, 8, 15, 0, 2, 18] : [11, -5, -32, 0, 4, 5];
-      pose.front = [9, rising ? 13 : falling ? 1 : 9];
-      pose.rear = [-10, rising ? 3 : 9];
-      pose.off = [-14, rising ? 11 : -1, rising ? 150 : 195];
+      // Velocity carries the pose through the apex even on different jump
+      // heights. Reach for the road just before the sole touches down.
+      const lift=ease(a.vz/3.6), fall=ease(-a.vz/3.6);
+      const land=fall*ease(1-a.z/24);
+      const apex:Key=[11,-5,-32,0,4,5];
+      pose.key=mix(mix(apex,[12,-1,-58,0,2,13],lift),[14,8,15,0,2,18],fall);
+      pose.front=[9+2*fall,9+4*lift-8*fall];
+      pose.rear=[-10,9-6*lift-9*land];
+      pose.off=[-14,12*lift-1+7*land,195-45*lift-30*land];
+      pose.hair=3*lift-2*fall;
       pose.profile = true;
       break;
     }
     case C.ST_AIRATK:
-      pose.key = t < 4 ? [16, 3, 9, 1, 2, 22] : t < 14 ? [12, 10, a.run ? 53 : 29, 1, 4, 32] : [11, 11, 16, 1, 3, 17];
-      pose.front = [10, t < 6 ? 9 : 1];
-      pose.rear = [-14, 10];
+      pose.key = mix(mix([16,3,9,1,2,22],[12,10,a.run ? 53 : 29,1,4,32],ease((t-1)/4)),
+        [11,11,16,1,3,17],ease((t-11)/6));
+      pose.front = [10, 9-8*ease((t-2)/4)];
+      pose.rear = [-14, a.vz<0 ? 10*ease(a.z/19) : 10];
       pose.profile = true;
       if (t < 10) { pose.trail = 'cut'; pose.arc = t < 4 ? -104 : -21; pose.power = 1 - t / 11; }
       break;
@@ -365,9 +382,9 @@ export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, 
     }
     case C.ST_ROLL: {
       const dir = a.vx * a.face < 0 ? -1 : 1;
-      const frame = Math.min(8, Math.floor(t * 9 / C.ROLL_TICKS));
-      pose.turn = [0, 31, 81, 132, 180, 230, 279, 330, 360][frame] * dir;
-      pose.tuck = frame > 0 && frame < 8;
+      const f=Math.min(1,t/(C.ROLL_TICKS-2));
+      pose.turn = (360*f-24*Math.sin(f*2*Math.PI))*dir;
+      pose.tuck = t>=2 && f<.94;
       pose.key = [6, 11, 0, 0, pose.tuck ? look.leg - 9 : 7, pose.tuck ? 29 : 18];
       pose.front = [8, pose.tuck ? 8 : 0];
       pose.rear = [pose.tuck ? -1 : -8, pose.tuck ? 6 : 0];
@@ -382,13 +399,26 @@ export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, 
       break;
     case C.ST_CAST: {
       const phase = t / (kind === C.K_HERO ? 20 : 30);
-      const power = phase < 0.25 ? phase * 4 : phase < 0.72 ? 1 : (1 - phase) / 0.28;
-      pose.key = mix([11, 10, -48, 0, 6, 14], [10, -8, -84, 0, -2, -9], power);
-      pose.off = [-13, 10 - Math.round(16 * power), -115];
+      const power = ease(phase*3.3)*ease((1-phase)*3.1);
+      const crest:Key = !hero ? [10,-8,-84,0,-2,-9] :
+        sub===C.CLS_DANCER ? [16,-5,-25,3,1,12] :
+        sub===C.CLS_SPEAR ? [7,-10,-92,-2,-3,-12] :
+        sub===C.CLS_RIME ? [14,-7,-43,0,-2,-3] : [13,-4,-74,2,4,16];
+      pose.key = mix(mix([11,10,-48,0,6,14],crest,power),guard,ease((phase-.73)/.27));
+      pose.off = [-11-3*power,10-(hero && sub===C.CLS_RIME ? 18 : 12)*power,152+93*power];
+      pose.nod = -2*power;
       pose.charge = power;
       break;
     }
     case C.ST_HURT:
+      if(kind===C.K_IRONBACK && a.ai && t>=9) {
+        const sway=Math.sin((t-9)*.22);
+        const recover=ease((t-50)/15);
+        pose.key=mix([8,14,42,-2+3*sway,7,12*sway],guard,recover);
+        pose.off=[-10,13,157];
+        pose.nod=(2+2*sway)*(1-recover);
+        break;
+      }
       pose.key = t < 4 ? [8, 12, 66, -4, 2, -32] : t < 9 ? [11, 14, 39, -5, 6, -17]
         : mix([8, 10, 7, -2, 5, 15], guard, (t - 9) / 8);
       pose.front = [spread + 2, t < 6 ? 4 : 0];
@@ -399,10 +429,10 @@ export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, 
     case C.ST_DEAD:
     case C.ST_GETUP: {
       const flight = a.z > 0;
-      const rise = st === C.ST_GETUP ? Math.min(1, Math.floor(t / 3) / 5) : 0;
-      pose.turn = flight ? (a.vz > 1 ? -37 : a.vz < -1 ? -98 : -69) : -90 * Math.max(0, 1 - rise * 1.6);
+      const rise = st === C.ST_GETUP ? ease(t/16) : 0;
+      pose.turn = flight ? -37-61*ease(.5-a.vz/6) : -90 * Math.max(0, 1 - rise * 1.6);
       pose.key = mix([8, 12, 78, 0, 4, -4], guard, rise);
-      if (rise >= 0.6 && rise < 1) pose.key = [9, 12, 13, 2, rise === 0.6 ? 10 : 6, 29];
+      if (rise >= 0.6 && rise < 1) pose.key = [9, 12, 13, 2, 10-4*ease((rise-.6)/.4), 29];
       pose.front = [flight ? 10 : spread, flight ? 9 : 0];
       pose.rear = [flight ? -7 : -spread, flight ? 4 : 0];
       pose.unarmed = rise < 0.6;

@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Cindercrown: Cursed Bloodlines",
+  "short_name": "Cindercrown",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "theme_color": "#100b1b",
+  "background_color": "#100b1b",
+  "icons": [
+    { "src": "/crown-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/crown-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
