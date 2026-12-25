@@ -6,6 +6,7 @@ export { heroIcon, partyFace } from './expressions.ts';
 export { gather, discharge } from './charges.ts';
 export { CLASS_COLORS, ELEMENT_COLORS, HERO_HEADS, HEROES } from './heroes.ts';
 export { drawMount, drawWisp, drawCrab } from './creatures.ts';
+export { advanceRide, type Ride } from './mount-motion.ts';
 export { bridle } from './saddle.ts';
 export { fixtures, wheel } from './fixtures.ts';
 export { treasure, drop } from './treasure.ts';

@@ -1,11 +1,12 @@
 import * as C from '../../../shared/constants.ts';
 import { swingOf } from '../../../shared/combat.ts';
 import type { Actor, Player } from '../../../shared/types.ts';
+import { mountPose, type Ride } from './mount-motion.ts';
 import { strokeOf, type Key } from './strikes.ts';
 import type { Look, Weapon } from './costumes.ts';
 
 export type Figure = Pick<Actor, 'kind' | 'sub' | 'id' | 'face' | 'st' | 't' | 'vx' | 'vy' | 'vz' | 'z' |
-  'run' | 'combo' | 'flash' | 'buf' | 'atkN'> & { stride?: Stride };
+  'run' | 'combo' | 'flash' | 'buf' | 'atkN'> & { stride?: Stride; ride?: Ride };
 
 // Draw once facing screen right, mirror at the sole pivot for the other half
 // of the compass. The simulation compresses lane speed to 60% of ground speed.
@@ -422,8 +423,12 @@ export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, 
   if (mounted) {
     pose.front = [6, -6];
     pose.rear = [-2, 0];
-    const [x, y, angle, , , tilt] = moving && st === C.ST_FREE ? guard : pose.key;
-    pose.key = [x, y, angle, 0, look.leg - 4, tilt];
+    const saddle=a.ride && mountPose(a.ride.kind,a);
+    const braced=st===C.ST_FREE || saddle && (st===C.ST_MOUNTATK || saddle.dive);
+    const [x,y,angle,,,tilt]=braced ? guard : pose.key;
+    const lean=braced && saddle ? saddle.lean : 0;
+    pose.key=[x,y-lean*.12,angle+lean*.8,0,look.leg-4,tilt+lean];
+    if (saddle?.dive) pose.trail=null;
   } else if (floating && (st === C.ST_FREE || st === C.ST_CAST || st === C.ST_ATTACK || st === C.ST_WINDUP ||
     st === C.ST_CHARGE || st === C.ST_RELEASE)) {
     pose.hover = 4 + breath;

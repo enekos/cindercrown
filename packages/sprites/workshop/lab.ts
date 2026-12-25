@@ -1,4 +1,5 @@
 import * as C from '../../../shared/constants.ts';
+import { steedOf } from '../../../shared/riding.ts';
 import { isMount } from '../../../shared/combat.ts';
 import { lookOf } from '../src/costumes.ts';
 import { DETAIL } from '../src/refine.ts';
@@ -57,11 +58,14 @@ function takes({ kind, sub, study }: Entry): Take[] {
   const lanes = (take: Take) => [take, { ...take, name: take.name+' up', vy: -.5 }, { ...take, name: take.name+' down', vy: .5 }];
   if (kind === C.K_CRAB) return [...lanes({ ...walk, name: 'Scuttle' }), ...lanes({ ...walk, name: 'Escape', combo: 4 })];
   if (kind === C.K_WISP) return [...lanes({ ...idle, name: 'Hover' }), hurt];
-  if (isMount(kind)) return [
-    { name: 'Mounted strike', state: C.ST_MOUNTATK, length: kind === C.K_TOAD ? 24 : 30, speed: kind === C.K_RAM ? 4 : 0,
-      hit: kind === C.K_TOAD ? 9 : kind === C.K_HOUND ? 6 : 1 },
-    idle, walk, ...strides('Walk',1),
-  ];
+  if (isMount(kind)) {
+    const ride=steedOf(kind);
+    return [
+      { name:'Mounted strike', state:C.ST_MOUNTATK, length:ride.ticks,
+        speed:kind===C.K_RAM ? 4 : 0, hit:ride.hits[0] },
+      idle, {...walk,speed:ride.speed}, ...strides('Walk',ride.speed),
+    ];
+  }
   const hero = kind === C.K_HERO;
   const wind = hero ? 0 : C.FOE[kind].windup;
   const length = hero ? C.HERO[sub].atkTicks : 22;
@@ -126,8 +130,11 @@ function paint(i: number, flip = mirror): void {
 
 function paintActor(a: Figure): void {
   const { kind, sub, study } = entry;
-  if (isMount(kind)) drawMount(g, a, { ...a, kind: C.K_HERO });
-  else if (kind === C.K_WISP) drawWisp(g, { ...a, aiT: 0 }, [0, 1, 3][sub], ['#ffb85a', '#9dff7a', '#afffff'][sub]);
+  if (isMount(kind)) {
+    const speed=Math.max(Math.abs(a.vx),Math.abs(a.vy)/.6);
+    const ride={kind,tick:a.t,time:a.t,weight:speed?1:0,phase:a.t*speed/steedOf(kind).stride,landing:0};
+    drawMount(g,a,{...a,kind:C.K_HERO,ride});
+  } else if (kind === C.K_WISP) drawWisp(g, { ...a, aiT: 0 }, [0, 1, 3][sub], ['#ffb85a', '#9dff7a', '#afffff'][sub]);
   else if (kind === C.K_CRAB) drawCrab(g, a);
   else {
     const look = lookOf(a);
@@ -174,7 +181,8 @@ function show(): void {
     screen.drawImage(mask, center - pivotX, 0, mask.width/density, mask.height/density);
     screen.globalAlpha = 1;
   }
-  document.querySelector('#action')!.textContent = i === take.hit ? 'Contact' : take.name;
+  const contact=take.state===C.ST_MOUNTATK ? steedOf(entry.kind).hits.some(t=>t===i) : i===take.hit;
+  document.querySelector('#action')!.textContent=contact ? 'Contact' : take.name;
   document.querySelector('#count')!.textContent = 'Tick ' + i + ' / ' + (take.length - 1);
   scrub.value = String(i);
 }

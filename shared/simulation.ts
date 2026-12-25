@@ -1,6 +1,7 @@
 import * as C from './constants.ts';
 import type { Actor, Item, Player, State } from './types.ts';
 import { boonLevel, hasArt, isMount, swingOf, weaponUses } from './combat.ts';
+import { FOLLOW_UP, STOMP_RADIUS, steedOf } from './riding.ts';
 import { crosses, distanceSquared, inRadius, pairedPylon, sawOffset, traps } from './encounters.ts';
 import { collectNearby, equip, nearestGear } from './pickups.ts';
 import * as Ops from './sorties.ts';
@@ -178,6 +179,24 @@ function dismount(s: State, a: Actor): void {
     m.z = 0;
   }
   a.mount = 0;
+  a.buf = 0;
+}
+
+function saddle(a: Actor, m: Actor): void {
+  m.rider = a.id;
+  m.sp = m.aiT = 0;
+  m.st = C.ST_FREE;
+  a.mount = m.id;
+  a.run = a.tapT = a.buf = 0;
+}
+
+/** Practice can start in the saddle without changing a campaign or room spawn. */
+export function practiceMount(s: State, kind: number): void {
+  const hero = byId(s,s.players[0]?.actor);
+  if (!hero || hero.mount || !isMount(kind)) return;
+  const m = newActor(s,kind,hero.x,hero.y);
+  m.z = hero.z;
+  saddle(hero,m);
 }
 
 function freeze(v: Actor, ticks: number): void {
@@ -392,7 +411,7 @@ function damage(s: State, v: Actor, dmg: number, kb: number, dir: number, src: A
   v.flash = 7;
   if (kb > 0) {
     v.hitstop = kb === 2 ? 5 : 3;
-    if (src) src.hitstop = v.hitstop;
+    if (src) src.hitstop = src.kind===C.K_HERO && src.mount ? 2 : v.hitstop;
   }
   if (p) {
     p.score += dmg * 10;
@@ -456,7 +475,7 @@ function damage(s: State, v: Actor, dmg: number, kb: number, dir: number, src: A
     if (v.z > 0 && v.kind === C.K_HERO) {
       v.st = C.ST_DOWN; v.t = 0; v.buf = 0; v.vx = dir * 1.6; v.vy = 0; v.vz = 2.5;
     } else {
-      v.st = C.ST_HURT; v.t = 0; v.vx = dir * 0.9; v.vy = 0;
+      v.st = C.ST_HURT; v.t = 0; v.buf = 0; v.vx = dir * 0.9; v.vy = 0;
     }
     v.run = 0;
   }
@@ -628,6 +647,7 @@ export function useTarget(s: State, a: Actor): Item | Actor | undefined {
 function useAction(s: State, a: Actor, p: Player): void {
   if (a.mount) {
     dismount(s, a);
+    a.t = 0;
     a.vz = 3.4;
     a.z = 0.1;
     a.st = C.ST_AIR;
@@ -638,12 +658,7 @@ function useAction(s: State, a: Actor, p: Player): void {
   if ('own' in target || target.sub === C.PROP_RACK) {
     equip(s, p, target);
   } else if (isMount(target.kind)) {
-    target.rider = a.id;
-    target.sp = 0; // Taking the reins ends the stampede, even after dismount.
-    target.aiT = 0;
-    target.st = C.ST_FREE;
-    a.mount = target.id;
-    a.run = 0;
+    saddle(a,target);
   } else if (target.sub === C.PROP_SENTRY) {
     target.face = 1;
     target.lastHit = p.slot;
@@ -686,6 +701,53 @@ function wantsRoll(a: Actor, pressed: number): boolean {
   return !!(pressed & C.IN_EVADE) || (!(pressed & C.IN_MAGIC) && Math.abs(tap) === 2 && a.tapDir === tap && a.tapT > 1);
 }
 
+function leap(a: Actor, p: Player, speed: number): void {
+  a.st = C.ST_AIR;
+  a.t = a.buf = 0;
+  a.vz = speed;
+  a.z = .1;
+  p.jumps++;
+}
+
+function mountedStrike(s: State, a: Actor, p: Player, mount: Actor, dx: number, dy: number): void {
+  const ride = steedOf(mount.kind);
+  const t = a.t;
+  // Keep the committed direction through contact. The hound can turn
+  // between puffs and the toad can aim until the tongue leaves its mouth.
+  if (mount.kind===C.K_RAM) {
+    if (dx===-a.face && t>=4 && a.buf!==C.IN_JUMP) {
+      a.st=C.ST_FREE;
+      a.vx=a.vy=a.t=a.buf=0;
+      return;
+    }
+    const drive=Math.min(1,t/4,(ride.ticks-t)/7);
+    a.vx=a.face*(ride.speed+(4.5-ride.speed)*drive);
+    a.vy=dy*1.6;
+    strike(s,a,16,ride.reach,2,p.slot,{depth:16});
+  } else if (mount.kind===C.K_HOUND) {
+    if (dx) a.face=dx;
+    a.vx=dx*1.45;
+    a.vy=dy*1.08;
+    if (ride.hits.some(hit=>hit===t)) {
+      a.atkN=(a.atkN+1)&255;
+      strike(s,a,7,ride.reach,t===ride.hits.at(-1)?2:1,p.slot,{depth:18,burn:150});
+    }
+  } else {
+    if (dx && (t<=4 || t>=17)) a.face=dx;
+    a.vx=dx*(t<5 || t>=16 ? 1.65 : .55);
+    a.vy=dy*.95;
+    if (t===ride.hits[0]) strike(s,a,13,ride.reach,2,p.slot,{depth:17});
+  }
+  if (a.buf===C.IN_JUMP && t>=ride.hits[0]) {
+    leap(a,p,ride.jump);
+  } else if (t>=ride.ticks) {
+    a.st=C.ST_FREE;
+    a.t=0;
+    if (dx) a.face=dx;
+    if (a.buf===C.IN_ATTACK) startAttackHero(a,p);
+  }
+}
+
 function updateHero(s: State, a: Actor, p: Player): void {
   const st = C.HERO[a.sub];
   const inp = p.inp;
@@ -717,8 +779,7 @@ function updateHero(s: State, a: Actor, p: Player): void {
         a.tapT = 14;
       }
       if (dx === 0) a.run = 0;
-      const mountSpeed = mount ? (mount.kind === C.K_RAM ? 2.1 : mount.kind === C.K_HOUND ? 2.4 : 1.7) : 0;
-      const speed = mountSpeed || (a.run ? st.run : st.walk) * quick;
+      const speed = mount ? steedOf(mount.kind).speed : (a.run ? st.run : st.walk) * quick;
       a.vx = dx * speed;
       a.vy = dy * speed * 0.6;
       if (dx) a.face = dx;
@@ -738,11 +799,7 @@ function updateHero(s: State, a: Actor, p: Player): void {
       } else if (pressed & C.IN_ATTACK && pressed & C.IN_JUMP && !mount) {
         startSpin(a, p);
       } else if (pressed & C.IN_JUMP) {
-        a.vz = mount ? (mount.kind === C.K_TOAD ? 7.2 : 5.2) : st.jump;
-        a.z = 0.1;
-        a.st = C.ST_AIR;
-        a.t = 0;
-        p.jumps++;
+        leap(a,p,mount ? steedOf(mount.kind).jump : st.jump);
       } else if (pressed & C.IN_USE && s.phase !== C.PH_DUEL &&
         (!(inp & C.IN_ATTACK) || (mount ? useHeld : useTarget(s, a)))) {
         useAction(s, a, p);
@@ -885,7 +942,7 @@ function updateHero(s: State, a: Actor, p: Player): void {
       break;
     case C.ST_AIR:
     case C.ST_AIRATK: {
-      const speed = mount ? 1.8 : (a.run ? st.run : st.walk) * quick;
+      const speed = mount ? steedOf(mount.kind).speed : (a.run ? st.run : st.walk) * quick;
       a.vx = dx * speed;
       a.vy = dy * speed * 0.5;
       if (dx && a.st === C.ST_AIR) a.face = dx;
@@ -905,12 +962,19 @@ function updateHero(s: State, a: Actor, p: Player): void {
         a.atkN = (a.atkN + 1) & 255;
         p.attacks++;
       }
-      if (a.st === C.ST_AIRATK && a.t < 18) {
+      // Catch a jump tapped in the last five ticks of a descent.
+      if (mount && (pressed&C.IN_JUMP) && a.vz<=0 && a.z+5*a.vz-15*C.GRAVITY<=0) a.buf=C.IN_JUMP;
+      const diving = a.st===C.ST_AIRATK && mount?.kind===C.K_TOAD;
+      if (diving && a.z>0) {
+        a.vz=Math.min(-5.4,a.vz);
+        a.vx*=.6;
+      } else if (!diving && a.st === C.ST_AIRATK && a.t < 18) {
         // A running leap turns the air slash into a downward cleave.
         if (a.run) strike(s, a, st.dmg[2] + 5, st.reach - 4, 2, p.slot, { depth: st.depth });
         else strike(s, a, st.dmg[1] + 1, st.reach - 6, 1, p.slot, { depth: st.depth });
       }
-      if (a.z <= 0 && a.vz === 0 && a.t > 1) {
+      if (a.z <= 0 && a.vz === 0 && (a.t > 1 || mount)) {
+        if (diving) strike(s,a,15,STOMP_RADIUS,2,p.slot,{back:STOMP_RADIUS,depth:20});
         if (a.st === C.ST_AIRATK && hasArt(p,C.EARTHSHAKER)) {
           for (const v of targetsOf(s,0)) {
             if (inRadius(a,v,66) && v.z<=26) damage(s,v,10,2,v.x<a.x ? -1 : 1,null,p.slot);
@@ -918,6 +982,8 @@ function updateHero(s: State, a: Actor, p: Player): void {
         }
         a.st = C.ST_FREE;
         a.t = 0;
+        if (mount && a.buf===C.IN_JUMP) leap(a,p,steedOf(mount.kind).jump);
+        else if (mount && pressed&C.IN_ATTACK) startAttackHero(a,p);
       }
       break;
     }
@@ -930,27 +996,9 @@ function updateHero(s: State, a: Actor, p: Player): void {
       if (a.t >= 28) a.st = C.ST_FREE;
       break;
     case C.ST_MOUNTATK:
-      if (!mount) {
-        a.st = C.ST_FREE;
-        break;
-      }
-      a.vy = 0;
-      if (mount.kind === C.K_RAM) {
-        a.vx = a.face * 4;
-        strike(s, a, 16, 38, 2, p.slot, { depth: 16 });
-        if (a.t >= 30) a.st = C.ST_FREE;
-      } else if (mount.kind === C.K_HOUND) {
-        a.vx = 0;
-        if (a.t === 6 || a.t === 14 || a.t === 22) {
-          a.atkN = (a.atkN + 1) & 255;
-          strike(s, a, 7, 76, a.t === 22 ? 2 : 1, p.slot, { depth: 18, burn: 150 });
-        }
-        if (a.t >= 30) a.st = C.ST_FREE;
-      } else {
-        a.vx = 0;
-        if (a.t === 9) strike(s, a, 13, 102, 2, p.slot, { depth: 17 });
-        if (a.t >= 24) a.st = C.ST_FREE;
-      }
+      if (!mount) a.st = C.ST_FREE;
+      else if (a.buf===C.IN_USE) useAction(s,a,p);
+      else mountedStrike(s,a,p,mount,dx,dy);
       break;
     case C.ST_CAST:
       a.vx = a.vy = 0;
@@ -2219,6 +2267,16 @@ export function step(s: State): void {
     if (hero) {
       if (hero.inv > 0) hero.inv--;
       if (wantsRoll(hero, p.inp & ~p.prev)) hero.inv = Math.max(hero.inv, C.ROLL_INVULNERABLE);
+      // Capture taps even on hitstop frames. Use the existing snapshot byte
+      // only while mounted so the next action survives reconciliation.
+      if (hero.mount && hero.st===C.ST_MOUNTATK && !hero.frz) {
+        const mount=byId(s,hero.mount);
+        const pressed=p.inp & ~p.prev;
+        if ((pressed&C.IN_USE) && !(p.inp&C.IN_ATTACK)) hero.buf=C.IN_USE;
+        else if (pressed&C.IN_JUMP) hero.buf=C.IN_JUMP;
+        else if (!hero.buf && mount && (pressed&C.IN_ATTACK) && hero.t>=steedOf(mount.kind).ticks-FOLLOW_UP)
+          hero.buf=C.IN_ATTACK;
+      }
     }
   }
 

@@ -1,7 +1,7 @@
 import * as C from '../shared/constants.ts';
 import { botInput } from '../shared/bot.ts';
 import { decodeState, encodeInput } from '../shared/protocol.ts';
-import { addPlayer, byId, createState, step } from '../shared/simulation.ts';
+import { addPlayer, byId, createState, practiceMount, step } from '../shared/simulation.ts';
 import type { ClientMsg, RevenantInfo, RosterEntry, ServerMsg, State } from '../shared/types.ts';
 import { Audio } from './audio.ts';
 import { Input } from './input.ts';
@@ -281,7 +281,7 @@ $('suspend').onclick=()=>{
   note.textContent='Saved at '+where+'. Choose Continue to return.';
 };
 
-function startSolo(stage?:number, boss=false) {
+function startSolo(stage?:number, boss=false, mount=0) {
   if (ws) disconnect('');
   audio.unlock();
   autoplay = false;
@@ -303,6 +303,7 @@ function startSolo(stage?:number, boss=false) {
   const s = createState((Math.random() * 0xffffffff) >>> 0, stage, boss);
   run = practicing ? undefined : new Journey();
   addPlayer(s, 0, cls, loadout(camp.home,cls));
+  if (practicing && mount) practiceMount(s,mount);
   enterGame(s);
 }
 

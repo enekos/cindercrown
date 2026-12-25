@@ -21,6 +21,8 @@ try {
     assert.ok(settings.x>=practice.x+practice.width || settings.y>=practice.y+practice.height, 'practice clear of settings at '+width);
     await page.tap('#practiceBtn');
     await page.locator('#practice nav button').last().tap();
+    await page.locator('.mounts button').last().tap();
+    assert.match(await page.textContent('.tactics'),/fire/);
     assert.ok(await page.locator('#practice').evaluate(el=>el.clientHeight>=el.scrollHeight-1),'stage picker fits at '+width);
     await page.tap('#practice header button');
   }

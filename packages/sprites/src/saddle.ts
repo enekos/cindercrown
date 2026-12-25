@@ -171,7 +171,7 @@ export function bridle(g: Ctx, kind: number, rider: Figure) {
   g.scale(rider.face,1);
   const image=costumeTexture('menagerie');
   if (image && !customCreature(kind,'walk-'+view)) {
-    steed(g,image,kind,view,rider.t,rider.z>0,true,false,false,true);
+    steed(g,image,kind,view,rider,true);
   } else {
     if (rider.z > 0) g.translate(0,-2);
     head(g,kind,view.endsWith('right'),(rider.t>>1)%8);

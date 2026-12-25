@@ -1,73 +1,82 @@
 import * as C from '../../../shared/constants.ts';
+import { steedOf } from '../../../shared/riding.ts';
 import { menagerie as art } from './menagerie.ts';
 import { rigTicks, type DepthView } from './motion.ts';
+import { mountPose, type Rider } from './mount-motion.ts';
 import { part, type Point } from './parts.ts';
 import type { Ctx } from './pixels.ts';
 
-const mounts = [
-  {name:'ram', seat:13, floor:239, center:104, width:.207, height:.144, neck:[161,113]},
-  {name:'hound', seat:12, floor:239, center:112, width:.206, height:.143, neck:[163,106]},
-  {name:'toad', seat:11, floor:237, center:103, width:.194, height:.135, neck:[151,142]},
-] as const;
-const mountOf = (kind:number) => mounts[kind===C.K_RAM ? 0 : kind===C.K_HOUND ? 1 : 2];
+// Bind points in the unscaled art. Each leg runs from its joint to the
+// contact point on the sole, with the far legs a little higher in the lane.
+const mounts = {
+  [C.K_RAM]: {name:'ram', seat:17, floor:236, center:104, width:.245, height:.178, neck:[161,113],
+    Hind:[64,157,49,234], Back:[80,166,83,227], Fore:[142,148,133,240], Front:[179,156,182,233]},
+  [C.K_HOUND]: {name:'hound', seat:16, floor:232, center:112, width:.248, height:.171, neck:[163,106],
+    Hind:[63,147,60,232], Back:[97,164,108,223], Fore:[145,139,145,240], Front:[181,158,179,231]},
+  [C.K_TOAD]: {name:'toad', seat:14, floor:235, center:103, width:.235, height:.17, neck:[151,142],
+    Hind:[67,161,56,232], Back:[96,203,96,221], Fore:[132,163,148,238], Front:[187,179,198,231]},
+} as const;
 
-function breath(g:Ctx, t:number, hero:boolean) {
-  const pulse=hero ? (1+Math.cos((t-6)*Math.PI/4))*.5 : Math.max(0,1-Math.abs(t-C.FOE_HIT_TICK)/6);
-  for (let i=0;i<16*pulse;i++) {
-    const radius=Math.min(1,16*pulse-i)*(1.8+i*.18);
-    const y=-18-Math.sin(i*.62+t*.47)*(1+i*.18)-i*.24;
-    for (const [k,color] of ['#ad2932','#ff7a23','#ffe451','#fff7bc'].entries()) {
+function breath(g:Ctx, t:number, pulse:number, reach:number) {
+  const length=(reach-28)*pulse;
+  for (const [layer,color] of ['#9b2031','#ed4521','#ff9223','#ffdd55','#fff9bd'].entries()) {
+    g.fillStyle=color;
+    for (let i=0;i<20-layer;i++) {
+      const u=i/20;
+      const r=pulse*(2.5+u*6+Math.sin(i*1.6-t)*u)*(1-layer*.18);
+      const y=-21-u*(2+3*Math.sin(i*.62-t*.85));
       g.beginPath();
-      g.ellipse(25+i*2.35,y,radius*(1.9-k*.31),radius*(1-k*.26),-.1,0,Math.PI*2);
-      g.fillStyle=color;
+      g.ellipse(28+u*length,y,r*1.38,r,-.13,0,Math.PI*2);
       g.fill();
+      if (layer===2) g.fillRect(28+u*length,y+(i%2?-1:1)*(r*1.9+Math.sin(i+t)),1.6,1);
     }
   }
 }
 
-function tongue(g:Ctx,t:number,hero:boolean) {
-  const hit=hero ? 9 : C.FOE_HIT_TICK;
-  const length=80*Math.max(0,t<hit ? t/hit : 1-(t-hit)/10);
+function tongue(g:Ctx,t:number,pulse:number,reach:number) {
+  const length=(reach-26)*pulse;
+  const tip=-14+2*Math.sin(t*.64);
   g.lineCap='round';
   for(const [k,color] of ['#652045','#ef4078','#ffb4bc'].entries()) {
-    g.lineWidth=4-1.6*k;
-    g.strokeStyle=color;
+    g.lineWidth=4.5-1.7*k;
+    g.strokeStyle=g.fillStyle=color;
     g.beginPath();
-    g.moveTo(20,-14);
-    g.quadraticCurveTo(20+length*.5,-12+3*Math.sin(t*.64),14+length,-11);
+    g.moveTo(24,-15);
+    g.quadraticCurveTo(26+length*.5,-12+6*Math.sin(t*.64)-k*.6,26+length,tip-k*.45);
     g.stroke();
+    g.beginPath();
+    g.ellipse(26+length,tip-k*.48,5-k*1.45,3.8-k*1.38,-.3,0,Math.PI*2);
+    g.fill();
   }
-  g.fillStyle='#ff97af';
-  g.beginPath();
-  g.ellipse(14+length,-11,3,2,0,0,Math.PI*2);
-  g.fill();
 }
 
-// Draw the same muzzle again in front of the boots on the approach.
-// The saddle, hooves and reins all follow the rider's simulation tick.
 export function steed(g:Ctx, image:CanvasImageSource, kind:number, view:DepthView|undefined,
-  t:number, air:boolean, moving:boolean, attack:boolean, hero:boolean, muzzle=false):number {
-  const {name,seat,floor,center,width,height,neck}=mountOf(kind);
+  rider:Rider, muzzle=false):number {
+  const rig=mounts[kind as keyof typeof mounts];
+  const {name,seat,floor,center,width,height,neck}=rig;
+  const {phase,bob,pitch,weight,neck:nod,kick,lift,pulse,squash}=mountPose(kind,rider);
   const toad=name==='toad';
-  const cycle=t*Math.PI/(name==='ram' && attack ? 4 : 8);
-  const bob=air ? -2 : moving ? (toad?1.92:1.04)*Math.cos(2*cycle) : .46*Math.sin(2*Math.PI*t/rigTicks.mount);
+  const hound=name==='hound';
+  const cycle=phase*Math.PI*2;
+  const {stride,reach}=steedOf(kind);
   g.save();
   g.imageSmoothingEnabled=true;
-  g.imageSmoothingQuality='medium';
+  // Match the rider's single bilinear sample at final screen resolution.
+  g.imageSmoothingQuality='low';
   g.translate(0,bob);
   if (view) {
     const key=`${name}${view.startsWith('up')?'Up':'Down'}` as const;
     const diagonal=view.endsWith('right');
-    g.transform(diagonal ? .177 : .151,0,diagonal?-.024:0,.14,0,0);
+    g.transform(diagonal ? .214 : .18,0,diagonal?-.028:0,.169,0,0);
     const pivot:Point=[130,243];
     if (muzzle) {
       part(g,image,art[`${name}Muzzle`],pivot,[0,0]);
     } else {
       for (const side of ['L','R'] as const) {
         const d=side==='L' ? -1 : 1;
-        const depth=d*Math.cos(cycle)*(view.startsWith('up')?-1:1);
-        const lift=air ? 16 : Math.max(0,d*Math.sin(cycle))*23;
-        part(g,image,art[`${key}${side}`],pivot,[diagonal?depth*12:0,depth*8-lift-bob*3]);
+        const depth=toad ? kick : d*Math.cos(cycle)*weight*(view.startsWith('up')?-1:1);
+        const tuck=lift*17+(toad?0:Math.max(0,d*Math.sin(cycle))*weight*23);
+        part(g,image,art[`${key}${side}`],pivot,[diagonal?depth*12:d*lift*9,depth*8-tuck-squash*4]);
       }
       part(g,image,art[key],pivot,[0,0]);
     }
@@ -75,23 +84,44 @@ export function steed(g:Ctx, image:CanvasImageSource, kind:number, view:DepthVie
     g.save();
     g.scale(width,height);
     g.translate(-center,-floor);
-    function leg(which:'Hind'|'Back'|'Fore'|'Front',x:number,dir:number) {
-      const along=moving ? dir*Math.sin(cycle) : 0;
-      const lift=air ? 18 : moving ? 16*Math.max(0,dir*Math.cos(cycle)) : 0;
-      const joint:Point=[x,toad ? 174 : 160];
-      const sy=1-(lift+bob/height)/(floor-joint[1]);
-      part(g,image,art[`${name}${which}`],joint,joint,along*(toad ? .42 : .33),1,sy);
+    const anchor:Point=[center,floor-seat/height];
+    function leg(which:'Hind'|'Back'|'Fore'|'Front') {
+      const [x,y,fx,fy]=rig[which];
+      const rear=which==='Hind' || which==='Back';
+      const far=which==='Back' || which==='Front';
+      let dx=0,dy=0;
+      if (toad) {
+        dx=(rear?-1:1)*kick*6;
+        dy=lift*(rear?2.8:1.9)+Math.max(0,bob);
+      } else {
+        // The trot pairs opposite corners. The gallop brings each pair of
+        // paws through together, with a slight lead on the near side.
+        const offset=hound ? (rear?.5:0)+(far?.14:0) : rear===far ? 0 : .5;
+        const u=(phase+offset)%1;
+        const support=hound?.39:.55;
+        const swing=Math.max(0,(u-support)/(1-support));
+        const along=u<support ? .5-u/support : swing*swing*(3-2*swing)-.5;
+        dx=along*stride*support*weight;
+        dy=bob+Math.sin(swing*Math.PI)*weight*4.5+lift*3;
+        if (rider.z) { dx=(rear?4:-5)*lift; dy=lift*5; }
+      }
+      const ox=fx-x,oy=fy-y;
+      const tx=ox+dx/width,ty=oy-dy/height;
+      const turn=Math.atan2(ty,tx)-Math.atan2(oy,ox);
+      const stretch=Math.max(.65,Math.min(1.17,Math.hypot(tx,ty)/Math.hypot(ox,oy)));
+      part(g,image,art[`${name}${which}`],[x,y],[x,y],turn,1,stretch);
     }
-    leg('Back',92,-1);
-    leg('Front',185,1);
-    part(g,image,art[`${name}Body`],[0,0],[0,0]);
-    leg('Hind',63,1);
-    leg('Fore',141,-1);
-    const dip=attack && name==='ram' ? Math.min(1,t/4)*.65 : 0;
-    part(g,image,art[`${name}Head`],neck,neck,dip+.035*Math.sin(moving ? cycle : 2*Math.PI*t/rigTicks.mount));
+    leg('Back');
+    leg('Front');
+    part(g,image,art[`${name}Body`],anchor,anchor,pitch,1+squash*.015,1-squash*.025);
+    leg('Hind');
+    leg('Fore');
+    const head:Point=[neck[0]-(neck[1]-anchor[1])*pitch,neck[1]+(neck[0]-center)*pitch];
+    part(g,image,art[`${name}Head`],neck,head,pitch+nod);
     g.restore();
-    if (attack && name==='hound') breath(g,t,hero);
-    if (attack && toad) tongue(g,t,hero);
+    const hero=rider.kind===C.K_HERO;
+    if (pulse && hound) breath(g,rider.t,pulse,hero?reach:58);
+    if (pulse && toad) tongue(g,rider.t,pulse,hero?reach:84);
   }
   g.restore();
   return seat-bob;

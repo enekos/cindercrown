@@ -1,7 +1,8 @@
 import * as C from '../shared/constants.ts';
 import { boonLevel, boonOption, byId, isFoe, isMount } from '../shared/simulation.ts';
 import type { Actor, Item, Player, RevenantInfo, RosterEntry, State } from '../shared/types.ts';
-import { DETAIL, plume, detail, drop, treasure, apparition, field, fork, invite, seal, wake, CLASS_COLORS, ELEMENT_COLORS, partyFace, gather, discharge, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
+import { steedOf, STOMP_RADIUS } from '../shared/riding.ts';
+import { advanceRide, type Ride, DETAIL, plume, detail, drop, treasure, apparition, field, fork, invite, seal, wake, CLASS_COLORS, ELEMENT_COLORS, partyFace, gather, discharge, WEAPON_SPRITE, blit, drawCrab, drawFigure, drawMount, missile, sorcery,
   bridle, drawWeapon, drawWisp, lookOf, preloadSheets, spark } from '@cindercrown/sprites';
 import { INK, makeCanvas, outline, pixels, rect } from '@cindercrown/sprites/pixels';
 import { advanceStride, travelAngle, turnStep, type Stride } from '@cindercrown/sprites/motion';
@@ -90,7 +91,7 @@ export class Renderer {
   private floaters: Floater[] = [];
   private bursts: Burst[] = [];
   private seen = new Map<number, Pick<Actor, 'hp'|'st'|'atkN'|'kind'|'sub'|'x'|'y'|'z'|'frz'|'buf'|'t'|'face'|'vz'>
-    & { angle: number; turned: number; stride?: Stride }>();
+    & { angle: number; turned: number; stride?: Stride; ride?: Ride }>();
   private seenItems = new Map<number, { t:number; kind: number; a: number; c: number; x: number; y: number; z: number }>();
   private lastStage = -1;
   private radio?: { title:string; line:string; color:string; until:number };
@@ -287,10 +288,10 @@ export class Renderer {
           this.spark(a.x, a.y, a.z + 18, heavy ? 12 : 6, a.kind === C.K_HERO ? '#ff5a5a' : '#ffe08a', heavy ? 3 : 2);
           if (heavy) this.bursts.push({ kind: 'ring', x: a.x, y: a.y, life: 0, max: 10, color: '#fff2c0', r: 18 });
           this.shake = Math.max(this.shake, Math.min(7, lost / 3));
-          this.floaters.push({ x: a.x, y: a.y, rise: a.z+54, text: String(lost), life: 0, color: a.kind === C.K_HERO ? '#ff8a8a' : lost >= 20 ? '#ffd24a' : '#fff2c0', size: lost >= 20 ? 10 : 7 });
+          this.floaters.push({ x: a.x, y: a.y, rise: a.z+(a.mount?80:54), text: String(lost), life: 0, color: a.kind === C.K_HERO ? '#ff8a8a' : lost >= 20 ? '#ffd24a' : '#fff2c0', size: lost >= 20 ? 10 : 7 });
         }
         if (lost < 0 && a.kind === C.K_HERO && a.st !== C.ST_AIR) {
-          this.floaters.push({ x: a.x, y: a.y, rise: 40, text: `+${-lost}`, life: 0, color: '#7dff9a', size: 7 });
+          this.floaters.push({ x: a.x, y: a.y, rise: a.mount?80:40, text: `+${-lost}`, life: 0, color: '#7dff9a', size: 7 });
         }
         if (a.kind === C.K_CRAB && lost < 0) play('crab');
         if (a.kind === C.K_PROP && lost > 0) {
@@ -301,7 +302,7 @@ export class Renderer {
             const id = C.RACK_WEAPON[s.stage];
             play('equip');
             this.spark(a.x, a.y, 20, 12, WEAPON_COLOR[id], 2.5);
-            this.floaters.push({ x: a.x, y: a.y, rise: 42, text: C.WEAPONS[id].name.toUpperCase(), life: 0, color: WEAPON_COLOR[id], size: 8 });
+            this.floaters.push({ x: a.x, y: a.y, rise: 88, text: C.WEAPONS[id].name.toUpperCase(), life: 0, color: WEAPON_COLOR[id], size: 8 });
           } else if (a.sub === C.PROP_BELL) {
             play('bell');
             this.bursts.push({ kind: 'ring', x: a.x, y: a.y, life: 0, max: 35, color: '#91ff97', r: 82 });
@@ -324,7 +325,8 @@ export class Renderer {
             this.floaters.push({x:a.x,y:a.y,rise:45,text:gun?'GUN DOWN +250':'PAYDAY +500',life:0,color:'#fff49a',size:10});
           } else if (a.sub === C.PROP_KEG) play('fuse');
         }
-        if (a.kind !== C.K_PROP && a.atkN !== p.atkN && a.st !== C.ST_DOWN) play('swing');
+        if (a.kind !== C.K_PROP && a.atkN !== p.atkN && a.st !== C.ST_DOWN &&
+          (!a.mount || a.st===C.ST_AIRATK && p.ride?.kind!==C.K_TOAD)) play('swing');
         if (a.frz > 0 && p.frz === 0) { play('freeze'); this.spark(a.x, a.y, a.z + 14, 10, '#bfeaff', 2, 1.5, 0.05); }
         if (a.buf === 10 && p.buf < 10 && (a.kind === C.K_SHIELD || a.kind === C.K_BOSS) && a.st !== C.ST_DOWN) {
           play('clang');
@@ -332,7 +334,10 @@ export class Renderer {
           this.floaters.push({ x: a.x, y: a.y, rise: 40, text: 'BLOCK', life: 0, color: '#c8d4e8', size: 6 });
         }
         if (a.st !== p.st) {
-          if (a.st === C.ST_AIR && p.st === C.ST_FREE && a.kind === C.K_HERO) { play('jump'); this.dust(a.x, a.y, 4); }
+          if (a.st===C.ST_AIR && (p.st===C.ST_FREE || p.st===C.ST_MOUNTATK) && a.kind===C.K_HERO) {
+            play('jump');
+            this.dust(a.x,a.y,4);
+          }
           if (a.st === C.ST_FREE && (p.st === C.ST_AIR || p.st === C.ST_AIRATK)) this.dust(a.x, a.y, 5);
           if (a.st === C.ST_ROLL) { play('jump'); this.dust(a.x, a.y, 6); }
           if (a.st === C.ST_FALL) play('fall');
@@ -350,6 +355,23 @@ export class Renderer {
         }
       }
       const stride=a.kind===C.K_HERO || isFoe(a.kind) ? advanceStride(a,p) : undefined;
+      const kind=a.mount ? byId(s,a.mount)?.kind : isMount(a.kind) && !a.rider ? a.kind : undefined;
+      const ride=kind ? advanceRide(a,kind,s.tick,p) : undefined;
+      if (p && ride && a.mount) {
+        if (!p.ride) play('equip');
+        if (a.st===C.ST_MOUNTATK && (p.st!==a.st || a.t<p.t)) {
+          play(kind===C.K_RAM ? 'heavy' : kind===C.K_HOUND ? 'flame' : 'swing');
+        }
+        if (p.z>0 && !a.z && kind===C.K_TOAD && (p.st===C.ST_AIRATK || a.st===C.ST_AIRATK)) {
+          this.bursts.push({kind:'ring',x:a.x,y:a.y,life:0,max:14,color:'#dbff88',r:STOMP_RADIUS});
+          this.dust(a.x,a.y,16);
+          play('heavy');
+        }
+        if (a.st===C.ST_MOUNTATK && kind===C.K_RAM && a.t>p.t && a.t%3===0) {
+          this.dust(a.x-14*a.face,a.y,3);
+          this.spark(a.x+25*a.face,a.y,12,2,'#ffd181',1.8,1,.05);
+        }
+      }
       const target = travelAngle(a);
       const angle = p && p.st === C.ST_FREE && a.st === C.ST_FREE && a.t >= p.t
         ? turnStep(p.angle,target,a.t-p.turned) : target;
@@ -358,8 +380,9 @@ export class Renderer {
       const turned = angle !== target && p && p.angle === angle && p.st === a.st && a.t >= p.t ? p.turned : a.t;
       if (p && a.kind === C.K_HERO && a.st === C.ST_FREE && p.st === C.ST_FREE && !a.z &&
         !a.frz && a.t > p.t && (a.x !== p.x || a.y !== p.y) && (a.mount || a.sub !== C.CLS_RIME)) {
-        const beat=Math.floor(a.mount ? a.t/8 : (stride?.phase??0)*2);
-        const before=Math.floor(a.mount ? p.t/8 : (p.stride?.phase??0)*2);
+        const beats=kind===C.K_TOAD ? 1 : 2;
+        const beat=Math.floor((ride?.phase??stride?.phase??0)*beats);
+        const before=Math.floor((p.ride?.phase??p.stride?.phase??0)*beats);
         if (beat > before) {
           const side = beat%2 ? -1 : 1;
           this.dust(a.x+(stride ? a.face*stride.across*8 : -a.vx*4)+(angle ? side*4 : 0),
@@ -367,7 +390,7 @@ export class Renderer {
         }
       }
       this.seen.set(a.id, { hp, st: a.st, atkN: a.atkN, kind: a.kind, sub: a.sub, x: a.x, y: a.y, z: a.z,
-        frz: a.frz, buf: a.buf, t: a.t, face: a.face, vz:a.vz, angle, turned, stride });
+        frz: a.frz, buf: a.buf, t: a.t, face: a.face, vz:a.vz, angle, turned, stride, ride });
     }
     for (const [id, p] of this.seen) {
       if (now.has(id)) continue;
@@ -425,7 +448,7 @@ export class Renderer {
       if (p.kind === C.IT_WEAPON) {
         play('equip');
         this.spark(p.x, p.y, 8, 10, WEAPON_COLOR[p.a], 2.5);
-        this.floaters.push({ x: p.x, y: p.y, rise: 30, text: C.WEAPONS[p.a].name.toUpperCase(), life: -30, color: WEAPON_COLOR[p.a], size: 7 });
+        this.floaters.push({ x: p.x, y: p.y, rise: 82, text: C.WEAPONS[p.a].name.toUpperCase(), life: -30, color: WEAPON_COLOR[p.a], size: 7 });
       }
       if (p.kind === C.IT_SHARD) { play('shard'); this.spark(p.x, p.y, 8, 24, '#ff7be8', 3); this.flashScreen = 6; }
       if (p.kind === C.IT_PROJ && p.a === C.PR_BOMB) { play('explode'); this.boom(p.x, p.y, '#ff8a2a'); }
@@ -815,7 +838,7 @@ export class Renderer {
     if (isMount(a.kind)) {
       this.drawShadow(x, wy, wz, 15*scale);
       this.begin(scale,true);
-      drawMount(this.sp, a);
+      drawMount(this.sp, {...a, ride:this.seen.get(a.id)?.ride});
       this.stamp(x, ground - Math.max(0, wz), OUTLINE, false, 1, scale, wz);
       return;
     }
@@ -908,13 +931,13 @@ export class Renderer {
       g.globalAlpha = 1;
     }
     this.begin(scale,true);
-    const {angle,stride:step}=this.seen.get(a.id)!;
+    const {angle,stride:step,ride}=this.seen.get(a.id)!;
     const stride=step?.weight ? {
       ...step, floor:this.lens.stepVector(wx-cam,wy,a.face,step.across,step.depth),
     } : step;
     const pose = a.st === C.ST_FREE && angle !== travelAngle(a)
-      ? { ...a, stride, vx: Math.abs(angle) === 2 ? 0 : a.face, vy: Math.sign(angle)*.6 }
-      : stride ? {...a,stride} : a;
+      ? { ...a, stride, ride, vx: Math.abs(angle) === 2 ? 0 : a.face, vy: Math.sign(angle)*.6 }
+      : stride || ride ? {...a,stride,ride} : a;
     const seat = mount ? drawMount(this.sp, mount, pose) : 0;
     const weapon = p && WEAPON_SPRITE[p.wpn] || look.weapon;
     const color = a.kind === C.K_HERO ? (p && p.wpn ? WEAPON_COLOR[p.wpn] : ELEMENT_COLORS[a.sub])
@@ -957,7 +980,7 @@ export class Renderer {
     }
     if (a.frz > 0 && this.frame % 8 === 0) this.particles.push({ x: wx + (Math.random() - 0.5) * 14, y: wy, z: wz + Math.random() * 30, vx: 0, vy: 0, vz: -0.2, life: 0, max: 20, color: '#eaf8ff', size: 1, grav: 0 });
     if (a.kind === C.K_HERO && a.slot === view.you && !view.attract && !clip) {
-      const ty = crown - 9 + (this.still.matches ? 0 : Math.sin(s.tick*.11));
+      const ty = crown - (mount ? 1 : 9) + (this.still.matches ? 0 : Math.sin(s.tick*.11));
       this.marker = { x, y: snap(ty), color: CLASS_COLORS[a.sub] };
     }
     if (isFoe(a.kind) && a.kind !== C.K_BOSS && a.kind !== C.K_REVENANT && a.hp < a.maxHp && a.hp > 0) {
@@ -1293,11 +1316,19 @@ export class Renderer {
       advanceMarker(h, x, 127, tick);
       this.text('GO', x - 10, 121, 11, '#fff3a7', 'center');
     }
-    if (s.stage === 0 && s.wave === 0 && s.phase === C.PH_PLAY && s.tick < 750 && !this.touch.matches) {
-      legend(h, [['WASD','Move'], ['J','Attack / Use'], ['Hold J','Charge'], ['K','Jump'], ['L','Ritual'], ['Down + L','Spell'], ['I','Evade']],
-        C.VIEW_W / 2 - 28, 257, 6);
-    }
     const mine = me ? byId(s, me.actor) : undefined;
+    if (s.phase===C.PH_PLAY && !this.touch.matches && !big) {
+      const mount=mine?.mount && byId(s,mine.mount);
+      if (mount) {
+        const extra: [string,string]=mount.kind===C.K_TOAD ? ['K then J','Slam']
+          : mount.kind===C.K_RAM ? ['Back','Brake'] : ['WASD','Aim'];
+        legend(h,[['J',steedOf(mount.kind).move],extra,['K','Jump'],['L','Ritual'],['U','Dismount']],
+          C.VIEW_W / 2 - 28,257,6);
+      } else if (s.stage===0 && s.wave===0 && s.tick<750) {
+        legend(h, [['WASD','Move'], ['J','Attack / Use'], ['Hold J','Charge'], ['K','Jump'], ['L','Ritual'], ['Down + L','Spell'], ['I','Evade']],
+          C.VIEW_W / 2 - 28, 257, 6);
+      }
+    }
     const hint = mine && s.phase <= C.PH_CLEAR && interactionHint(s, mine);
     if (me && mine && !mine.mount && !hint && s.phase === C.PH_PLAY && me.flasks && me.inp & C.IN_DOWN && mine.st === C.ST_FREE) {
       const key = this.touch.matches ? 'MAGIC' : navigator.getGamepads?.().some(Boolean) ? 'X' : 'L';

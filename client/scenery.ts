@@ -6,6 +6,7 @@ import { costumeTexture } from '@cindercrown/sprites/sheets';
 import { decoration, detail, fixtures, wheel } from '@cindercrown/sprites';
 import * as C from '../shared/constants.ts';
 import { swingOf, useTarget } from '../shared/simulation.ts';
+import { steedOf } from '../shared/riding.ts';
 import { traps } from '../shared/encounters.ts';
 import { paintMachine } from './machines.ts';
 import type { Actor, State } from '../shared/types.ts';
@@ -683,7 +684,7 @@ export function interactionHint(s: State, hero: Actor): { x: number; y: number; 
   if (hero.st !== C.ST_FREE || hero.mount || hero.frz || s.phase === C.PH_DUEL) return;
   const target = useTarget(s, hero);
   if (target) {
-    const action = 'own' in target ? 'Swap to ' + C.WEAPONS[target.a].name : target.kind !== C.K_PROP ? 'Ride'
+    const action = 'own' in target ? 'Swap to ' + C.WEAPONS[target.a].name : target.kind !== C.K_PROP ? 'Ride ' + steedOf(target.kind).name
       : target.sub === C.PROP_RACK ? 'Take ' + C.WEAPONS[C.RACK_WEAPON[s.stage]].name + ' + flask'
       : target.sub === C.PROP_SENTRY ? 'Turn sentry'
       : target.sub === C.PROP_CANNON ? 'Fire cannon' : target.sub === C.PROP_BELL ? 'Heal party' : 'Kick keg';

@@ -122,6 +122,12 @@ autoplay run independently of the Hearth.
 | Evade | I | Right bumper | Roll |
 
 Press J to attack or use the object shown in the prompt. Down + J dismounts.
+In Practice, pick a mount before launching a full stage or boss fight.
+The toad lashes with J and slams down with K followed by J in midair.
+Steer a ram charge with W or S and pull back to brake. Move or turn between
+the hound’s three bursts of flame. Tap K after contact to jump out of an
+attack, or tap J near the end to chain another one.
+
 Hold Down + J in a duel to kneel. Press J alone to strike while mounted or in a duel.
 
 On foot, keep Attack held after a normal swing. Steer to aim or evade to cancel. Release once
@@ -189,8 +195,9 @@ summons and stage props. Look up their rectangles in `src/menagerie.ts`.
 cell. Each tuple contains the atlas x, y, width, height and two offsets from
 the source cell origin in texture pixels. Keep three transparent pixels
 around every cut. Use `part` to move a joint or `decoration` for a fixed
-destination rectangle. The rider and saddle share a clock in
-`src/companions.ts`.
+destination rectangle. `src/mount-motion.ts` tracks distance traveled, landing and
+attack timing for the rider and saddle. `src/companions.ts` positions the feet,
+head and body using that shared pose.
 
 Run `npm test` to check registration and padding. With Chrome installed, run
 `node scripts/stability.mjs` to check for abrupt pixel changes, missing parts

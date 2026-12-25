@@ -162,7 +162,7 @@ export function dress(g: Ctx, image: CanvasImageSource, a: Figure, look: Look, p
     p.key = [hx,hy,angle,p.key[3]+dx,p.key[4]+dy,p.key[5]];
     p.off = [ox,oy,offAngle];
   }
-  const quiet = st===C.ST_FREE && (!p.moving || mounted);
+  const quiet = st===C.ST_FREE && !p.moving && !mounted;
   const [x,y,degrees,shift,drop,tilt] = quiet ? guards[weapon] : p.key;
   const view = depthView(a);
   const reverse = !!view?.startsWith('up') || p.back;
@@ -185,7 +185,7 @@ export function dress(g: Ctx, image: CanvasImageSource, a: Figure, look: Look, p
   const theta=lean*rad*(straight?.25:.85);
   const prone = st===C.ST_DOWN || st===C.ST_DEAD || st===C.ST_GETUP;
   const depthShift=lateral*Math.sin(phase)*8;
-  const hip = add(waist, base ? depthShift : shift*unit, mounted ? 45 : rest ? 0 : p.tuck ? 23 : 5*drop);
+  const hip = add(waist, base ? depthShift : shift*unit, mounted ? floor-waist[1]-9*unit/look.scale : rest ? 0 : p.tuck ? 23 : 5*drop);
   const follow = (q: Point): Point => project(hip,angle(waist,q)+theta,distance(waist,q));
   const collar = add(follow(neck),0,breathing);
   const head = add(collar, step ? rush*5-depthShift*.42 : p.profile ? 5 : 0, (quiet ? 0 : p.nod*4) - (p.tuck ? 0 : 1));
@@ -226,6 +226,9 @@ export function dress(g: Ctx, image: CanvasImageSource, a: Figure, look: Look, p
     let foot = ankle;
     if (p.tuck) {
       foot = add(hip,side==='L' ? -18 : 30,side==='L' ? 54 : 67);
+    } else if (mounted) {
+      const sideX=(side==='L'?-1:1)*(straight?77:71);
+      foot=add(hip,view ? sideX : 21, view ? 67 : 88);
     } else if (step) {
       const d=side==='L'?-1:1;
       const footstep=side==='L'?step.rear:step.front;
@@ -235,16 +238,16 @@ export function dress(g: Ctx, image: CanvasImageSource, a: Figure, look: Look, p
       const x=waist[0]+d*spread+strideX*step.floorX;
       const y=ankle[1]-(side==='L'?3:sub===0?-3:0)+strideX*step.floorY-lift*unit;
       foot=add(ankle,(x-ankle[0])*weight,(y-ankle[1])*weight);
-    } else if (p.moving || mounted || st===C.ST_AIR || st===C.ST_AIRATK) {
+    } else if (p.moving || st===C.ST_AIR || st===C.ST_AIRATK) {
       const spread = side==='L' ? -1 : 1;
-      const travel = mounted ? stride*4 : straight ? spread*(reverse ? 37 : 30) : stride*(view?4:6) + spread*(view?24:12);
+      const travel = straight ? spread*(reverse ? 37 : 30) : stride*(view?4:6) + spread*(view?24:12);
       const depth = view ? (reverse ? -1 : 1)*stride*(straight?1.9:1.1) : 0;
-      foot = [waist[0]+travel,ankle[1]-lift*unit+depth+(mounted?8:0)];
+      foot = [waist[0]+travel,ankle[1]-lift*unit+depth];
     } else if (!rest) {
       foot = add(ankle, (stride - (side==='L'?-1:1)*[10,12,10,6][sub])*5,-lift*unit);
     }
     if (prone && !a.z) foot = add(foot,(waist[0]-foot[0])*.65*Math.abs(Math.sin(p.turn*rad)),0);
-    let mid = rest ? knee : bend(joint,start,foot,1);
+    let mid = rest ? knee : bend(joint,start,foot,mounted && view && side==='L' ? -1 : 1);
     if (step) {
       // As the view turns into the lane, project the bent knee outward.
       const outward=side==='L' ? -1:1;
@@ -257,13 +260,15 @@ export function dress(g: Ctx, image: CanvasImageSource, a: Figure, look: Look, p
     if (!rest) seam(g,mid,foot,id==='b'?24:15,id==='o'?'#19274d':id==='b'?'#432e29':'#251f2a');
     stamp(`${id}Thigh${side}`,root,start,angle(start,mid)-angle(root,knee));
     const shin=angle(foot,mid)-angle(ankle,knee);
-    if (step && !p.hover) {
+    if (mounted) {
+      boot(g,image,wardrobe[`${id}Leg${side}`],ankle,foot,shin,view?0:.18,1);
+    } else if (step && !p.hover) {
       const roll=(side==='L'?step.rear:step.front).roll;
       boot(g,image,wardrobe[`${id}Leg${side}`],ankle,foot,shin,roll*weight*(1-.45*Math.abs(step.depth)),1);
     } else stamp(`${id}Leg${side}`,ankle,foot,shin);
   }
   leg('R',right);
-  leg('L',left);
+  if (!mounted || view) leg('L',left);
 
   const swing = step ? step.swing*weight*([13,23,19,10][sub]+6*step.sprint) : 0;
   const hand: Point = ready ? add(far[2],collar[0]-neck[0]-swing,collar[1]-neck[1]+swing*.42-24*flour)

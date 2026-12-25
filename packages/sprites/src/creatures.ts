@@ -6,9 +6,9 @@ import { costumeTexture, customCreature, creatureFrame } from './sheets.ts';
 import { depthView } from './motion.ts';
 import { bounce, quarterMount } from './saddle.ts';
 import type { Actor } from '../../../shared/types.ts';
+import type { Ride, Rider } from './mount-motion.ts';
 
-type Beast = Pick<Actor, 'kind' | 'st' | 'face' | 't' | 'id'>;
-type Rider = Pick<Actor, 'kind' | 'st' | 'face' | 't' | 'vx' | 'vy' | 'z'>;
+type Beast = Pick<Actor, 'kind' | 'st' | 'face' | 't' | 'id'> & {ride?:Ride; vx?:number};
 const step = [4, 2, -1, -3, -5, -4, 0, 3];
 const lift = [0, 0, 0, 0, 1, 3, 4, 2];
 
@@ -34,7 +34,7 @@ export function drawMount(g: Ctx, m: Beast, rider?: Rider): number {
   const ram = m.kind === C.K_RAM, hound = m.kind === C.K_HOUND;
   const t = rider?.t ?? m.t;
   const air = !!rider && rider.z > 0;
-  const moving = rider ? Math.abs(rider.vx) + Math.abs(rider.vy) > 0.15 && !air : m.st === C.ST_LEAVE;
+  const moving = rider ? Math.abs(rider.vx) + Math.abs(rider.vy) > 0.15 && !air : m.st === C.ST_LEAVE || !!m.vx;
   const attack = rider && (rider.st === C.ST_MOUNTATK || rider.kind !== C.K_HERO &&
     (rider.st === C.ST_TACKLE || rider.st === C.ST_ATTACK));
   const phase = Math.floor(t / (ram && attack ? 1 : 2)) % 8;
@@ -50,7 +50,7 @@ export function drawMount(g: Ctx, m: Beast, rider?: Rider): number {
   const image=costumeTexture('menagerie');
   const action=view ? 'walk-'+view : attack ? 'mounted-strike' : moving ? 'walk' : 'guard';
   if (image && !customCreature(m.kind,action)) {
-    const height=steed(g,image,m.kind,view,clock,air,moving,!!attack,rider?.kind===C.K_HERO);
+    const height=steed(g,image,m.kind,view,rider ?? {...m,vx:moving?1:0,vy:0,z:0,t:clock});
     g.restore();
     return height;
   }
