@@ -54,7 +54,7 @@ const HEART = pixels({ r: '#ee4658', h: '#ffac90', d: '#ad2851' }, `
   ...d...`);
 // Every sprite shares the 1440 × 810 art grid. Small props use a smaller
 // surface at the same density to bound the cost of the silhouette passes.
-function snap(x: number) { return Math.round(x*DETAIL)/DETAIL; }
+function snap(x: number, density: number = DETAIL) { return Math.round(x*density)/density; }
 function layers(width: number, height: number, floor: number, density = DETAIL) {
   const [spr, sp] = makeCanvas(width*density, height*density);
   const [sil, sl] = makeCanvas(width*density, height*density);
@@ -703,12 +703,15 @@ export class Renderer {
     }
   }
 
-  private begin(large = false): void {
+  // Rasterize directly at the actor's projected size. Resizing an assembled
+  // pose again during composition softened the linework and the eyes.
+  private begin(scale: number, large = false): void {
     this.layer = large ? this.large : this.small;
     const { sp, width, height, ox, oy } = this.layer;
     sp.setTransform(this.layer.density, 0, 0, this.layer.density, 0, 0);
     sp.clearRect(0, 0, width, height);
     sp.translate(ox, oy);
+    sp.scale(scale,scale);
     sp.imageSmoothingEnabled = false;
     this.g = this.sp;
   }
@@ -719,10 +722,11 @@ export class Renderer {
   }
 
   private tone(color: string): void {
+    this.sp.save();
+    this.sp.resetTransform();
     this.sp.globalCompositeOperation = 'source-atop';
-    const { width, height, ox, oy } = this.layer;
-    rect(this.sp, color, -ox, -oy, width, height);
-    this.sp.globalCompositeOperation = 'source-over';
+    rect(this.sp, color, 0, 0, this.layer.spr.width, this.layer.spr.height);
+    this.sp.restore();
   }
 
   private tint(color: string): void {
@@ -740,9 +744,8 @@ export class Renderer {
     this.g = g;
     g.save();
     const { spr, sil, width, height, ox, oy } = this.layer;
-    g.translate(x,y);
-    g.scale(scale,scale);
-    g.imageSmoothingEnabled = true;
+    g.translate(snap(x,this.density),snap(y,this.density));
+    g.imageSmoothingEnabled = false;
     // Keep the full rig, ground contact, hit flashes and defensive cues.
     // On slower devices skip the repeated silhouette and reflected-light passes.
     if (this.compact) {
@@ -761,7 +764,7 @@ export class Renderer {
       // weapons and mounts. The shadow stays on the road during a jump.
       g.save();
       g.globalAlpha = .38 * alpha * Math.max(.25,1-altitude/105);
-      g.translate(-altitude*.29,altitude/scale);
+      g.translate(-altitude*.29,altitude);
       g.transform(1,0,.37,.24,0,0);
       g.drawImage(sil,-ox,-oy,width,height);
       g.restore();
@@ -805,30 +808,30 @@ export class Renderer {
     const wy = a.y + (off?.y ?? 0);
     const wz = a.z + (off?.z ?? 0);
     const scale = this.lens.height(wy);
-    const x = snap(this.lens.x(wx-cam,wy));
+    const x = snap(this.lens.x(wx-cam,wy),this.density);
     const ground = this.lens.y(wy);
     if (x < -120 || x > C.VIEW_W + 90) return;
     const g = this.main;
     if (isMount(a.kind)) {
       this.drawShadow(x, wy, wz, 15*scale);
-      this.begin(true);
+      this.begin(scale,true);
       drawMount(this.sp, a);
-      this.stamp(x, snap(ground - Math.max(0, wz)), OUTLINE, false, 1, scale, wz);
+      this.stamp(x, ground - Math.max(0, wz), OUTLINE, false, 1, scale, wz);
       return;
     }
     if (a.kind === C.K_CRAB) {
       this.drawShadow(x, wy, 0, 9*scale);
-      this.begin();
+      this.begin(scale);
       drawCrab(this.sp, a);
       this.hitTint(a.flash);
-      this.stamp(x, snap(ground), OUTLINE, false, 1, scale, 0);
+      this.stamp(x, ground, OUTLINE, false, 1, scale, 0);
       return;
     }
     if (a.kind === C.K_PROP) {
       // Rails and linked pylons must line up with their world-space marks.
       const propScale = a.sub === C.PROP_SAW ? this.lens.width(wy) : scale;
       this.drawShadow(x, wy, 0, (a.sub >= C.PROP_BARRIER ? 18 : 10)*propScale);
-      this.begin(a.sub === C.PROP_SAW);
+      this.begin(propScale,a.sub === C.PROP_SAW);
       if (a.sub===C.PROP_PAYROLL || a.sub===C.PROP_MORTAR) crawler(this.sp,a);
       else paintProp(this.sp, a, s.tick, s.stage);
       this.hitTint(a.flash);
@@ -848,7 +851,7 @@ export class Renderer {
         }
       }
       const kick = a.flash > 0 ? Math.sin(a.flash*.92)*a.flash*.14 : 0;
-      this.stamp(snap(x+kick), snap(ground), OUTLINE, false, opacity, propScale);
+      this.stamp(x+kick, ground, OUTLINE, false, opacity, propScale);
       if (a.sub === C.PROP_CRYSTAL || (a.hp && a.sub === C.PROP_BELL)) {
         this.amb.glow(g, x, ground - 18, 23, a.sub === C.PROP_CRYSTAL ? '#46deff' : '#76ff91', 0.35);
       }
@@ -857,7 +860,7 @@ export class Renderer {
     }
     if (a.kind === C.K_WISP) {
       this.drawShadow(x, wy, wz, 5*scale);
-      this.drawWisp(a, x, snap(ground - wz), s, scale);
+      this.drawWisp(a, x, ground - wz, s, scale);
       return;
     }
     const protectedHero = a.kind === C.K_HERO && a.inv > 0 && a.st !== C.ST_DOWN && a.st !== C.ST_ROLL;
@@ -871,7 +874,7 @@ export class Renderer {
       this.drawShadow(x, wy, wz, scale * (mount ? 20 : 10 * look.scale + 4));
       g.restore();
     }
-    const footY = snap(ground - wz);
+    const footY = snap(ground - wz,this.density);
     const p = a.kind === C.K_HERO ? s.players.find((q) => q.slot === a.slot) : undefined;
 
     if (a.kind === C.K_REVENANT && this.frame % 2 === 0) {
@@ -890,22 +893,21 @@ export class Renderer {
       const color = CLASS_COLORS[a.sub];
       for (const lag of [6, Math.min(3, a.t + 1)]) {
         if (lag > a.t + 1) continue;
-        this.begin(true);
+        this.begin(this.lens.height(wy-a.vy*lag),true);
         drawFigure(this.sp, { ...a, t: Math.max(0, a.t - lag) }, look, 0, look.weapon, color, p);
         this.tint(color);
         g.globalAlpha = lag === 6 ? 0.18 : 0.4;
-        const trail = this.lens.height(wy-a.vy*lag);
         g.save();
-        g.translate(Math.round(this.lens.x(wx-cam-a.vx*lag,wy-a.vy*lag)), Math.round(this.lens.y(wy-a.vy*lag)-wz));
-        g.scale(trail,trail);
-        g.imageSmoothingEnabled = true;
+        g.translate(snap(this.lens.x(wx-cam-a.vx*lag,wy-a.vy*lag),this.density),
+          snap(this.lens.y(wy-a.vy*lag)-wz,this.density));
+        g.imageSmoothingEnabled = false;
         const { sil, ox, oy, width, height } = this.layer;
         g.drawImage(sil,-ox,-oy,width,height);
         g.restore();
       }
       g.globalAlpha = 1;
     }
-    this.begin(true);
+    this.begin(scale,true);
     const {angle,stride:step}=this.seen.get(a.id)!;
     const stride=step?.weight ? {
       ...step, floor:this.lens.stepVector(wx-cam,wy,a.face,step.across,step.depth),
@@ -968,7 +970,7 @@ export class Renderer {
     const g = this.main;
     const color = s.stage === 1 ? '#9dff7a' : s.stage === 3 ? '#bfeaff' : '#ffb85a';
     this.amb.glow(g, x, y - 5, 20, color, a.frz > 0 ? 0.3 : 0.8);
-    this.begin();
+    this.begin(scale);
     drawWisp(this.sp, a, s.stage, color);
     this.hitTint(a.flash);
     this.stamp(x, y, INK, a.frz > 0, 1, scale, a.z);
@@ -1199,7 +1201,7 @@ export class Renderer {
       rect(h, color + '55', x + 3.7, 6.7, 22.6, 22.6);
       h.save();
       h.beginPath(); h.rect(x + 3, 4, 24, 26); h.clip();
-      if (!face(h,p.cls,x+3.5,6.5,23)) partyFace(h,p.cls,x+15,17.5,a,s.tick);
+      if (!face(h,p.cls,x+3.5,6.5,23,this.hudScale)) partyFace(h,p.cls,x+15,17.5,a,s.tick);
       else if (a?.flash) rect(h,'#ff746d66',x+3.5,6.5,23,23);
       h.restore();
       this.text(name, x + 30, 5.5, 7, color, 'left', false);

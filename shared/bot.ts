@@ -23,6 +23,17 @@ export function botInput(s: State, slot: number): number {
   const dx = best.x - me.x;
   const dy = best.y - me.y;
   const reach = C.HERO[p.cls].reach;
+  // A retreating archer can lure every respawn across the same gap.
+  // Stay in a safe lane until we clear the lip on the target's side.
+  for (const [left,right,top,bottom] of C.STAGES[s.stage].pits) {
+    if (direction>0 ? me.x>=right+3 || best.x<right : me.x<=left-3 || best.x>left) continue;
+    if (me.x<left-32 || me.x>right+32) continue;
+    if (top<=me.y+4 && bottom>=me.y-4) {
+      const passBelow = top===0 || (bottom<C.DEPTH && me.y>C.DEPTH/2);
+      return passBelow ? C.IN_DOWN : C.IN_UP;
+    }
+    if (Math.abs(dx)>reach-8) return direction>0 ? C.IN_RIGHT : C.IN_LEFT;
+  }
   if (Math.abs(dx) > reach - 8) inp |= dx > 0 ? C.IN_RIGHT : C.IN_LEFT;
   if (Math.abs(dy) > 4) inp |= dy > 0 ? C.IN_DOWN : C.IN_UP;
   if (Math.abs(dx) < reach && Math.abs(dy) < 10 && s.tick % 6 < 3) inp |= C.IN_ATTACK;

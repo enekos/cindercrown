@@ -19,7 +19,7 @@ function length(a:Point,b:Point) {return Math.hypot(b[0]-a[0],b[1]-a[1]);}
 
 // Solve against the painted proportions. Bias planted knees and bent
 // elbows to the same side of the joint throughout a stride.
-function articulate(g:Ctx, image:HTMLImageElement, limb:Limb, root:Point, tip:Point,
+function articulate(g:Ctx, image:CanvasImageSource, limb:Limb, root:Point, tip:Point,
   bend:number, width:number, fabric:string, rest:boolean, blend=1, roll?:number) {
   const [x,y,a,b,u,v]=limb.joint;
   const from:Point=[x,y], hinge:Point=[a,b], to:Point=[u,v];
@@ -72,7 +72,7 @@ const costumes = {
   [C.ABBEY]: { sheet:'overlords', rig:rank.length, weapon:'ysh', w:384, v:742, h:410, front:234, back:148, belt:301, scale:.45 },
 } as const;
 
-export function adversary(g:Ctx, image:HTMLImageElement, a:Figure, look:Look, p:Pose, mounted:boolean) {
+export function adversary(g:Ctx, image:CanvasImageSource, a:Figure, look:Look, p:Pose, mounted:boolean) {
   const boss=a.kind===C.K_BOSS;
   const fit=boss ? costumes[a.sub as keyof typeof costumes] : undefined;
   const costume=fit && costumeTexture(fit.sheet);

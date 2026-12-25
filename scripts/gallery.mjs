@@ -21,6 +21,33 @@ try {
   });
   const seen=word=>page.waitForFunction(w=>window.words.has(w),word);
   const save=()=>page.evaluate(()=>localStorage.getItem('cc.hearth.v1'));
+  // The hero layer should land on whole buffer pixels, even in a fractional
+  // camera lane. Measure real draws, including the low-cost renderer.
+  await page.addInitScript(()=>{
+    const draw=CanvasRenderingContext2D.prototype.drawImage;
+    window.poses={copies:0,filtered:0};
+    CanvasRenderingContext2D.prototype.drawImage=function(source,...args) {
+      if (this.canvas.id==='game' && source instanceof HTMLCanvasElement &&
+          args.length===4 && args[2]===280 && args[3]===236) {
+        const {a,b,c,d,e,f}=this.getTransform();
+        if (!b && !c) { // Exclude the projected ground shadow.
+          window.poses.copies++;
+          const aligned=n=>Math.abs(n-Math.round(n))<.001;
+          if (this.imageSmoothingEnabled || a*args[2]!==source.width || d*args[3]!==source.height ||
+            !aligned(e) || !aligned(f)) window.poses.filtered++;
+        }
+      }
+      return draw.call(this,source,...args);
+    };
+  });
+  for (const [quality,width] of [['full',1440],['fast',960]]) {
+    await page.goto(base+'/?autoplay=97&seed=7&quality='+quality);
+    await page.waitForFunction(()=>window.poses.copies>=20);
+    const report=await page.locator('#game').evaluate(canvas=>({
+      width:canvas.width, scaling:getComputedStyle(canvas).imageRendering, filtered:window.poses.filtered,
+    }));
+    assert.deepEqual(report,{width,scaling:'pixelated',filtered:0},quality+' sprite composition');
+  }
   await page.goto(base);
   const title=async()=>{
     await page.waitForFunction(()=>{
@@ -113,6 +140,10 @@ try {
     await page.click('#bossPractice');
     await seen(STAGES[stage].boss.toUpperCase());
     await seen('PRACTICE   '+STAGES[stage].name.toUpperCase());
+    await page.click('#pauseBtn');
+    const count=STAGES[stage].waves.length;
+    assert.ok((await page.textContent('#restStats')).includes('Wave '+count+' / '+count));
+    await page.click('#resume');
     await page.click('#quit');
     await page.waitForSelector('#practice[open]');
   }

@@ -19,7 +19,7 @@ const tiny = new Set<Cut>([
   menagerie.crab,menagerie.pincerL,menagerie.pincerR,menagerie.feetL,menagerie.feetR,
 ]);
 const miniatures = new WeakMap<Cut, HTMLCanvasElement>();
-function miniature(image:HTMLImageElement,cut:Cut) {
+function miniature(image:CanvasImageSource,cut:Cut) {
   let stamp=miniatures.get(cut);
   if (!stamp) {
     const [u,v,w,h]=cut;
@@ -33,7 +33,7 @@ function miniature(image:HTMLImageElement,cut:Cut) {
   return stamp;
 }
 
-export function part(g: Ctx, image: HTMLImageElement, cut: Cut, anchor: Point,
+export function part(g: Ctx, image: CanvasImageSource, cut: Cut, anchor: Point,
   at: Point, turn=0, sx=1, sy=sx) {
   const [u,v,w,h,x,y]=cut;
   g.save();
@@ -49,7 +49,7 @@ export function part(g: Ctx, image: HTMLImageElement, cut: Cut, anchor: Point,
 // Boots and shin guards share one painted cut. Overlap the two
 // samples around the ankle so knee flexion never tips a planted sole.
 // The hero and enemy atlases use different source pixels per joint unit.
-export function boot(g:Ctx, image:HTMLImageElement, cut:Cut, ankle:Point,
+export function boot(g:Ctx, image:CanvasImageSource, cut:Cut, ankle:Point,
   at:Point, shin:number, toe:number, density=samples) {
   const [u,v,w,h,x,y]=cut;
   const split=Math.round(ankle[1]*density-y);

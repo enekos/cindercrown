@@ -17,6 +17,8 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
   and Rosebell Abbey to the Hall of the Cinder Crown. Fight through 52 waves and ten bosses.
   Dodge Khepri’s beams in the open lane, step away from Orun’s converging cracks and slip
   through the gaps between Lady Briar’s petals.
+- From Mirefen onward, enemies recover between attacks 5–10% faster. Boss specials follow the
+  same progression. Your dodge timing stays the same, and revenants keep their own rhythms.
 - In Solo and Practice, press **Esc** or **P** to pause. **Save & leave** suspends one solo run
   in this browser. **Continue** opens it paused and clears the slot. Save again before leaving
   if you want to return later. Practice and co-op leave the slot alone.
@@ -243,8 +245,11 @@ After sustained late frames, the world switches to 960×540 with fewer silhouett
 The HUD stays sharp and the simulation still targets 60 ticks per second. Use `?quality=fast`
 or `?quality=full` to lock one setting. Run `node scripts/performance.mjs http://127.0.0.1:8787`
 to sample six fights in Chrome. Append `--software` to check performance without GPU acceleration.
-The characters retain their world coordinates and hitboxes. The renderer samples
-each joint at its actual position and snaps the final foot pivot to the display grid.
+The renderer draws each character at its projected size and snaps the foot pivot to the
+active pixel grid. The finished sprite and outline land at 1:1 in the world buffer.
+On load, `src/texels.ts` boosts local contrast in the costume textures. Moving joints
+keep subpixel sampling so small facial details stay steady as the character turns.
+The HUD caches portraits at the device's pixel size. The source PNGs stay unchanged.
 Run `node scripts/stability.mjs` to check pose playback and movement across the roster in Chrome.
 
 `src/treasure.ts` and `src/fixtures.ts` in the sprites package draw pickups,
@@ -355,6 +360,6 @@ To deploy to another account: `npx wrangler d1 create cindercrown_db`, then put 
 
 Screenshot hooks: `/?demo=1500` runs a fast-forwarded fight behind character selection; `/?autoplay=900&immortal` starts a bot-driven run
 (`&stage=0..9`, `&wpn=N`, `&boss`, `&boon`, `&flasks&cast=30`, `&rev`). Add `&seed=N` to repeat a route in autoplay.
-The saved stage IDs in campaign order are 0, 1, 5, 2, 3, 6, 4. Saltwind Quay is 5,
-Starfall Observatory is 6 and the Hall remains 4 so earlier revenants keep their territory.
+The saved stage IDs in campaign order are 0, 1, 5, 7, 2, 8, 3, 6, 9, 4. The Hall remains 4
+so earlier revenants keep their territory. Use `chapter(stage)` for pacing and display order.
 Try `/?autoplay=250&seed=3&immortal` for a bombing run or change the seed to 1 for the siege crawler.

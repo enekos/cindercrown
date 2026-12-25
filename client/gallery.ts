@@ -45,14 +45,16 @@ export function heroBadge(cls:number,size=120) {
   return canvas;
 }
 
-// Keep the expensive portrait reduction out of the four-player draw loop.
+// Downsample once from the source portrait to the exact HUD pixel size.
+// Keep at most one copy per hero when the window or display changes.
 const faces: HTMLCanvasElement[]=[];
-export function face(g:Ctx, cls:number, x:number, y:number, size:number) {
+export function face(g:Ctx, cls:number, x:number, y:number, size:number, scale:number) {
   if (!loaded(portraits)) return false;
-  const sprite=faces[cls] ??= heroBadge(cls,96);
+  const pixels=Math.max(1,Math.round(size*scale));
+  if (faces[cls]?.width!==pixels) faces[cls]=heroBadge(cls,pixels);
   g.save();
-  g.imageSmoothingEnabled=true;
-  g.drawImage(sprite,x,y,size,size);
+  g.resetTransform();
+  g.drawImage(faces[cls],Math.round(x*scale),Math.round(y*scale));
   g.restore();
   return true;
 }

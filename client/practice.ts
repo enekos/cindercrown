@@ -50,6 +50,7 @@ export function practicePicker(dialog: HTMLDialogElement, hero: () => number,
       g.fillStyle='#100719aa';
       g.beginPath(); g.ellipse(x,132,22,4,0,0,Math.PI*2); g.fill();
     }
+    g.imageSmoothingEnabled=false;
     g.save();
     g.translate(70,132);
     g.scale(1.38,1.38);

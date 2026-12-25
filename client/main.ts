@@ -236,7 +236,7 @@ function rest() {
     return node;
   }));
   const player=state.players[0];
-  const wave = Math.min(stage.waves.length, state.wave + Number(!state.locked));
+  const wave = Math.min(stage.waves.length, state.wave + 1);
   $('restStats').textContent=[C.CLASS_NAMES[player.cls], 'Wave '+wave+' / '+stage.waves.length,
     player.score+' pts',state.rescued+' smith'+(state.rescued===1?'':'s')].join('   ·   ');
   $('suspend').hidden=!run || !inProgress(state);

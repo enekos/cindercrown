@@ -69,7 +69,7 @@ function bend([a,b,c]: Joint, root: Point, tip: Point, side: number): Point {
   return project(tip, angle(tip,root) + side*Math.acos(Math.max(-1,Math.min(1,cos))), lower);
 }
 
-function piece(g: Ctx, image: HTMLImageElement, part: Part, anchor: Point, position: Point, turn = 0) {
+function piece(g: Ctx, image: CanvasImageSource, part: Part, anchor: Point, position: Point, turn = 0) {
   const [u,v,w,h,x,y] = wardrobe[part];
   g.save();
   g.translate(...position);
@@ -130,7 +130,7 @@ function expression(g: Ctx, sub: number, blink: boolean, glow?: string) {
   }
 }
 
-export function portrait(g: Ctx, image: HTMLImageElement, sub: number, x: number, y: number,
+export function portrait(g: Ctx, image: CanvasImageSource, sub: number, x: number, y: number,
   blink: boolean, glow?: string) {
   const {id,neck} = patterns[sub];
   const [cx,cy,size] = [[183,330,160],[552,304,98],[875,316,106],[1230,309,111]][sub];
@@ -148,7 +148,7 @@ export function portrait(g: Ctx, image: HTMLImageElement, sub: number, x: number
   g.restore();
 }
 
-export function dress(g: Ctx, image: HTMLImageElement, a: Figure, look: Look, p: Pose,
+export function dress(g: Ctx, image: CanvasImageSource, a: Figure, look: Look, p: Pose,
   mounted: boolean, weapon: Weapon, color: string, salute: number, clip?: [Clip, number]) {
   const {sub,st,t} = a;
   const {id, waist, neck, left, right, near, far, grip, cloth, trim} = patterns[sub];

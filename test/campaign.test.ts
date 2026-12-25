@@ -51,6 +51,51 @@ test('boss practice spawns the last wave with only the local props in view', () 
   }
 });
 
+test('later bosses regroup sooner but keep the full attack tell', () => {
+  // The Hall is district 4 in storage and chapter 10 in the campaign.
+  for (const [stage, cooldown, special] of [[0,60,330], [1,57,314], [C.QUAY,56,310], [4,54,297]]) {
+    const s = createState(12,stage,true);
+    addPlayer(s,0,0);
+    step(s);
+    const hero = byId(s,s.players[0].actor)!;
+    const boss = s.actors.find(a=>a.kind===C.K_BOSS)!;
+    Object.assign(hero,{x:s.camX+190,y:43,z:0,st:C.ST_FREE,inv:200});
+    Object.assign(boss,{x:hero.x+35,y:43,z:0,face:-1,st:C.ST_TACKLE,t:45});
+    s.actors=[hero,boss];
+    step(s);
+    assert.equal(boss.aiT,cooldown);
+    Object.assign(boss,{st:C.ST_FREE,aiT:0,sp:0,x:hero.x+25});
+    step(s);
+    assert.equal(boss.st,C.ST_WINDUP);
+    for (let i=1;i<C.FOE[C.K_BOSS].windup;i++) step(s);
+    assert.equal(boss.st,C.ST_WINDUP);
+    step(s);
+    assert.equal(boss.st,C.ST_ATTACK);
+    Object.assign(boss,{st:C.ST_FREE,aiT:30,sp:special-2});
+    step(s);
+    assert.equal(boss.st,C.ST_FREE);
+    step(s);
+    assert.equal(boss.st,C.ST_CAST);
+    assert.ok(s.items.some(i=>i.kind===C.IT_HAZARD));
+  }
+});
+
+test('the demo party can approach a hexer across the last mine pit', () => {
+  const s = createState(3,C.MINES);
+  addPlayer(s,0,0);
+  const hero=byId(s,s.players[0].actor)!;
+  Object.assign(hero,{x:2080,y:82,z:0,st:C.ST_FREE});
+  const hexer={...hero,id:s.nextId++,kind:C.K_HEXER,x:2241,y:86};
+  s.actors=[hero,hexer];
+  assert.equal(botInput(s,0),C.IN_UP);
+  hero.y=48;
+  assert.equal(botInput(s,0),C.IN_RIGHT);
+  hero.x=2150;
+  assert.equal(botInput(s,0),C.IN_RIGHT);
+  hero.x=2206;
+  assert.ok(botInput(s,0)&C.IN_DOWN);
+});
+
 test('Brine sweeps a lane and Astra leaves time to escape the collapsing ring', () => {
   for (const stage of [C.QUAY,C.OBSERVATORY]) {
     const s = createState(12,stage,true);

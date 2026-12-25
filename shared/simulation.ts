@@ -1173,8 +1173,12 @@ function updateFoe(s: State, a: Actor): void {
   const rev = a.kind === C.K_REVENANT ? s.revs[s.stage] : null;
   const mount = byId(s, a.mount);
   if (a.mount && !mount) a.mount = 0;
-  let dmg = base.dmg + C.chapter(s.stage) * .9;
-  let cooldown = base.cooldown;
+  const chapter = C.chapter(s.stage);
+  let dmg = base.dmg + chapter * .9;
+  // Give players the full opening district to learn each tell. Later foes
+  // regroup 5–10% sooner, without speeding up a single windup or hit.
+  const pace = chapter === 0 || rev ? 1 : 1 - Math.min(.10,.04 + chapter * .01);
+  let cooldown = base.cooldown * pace;
   let reach = base.reach;
   let burn = 0;
   if (rev) {
@@ -1230,7 +1234,7 @@ function updateFoe(s: State, a: Actor): void {
         gx = engage ? h.x + side * (reach - 8) : h.x + side * (72 + (a.id % 3) * 24);
         gy = engage ? h.y : Math.min(C.DEPTH, Math.max(0, h.y + ((a.id * 29) % 50) - 25));
       }
-      const speed = mount ? (mount.kind === C.K_HOUND ? 1.9 : 1.6) : base.speed + (rev ? 0 : C.chapter(s.stage) * 0.03);
+      const speed = mount ? (mount.kind === C.K_HOUND ? 1.9 : 1.6) : base.speed + (rev ? 0 : chapter * 0.03);
       const ex = gx - a.x;
       const ey = gy - a.y;
       a.vx = Math.abs(ex) < speed ? ex : Math.sign(ex) * speed;
@@ -1273,7 +1277,7 @@ function updateFoe(s: State, a: Actor): void {
         }
         a.st = C.ST_CAST;
         a.t = 0;
-      } else if (a.kind === C.K_BOSS && a.sp >= (half ? 240 : 330) && s.phase === C.PH_PLAY) {
+      } else if (a.kind === C.K_BOSS && a.sp >= Math.round((half ? 240 : 330) * pace) && s.phase === C.PH_PLAY) {
         a.sp = 0;
         bossSpecial(s, a, h, dmg * 0.7);
         a.st = C.ST_CAST;

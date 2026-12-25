@@ -4,6 +4,7 @@ import { swingOf } from '../../../shared/combat.ts';
 import { depthView, gaitAction, rigTicks, type Figure } from './motion.ts';
 import { swingIndex } from './strikes.ts';
 import { detailedFrame } from './detail.ts';
+import { costumeAtlas } from './texels.ts';
 import type { Ctx } from './pixels.ts';
 
 export interface Sheet {
@@ -100,7 +101,10 @@ export function fighterFrame(a: Figure, p?: Player): [Clip, number] | undefined 
 }
 
 const images = new Map<string, HTMLImageElement>();
-export function costumeTexture(file='wardrobe'): HTMLImageElement | undefined {
+const costumes = new Map<string, HTMLCanvasElement>();
+export function costumeTexture(file='wardrobe'): CanvasImageSource | undefined {
+  const atlas=costumes.get(file);
+  if (atlas) return atlas;
   const image = images.get(file);
   return image?.complete && image.naturalWidth ? image : undefined;
 }
@@ -198,12 +202,17 @@ const studies: Record<number, FighterSheets> = {
 export function preloadSheets(study: boolean, embedded?: Record<string, string>) {
   // Decode the entire rig before the first frame, even on a cold cache.
   // A missing file still permits the baked fallback for that actor.
-  const core = ['wardrobe','company','menagerie','regents','overlords'].map(file => load({file},embedded));
+  const core = ['wardrobe','company','menagerie','regents','overlords'].map(async file => {
+    const image=load({file},embedded);
+    await image.decode();
+    // Tiny turning wings and claws use the isolated miniatures in parts.ts.
+    if (file!=='menagerie' && !costumes.has(file)) costumes.set(file,costumeAtlas(image));
+  });
   load(arcs,embedded);
   for (const clip of Object.values(clips)) {
     if (embedded || clip.sheet.file.startsWith('clips/')) load(clip.sheet, embedded);
   }
-  const ready = Promise.allSettled(core.map(image => image.decode()));
+  const ready = Promise.allSettled(core);
   if (!study) return ready;
   for (const set of Object.values(studies)) {
     const { attacks: combos, ...clips } = set;
