@@ -52,7 +52,7 @@ test('each stage shuffles a fresh deck without repeats before its boss',()=>{
     });
   }
   assert.equal(first.size,5);
-  assert.equal(C.STAGES.flatMap(stage=>stage.props).filter(p=>p[2]===C.PROP_CAGE).length,10);
+  assert.equal(C.STAGES.flatMap(stage=>stage.props).filter(p=>p[2]===C.PROP_CAGE).length,20);
 });
 
 test('parachutes land intact, with a bonus rune for the rescue crew',()=>{

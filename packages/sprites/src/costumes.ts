@@ -32,6 +32,11 @@ const BOSS_LOOKS: Look[] = [
   { w: 20, torso: 17, leg: 17, head: 17, scale: 1.65, skin: '#9fb0c8', body: '#22304f', shade: '#162238', trim: '#9fe8ff', legs: '#141c30', weapon: 'greataxe' },
   { w: 20, torso: 17, leg: 17, head: 17, scale: 1.7, skin: '#b8d4e8', body: '#4a6a9a', shade: '#344e78', trim: '#f4fbff', legs: '#2a3a5a', weapon: 'maul' },
   { w: 21, torso: 19, leg: 17, head: 20, scale: 1.85, skin: '#3a2a30', body: '#1a1016', shade: '#0c0608', trim: '#ff7a2a', legs: '#120a0e', weapon: 'greataxe' },
+  { w: 19, torso: 17, leg: 17, head: 18, scale: 1.65, skin: '#bd7249', body: '#24336b', shade: '#182341', trim: '#ffcb65', legs: '#272145', weapon: 'blade' },
+  { w: 16, torso: 17, leg: 18, head: 18, scale: 1.7, skin: '#6559ad', body: '#6d309d', shade: '#391952', trim: '#ffeb97', legs: '#26163c', weapon: 'staff' },
+  { w: 19, torso: 17, leg: 17, head: 19, scale: 1.68, skin: '#ffb758', body: '#213565', shade: '#161d46', trim: '#ffcf52', legs: '#21234e', weapon: 'greataxe' },
+  { w: 22, torso: 18, leg: 16, head: 18, scale: 1.76, skin: '#86709a', body: '#424862', shade: '#212634', trim: '#53fcff', legs: '#222134', weapon: 'maul' },
+  { w: 17, torso: 17, leg: 18, head: 18, scale: 1.72, skin: '#ffddba', body: '#a51942', shade: '#571535', trim: '#ffb3c9', legs: '#441934', weapon: 'staff' },
 ];
 const REVENANT_TINT = { skin: '#8b6fb0', body: '#2a1040', shade: '#180828', legs: '#180828', trim: '#ff4be0' };
 

@@ -5,11 +5,13 @@ import { addPlayer, byId, createState, step } from '../shared/simulation.ts';
 import type { ClientMsg, RevenantInfo, RosterEntry, ServerMsg, State } from '../shared/types.ts';
 import { Audio } from './audio.ts';
 import { Input } from './input.ts';
+import { inProgress, packRun, RUN_KEY, unpackRun } from './expedition.ts';
+import { practicePicker } from './practice.ts';
 import { hearth } from './hearth.ts';
 import { Journey, loadout } from './progression.ts';
-import { icon, menuArt, sceneImage, symbols } from './gallery.ts';
+import { icon, menuArt, stageImages, symbols, loaded, sceneImage, heroBadge } from './gallery.ts';
 import { crown, elementIcon, gamepad, selectionScene, trophy } from './selection.ts';
-import { CLASS_COLORS, HEROES, heroIcon } from '@cindercrown/sprites';
+import { CLASS_COLORS, HEROES } from '@cindercrown/sprites';
 import { Renderer, type View } from './renderer.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -22,6 +24,7 @@ const nameInput = $<HTMLInputElement>('name');
 const codeInput = $<HTMLInputElement>('code');
 const note = $('note');
 const lobbyNote = $('lobbyNote');
+const pause = $<HTMLDialogElement>('pause');
 const quitBtn = $<HTMLButtonElement>('quit');
 
 const input = new Input();
@@ -37,6 +40,7 @@ type Mode = 'menu' | 'lobby' | 'game';
 let mode: Mode = 'menu';
 let online = false;
 let autoplay = false;
+let practicing = false;
 function preference(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
 }
@@ -64,7 +68,8 @@ let sinceSend = 0;
 
 function newAttract(): State {
   const seed=params.has('seed') ? Number(params.get('seed')) : (Math.random()*0xffffffff)>>>0;
-  const s = createState(seed, Math.min(C.STAGES.length - 1, Number(params.get('stage') ?? 0)));
+  const id = Number(params.get('stage'));
+  const s = createState(seed, C.CAMPAIGN.includes(id) ? id : 0);
   [0, 1, 2, 3].forEach((c, slot) => addPlayer(s, slot, c));
   return s;
 }
@@ -76,9 +81,12 @@ function setMode(next: Mode): void {
   lobby.classList.toggle('on', next === 'lobby');
   screen.classList.toggle('playing', next === 'game');
   quitBtn.hidden = next !== 'game';
+  $('pauseBtn').hidden = next !== 'game' || online || autoplay;
+  if (next === 'menu') updateSolo();
   if (next === 'game' && touchLandscape.matches) input.touch.measure();
   renderer.resize();
   lastPaint = -Infinity;
+  if (next !== 'game') pause.close();
   if (next !== 'menu') {
     for (const dialog of document.querySelectorAll('dialog[open]')) {
       if (dialog instanceof HTMLDialogElement) dialog.close();
@@ -118,6 +126,16 @@ const crest=icon(symbols.crown,crown);
 crest.id='crest';
 document.querySelector('.masthead')?.prepend(crest);
 $('rotate').append(scene.background);
+menuArt.then(()=>{
+  const logo=sceneImage('wordmark');
+  if (loaded(logo)) {
+    logo.alt='Cindercrown';
+    logo.className='wordmark';
+    document.querySelector('.masthead h1')?.append(logo);
+    document.querySelector('#rotate h1')?.append(logo.cloneNode());
+  }
+});
+$('practiceBtn').prepend(icon(symbols.paths,gamepad));
 function updateOrientation(): void {
   input.reset();
   screen.inert = touchPortrait.matches;
@@ -155,7 +173,16 @@ C.CLASS_NAMES.forEach((label, i) => {
   const element = document.createElement('span');
   element.className = 'element';
   element.append(icon(symbols.stone+i,elementIcon(i)), C.CLASS_ELEMENT[i]);
-  b.append(scene.cards[i], element, title, sub);
+  const art = document.createElement('span');
+  art.className='art';
+  art.append(scene.cards[i]);
+  menuArt.then(()=>{
+    if (!loaded(sceneImage('portraits'))) return;
+    const portrait=heroBadge(i,384);
+    portrait.className='portrait';
+    art.append(portrait);
+  });
+  b.append(art, element, title, sub);
   b.addEventListener('click', () => {
     cls = i;
     remember('cc.cls', String(i));
@@ -183,7 +210,78 @@ nameInput.value = preference('cc.name') ?? '';
 codeInput.value = (params.get('room') ?? '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 if (codeInput.value) note.textContent = `Invited to room ${codeInput.value}. Pick a hero and join.`;
 
-$('solo').addEventListener('click', () => {
+const openPractice=practicePicker($<HTMLDialogElement>('practice'),()=>cls,startSolo);
+$('practiceBtn').addEventListener('click',openPractice);
+$('solo').addEventListener('click',()=>startSolo());
+function updateSolo() {
+  const saved = unpackRun(preference(RUN_KEY));
+  for (const id of ['solo','homeStart']) {
+    $(id).lastChild!.textContent = saved ? 'Continue' : 'Solo run';
+    $(id).title = saved ? C.CLASS_NAMES[saved.state.players[0].cls]+' · '+C.STAGES[saved.state.stage].name : '';
+  }
+}
+updateSolo();
+window.addEventListener('storage',e=>{ if (e.key===RUN_KEY) updateSolo(); });
+
+function rest() {
+  if (mode!=='game' || online || autoplay || pause.open || touchPortrait.matches) return;
+  const stage = C.STAGES[state.stage];
+  const index = C.chapter(state.stage);
+  $('restLabel').textContent = (practicing ? 'Practice' : 'Run paused')+'  ·  Stage '+(index+1)+' / '+C.CAMPAIGN.length;
+  $('restName').textContent=stage.name;
+  $<HTMLImageElement>('restSky').src=sceneImage('horizon-'+state.stage).src;
+  $('route').replaceChildren(...C.CAMPAIGN.map((_,i)=>{
+    const node=document.createElement('i');
+    node.className=i===index ? 'here' : i<index ? 'past' : '';
+    return node;
+  }));
+  const player=state.players[0];
+  const wave = Math.min(stage.waves.length, state.wave + 1);
+  $('restStats').textContent=[C.CLASS_NAMES[player.cls], 'Wave '+wave+' / '+stage.waves.length,
+    player.score+' pts',state.rescued+' smith'+(state.rescued===1?'':'s')].join('   ·   ');
+  $('suspend').hidden=!run || !inProgress(state);
+  $('saveError').textContent='';
+  input.reset();
+  audio.music(-1);
+  pause.showModal();
+}
+$('pauseBtn').onclick=rest;
+$('resume').onclick=()=>pause.close();
+pause.addEventListener('close',()=>{
+  input.reset();
+  last=performance.now();
+  acc=0;
+  if (mode==='game' && !online) audio.music(state.stage);
+});
+window.addEventListener('keydown',e=>{
+  if (mode!=='game' || online || autoplay || (e.code!=='Escape' && e.code!=='KeyP')) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  if (pause.open) pause.close();
+  else rest();
+});
+document.addEventListener('visibilitychange',()=>{ if (document.hidden) rest(); });
+$('suspend').onclick=()=>{
+  if (!pause.open || !run || online || practicing || !inProgress(state)) return;
+  try {
+    if (unpackRun(localStorage.getItem(RUN_KEY)) || !camp.save()) {
+      $('saveError').textContent='Save unavailable. Check for another open tab.';
+      return;
+    }
+    const raw=packRun(state,run,roster[0].name);
+    if (!unpackRun(raw)) throw new Error('Invalid run');
+    localStorage.setItem(RUN_KEY,raw);
+  } catch {
+    $('saveError').textContent='Could not save on this device. Your run is still paused.';
+    return;
+  }
+  run=undefined;
+  const where=C.STAGES[state.stage].name;
+  finishSolo();
+  note.textContent='Saved at '+where+'. Choose Continue to return.';
+};
+
+function startSolo(stage?:number, boss=false) {
   if (ws) disconnect('');
   audio.unlock();
   autoplay = false;
@@ -191,11 +289,22 @@ $('solo').addEventListener('click', () => {
   you = 0;
   roster = [{ slot: 0, name: playerName(), cls }];
   revs = [];
-  const s = createState((Math.random() * 0xffffffff) >>> 0);
-  run = new Journey();
+  practicing = stage!==undefined;
+  const saved=practicing ? undefined : unpackRun(preference(RUN_KEY));
+  if (saved) {
+    try { localStorage.removeItem(RUN_KEY); }
+    catch { note.textContent='Allow browser storage to continue the run.'; return; }
+    run=saved.run;
+    roster=[{slot:0,name:saved.name,cls:saved.state.players[0].cls}];
+    enterGame(saved.state);
+    rest();
+    return;
+  }
+  const s = createState((Math.random() * 0xffffffff) >>> 0, stage, boss);
+  run = practicing ? undefined : new Journey();
   addPlayer(s, 0, cls, loadout(camp.home,cls));
   enterGame(s);
-});
+}
 
 function finishSolo(): void {
   const completed = state.phase === C.PH_WIPE || state.phase === C.PH_END;
@@ -204,6 +313,10 @@ function finishSolo(): void {
   autoplay = false;
   setMode('menu');
   note.textContent = recap;
+  if (practicing) {
+    practicing=false;
+    if (!touchPortrait.matches) openPractice();
+  }
   if (completed && recap && !touchPortrait.matches) camp.open();
 }
 
@@ -289,7 +402,7 @@ async function loadBoards(): Promise<void> {
       }));
     }
     if (fallen.rows.length) {
-      $('fallen').replaceChildren(...fallen.rows.slice(0, 6).map((r) => row(r.corrupted_title, `stage ${r.stage_id + 1} - slain ${r.times_slain}x`, 'taunt')));
+      $('fallen').replaceChildren(...fallen.rows.slice(0, 6).map((r) => row(r.corrupted_title, `stage ${C.chapter(r.stage_id) + 1} - slain ${r.times_slain}x`, 'taunt')));
     }
   } catch {
     // Boards are decoration; the menu works without them.
@@ -359,7 +472,7 @@ function connect(code: string): void {
         const li = document.createElement('li');
         li.style.setProperty('--c', CLASS_COLORS[r.cls]);
         li.textContent = r.name + (r.slot === msg.you ? ' (you)' : '');
-        li.prepend(heroIcon(r.cls));
+        li.prepend(heroBadge(r.cls));
         const tag = document.createElement('span');
         tag.textContent = C.CLASS_NAMES[r.cls];
         li.append(tag);
@@ -441,6 +554,10 @@ function tick(): void {
     if (batch.length >= C.NET_TICKS) flush();
   }
   step(state);
+  if (practicing && state.phaseT >= 175 && (state.phase === C.PH_CLEAR || state.phase === C.PH_WIPE)) {
+    finishSolo();
+    return;
+  }
   if (!online && run?.observe(camp.home,state)) camp.save();
   if (!online && (state.phase === C.PH_WIPE || state.phase === C.PH_END) && state.phaseT > (run ? 4 : 9) * C.TICK_HZ) {
     finishSolo();
@@ -451,7 +568,7 @@ let last = performance.now();
 let acc = 0;
 function frame(now: number): void {
   // Solo time stops here. A live room keeps ticking and receives neutral input.
-  if (touchPortrait.matches && !online) {
+  if (pause.open || (touchPortrait.matches && !online)) {
     acc = 0;
     last = now;
     requestAnimationFrame(frame);
@@ -470,6 +587,7 @@ function frame(now: number): void {
       return;
     }
   }
+  if (mode==='game') renderer.frameBudget(now-last);
   acc += Math.min(250, now - last);
   last = now;
   let steps = 0;
@@ -477,6 +595,11 @@ function frame(now: number): void {
     tick();
     acc -= C.TICK_MS;
     steps++;
+  }
+  if (mode!=='game' && !demo) {
+    acc=0;
+    requestAnimationFrame(frame);
+    return;
   }
   if (steps === 8) acc = 0;
   for (const [id, o] of offsets) {
@@ -488,7 +611,7 @@ function frame(now: number): void {
     input.touch.reveal(hero ? renderer.screenX(hero,state.camX) : C.VIEW_W / 2);
   }
   renderer.draw({ state, you, roster, revs, offsets, over, attract: mode !== 'game',
-    progress: run && !online ? { home: camp.home, run } : undefined });
+    practicing, progress: run && !online ? { home: camp.home, run } : undefined });
   requestAnimationFrame(frame);
 }
 
@@ -515,7 +638,7 @@ for (let i = 0; i < Math.min(skip, 100000); i++) {
   if (params.has('boon') && state.phase === C.PH_BOON && state.phaseT > 5) break;
   if (params.has('boss') && state.actors.some((a) => a.kind === C.K_BOSS && a.x < state.camX + C.VIEW_W - 60 && a.hp < a.maxHp * 0.8)) break;
 }
-const openingStage=Promise.allSettled(['horizon-'+state.stage,'districts','surfaces'].map(name=>sceneImage(name).decode()));
+const openingStage=Promise.allSettled(stageImages(state.stage).map(i=>i.decode()));
 Promise.all([renderer.spritesReady,menuArt,openingStage]).then(() => {
   last = performance.now();
   requestAnimationFrame(frame);

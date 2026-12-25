@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Cindercrown: Cursed Bloodlines</title>
 <link rel="preload" href="/sprites/title.webp" as="image">
+<link rel="preload" href="/sprites/wordmark.webp" as="image">
+<link rel="preload" href="/sprites/portraits.webp" as="image">
 <link rel="preload" href="/sprites/insignia.webp" as="image">
 <link rel="preload" href="/sprites/company.png" as="image">
 <link rel="preload" href="/sprites/menagerie.png" as="image">
@@ -16,6 +18,7 @@
   :root {
     --ink: #100b1b; --panel: #211426; --line: #794455; --text: #fff1d2; --dim: #ceb6bc;
     --ember: #ff843c; --gold: #ffd672; --curse: #ff95d4;
+    --gilt: linear-gradient(#ffc75f, #ffae38 48%, #ff9a29 49%, #ff7c23);
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --display: Jersey, var(--mono);
   }
@@ -27,7 +30,7 @@
     background: var(--ink); overflow: hidden; user-select: none; -webkit-user-select: none; container-type: inline-size;
   }
   #screen.playing { touch-action: none; }
-  canvas { image-rendering: auto; }
+  .playing #game, .arena canvas, .cls .art canvas { image-rendering: pixelated; }
   #game, #hud, #crt, .veil { position: absolute; inset: 0; width: 100%; height: 100%; }
   #crt {
     pointer-events: none; display: none;
@@ -86,27 +89,26 @@
     content: ''; width: 1.6cqw; height: .9cqw; background: #ffe586; position: absolute; left: calc(50% - .8cqw); top: -1.7cqw;
     clip-path: polygon(0 0,100% 0,100% 30%,80% 30%,80% 60%,65% 60%,65% 90%,35% 90%,35% 60%,20% 60%,20% 30%,0 30%);
   }
-  .cls > canvas { width: 100%; display: block; image-rendering: auto; }
   .cls .element {
     position: absolute; top: .76cqw; left: .86cqw; display: flex; gap: .45cqw; align-items: center;
-    color: var(--c); font: bold max(9px,.96cqw)/1 var(--mono); letter-spacing: .1em; text-shadow: 0 2px var(--ink);
+    color: var(--c); font: 400 max(12px,1.45cqw)/1 var(--display); letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 2px var(--ink);
   }
   .element canvas { height: 1.48cqw; width: auto; }
   .cls b, .weapon { display: block; }
   .cls b { color: #fff2db; font: 400 2.32cqw/1 var(--display); letter-spacing: .01em; text-transform: none; }
   .cls[aria-pressed=true] b { color: var(--gold); }
-  .weapon { color: var(--dim); font: 400 1.05cqw/1.6 var(--mono); margin: .23cqw 0 .6cqw; text-transform: capitalize; }
+  .weapon { color: var(--dim); font: 400 1.5cqw/1.2 var(--display); letter-spacing: .03em; margin: .2cqw 0 .65cqw; text-transform: capitalize; }
   .actions { margin-top: 2.8cqw; align-items: stretch; }
   .actions > * { min-height: 4.35cqw; }
   .actions button { background: linear-gradient(#452039, #29162e); border-color: #a86158; text-shadow: 0 2px var(--ink); }
   .actions button:hover { border-color: var(--gold); }
   button.primary {
-    background: linear-gradient(#ffc75f, #ffae38 48%, #ff9a29 49%, #ff7c23);
+    background: var(--gilt);
     border-color: #ffe597; color: #321023; text-shadow: 0 1px #ffc55b; box-shadow: inset 0 -3px #c34a21, 0 3px #5b1b26;
   }
   button.primary:hover { filter: brightness(1.16); }
   .play { display: inline-block; width: .56em; height: .64em; background: currentColor; clip-path: polygon(0 0,100% 50%,0 100%); margin-right: .38em; }
-  label { text-transform: uppercase; font: bold max(10px,.9cqw)/1 var(--mono); letter-spacing: .13em; color: var(--dim); }
+  label { text-transform: uppercase; font: 400 max(12px,1.3cqw)/1 var(--display); letter-spacing: .1em; color: var(--dim); }
   .player { position: relative; text-align: left; }
   .player span { position: absolute; top: -.5em; left: .9cqw; padding: 0 .42em; background: #100b1b; }
   input { background: #0e0a17; box-shadow: inset 0 3px #06040a; width: 100%; min-width: 0; font-family: var(--mono); font-size: max(16px,1.36cqw); }
@@ -114,21 +116,22 @@
   #name { height: 100%; padding: 1cqw 1.25cqw .65cqw; }
   .note { min-height: 1.3em; margin-top: 1.05cqw; text-align: center; font: max(11px,1.05cqw)/1.3 var(--mono); color: var(--gold); }
   #note:empty { display: none; }
-  footer { position: absolute; left: 3cqw; bottom: 1.85cqw; font: max(10px,1cqw)/1.2 var(--mono); color: var(--dim); }
-  kbd { border: 1px solid #78526b; box-shadow: 0 2px #473047; padding: .18em .38em; color: var(--text); background: #211627; }
-  footer kbd:not(:first-child) { margin-left: 1.3cqw; }
+  #menu > footer { position: absolute; left: 3cqw; bottom: 1.85cqw; font: 400 max(12px,1.45cqw)/1.2 var(--display); letter-spacing: .03em; color: var(--dim); }
+  kbd { display: inline-block; font: inherit; line-height: 1; min-width: 1.35em; text-align: center; border: 1px solid #78526b; box-shadow: 0 2px #473047; padding: .16em .38em; color: var(--text); background: #2a1b31; }
+  #menu > footer kbd:not(:first-child) { margin-left: 1.3cqw; }
   #bar { position: absolute; right: 3cqw; bottom: 1.25cqw; display: flex; gap: .6cqw; z-index: 5; }
-  #bar button { padding: .35em .6em; font: bold max(10px,1cqw)/1 var(--mono); color: var(--dim); background: #100b1bdd; border-width: 1px; }
+  #bar button { padding: .32em .6em; font: 400 max(12px,1.4cqw)/1 var(--display); letter-spacing: .04em; color: var(--dim); background: #100b1bdd; border-width: 1px; }
   #bar [aria-pressed=true] { color: var(--gold); }
   .playing #bar { right: .6cqw; bottom: .6cqw; }
-  .playing #bar button { font-size: max(9px,.85cqw); }
+  .playing #bar button { font-size: max(12px,1.25cqw); }
   dialog, .room {
     margin: auto; background: #190f21; color: var(--text); border: 2px solid #bb7053;
     box-shadow: 0 0 0 4px #130a1a, inset 0 0 0 4px #2c1729, 0 18px 80px #08030e88; padding: clamp(20px,3vw,48px);
     width: min(92vw, 650px); font-size: clamp(13px,1.2vw,17px); line-height: 1.55;
   }
   dialog::backdrop { background: #080411da; }
-  dialog h2, .room h2 { font: 400 clamp(26px,3.2vw,48px)/1 var(--display); margin: 0 0 .6em; color: var(--gold); }
+  dialog h2, .room h2 { font: 400 clamp(26px,3.2vw,48px)/1 var(--display); margin: 0 0 .6em; color: var(--gold); text-transform: uppercase; }
+  dialog h2:focus { outline: none; }
   dialog h2:not(:first-child) { margin-top: .8em; }
   dialog button, .room button { font-size: clamp(18px,2vw,30px); padding: .52em .7em; }
   dialog form { text-align: right; }
@@ -138,6 +141,16 @@
   dialog .num { color: var(--gold); flex: none; }
   dialog .taunt, .error { color: var(--curse); }
   dialog p, .hint, .empty { color: var(--dim); }
+  #controls { width: min(94vw, 1040px); max-height: 96dvh; padding: clamp(14px,2vw,30px); line-height: 1.45; }
+  #controls h2 { margin-bottom: .4em; }
+  #controls table { width: 100%; border-collapse: collapse; font: 400 clamp(15px,1.4vw,21px)/1.15 var(--display); letter-spacing: .02em; }
+  #controls th { text-align: left; font-weight: 400; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; font-size: .8em; }
+  #controls :is(td,th) { padding: .2em .5em .2em 0; border-bottom: 1px solid #44283f; }
+  #controls td:first-child { color: var(--gold); }
+  #controls .tips { display: grid; grid-template-columns: repeat(3,1fr); gap: .7em 2em; margin: 1em 0 .8em; font-size: clamp(11px,1vw,14px); }
+  #controls .tips li { display: block; padding: 0; color: var(--dim); }
+  #controls .tips b { font: 400 1.35em/1 var(--display); color: var(--text); letter-spacing: .02em; }
+  @media (max-width: 760px) { #controls .tips { grid-template-columns: 1fr; } }
   .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
   .row > * { flex: 1 1 auto; }
   #code { flex: 1 1 6em; letter-spacing: .25em; font-size: 24px; text-transform: uppercase; }
@@ -151,7 +164,7 @@
   @media (orientation: portrait) {
     #screen:not(.playing) { display: flex; flex-direction: column; width: 100vw; height: 100dvh; aspect-ratio: auto; }
     #screen:not(.playing) .veil.on { position: relative; flex: 1; }
-    #menu { container-type: inline-size; width: min(100%, 56dvh); margin-inline: auto; }
+    #menu { container-type: inline-size; width: min(100%, 52dvh); margin-inline: auto; }
     #screen:not(.playing) #game { object-fit: cover; }
     .masthead { padding-top: 3cqw; }
     #crest { height: 6.8cqw; }
@@ -163,18 +176,18 @@
     .classes, .actions { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 3cqw; }
     .cls { padding: .7cqw; }
     .cls b { font-size: min(5.4cqw,3.5dvh); }
-    .weapon { font-size: min(2.7cqw,1.9dvh); }
+    .weapon { font-size: min(3.6cqw,2.5dvh); }
     .element canvas { height: 2.4cqw; }
-    .cls .element { font-size: 2.2cqw; left: 2cqw; top: 2cqw; }
+    .cls .element { font-size: 3cqw; left: 2cqw; top: 2cqw; }
     .cls[aria-pressed=true]::before { width: 4cqw; height: 2cqw; left: 45%; top: -3cqw; }
     .actions { margin: 5cqw auto 0; }
     .actions > * { min-height: 43px; font-size: max(19px,4cqw); }
-    .player span { font-size: 10px; }
+    .player span { font-size: 13px; }
     #name { padding: 5px 10px 2px; }
     #note { margin: 4cqw 0; }
-    footer { display: none; }
+    #menu > footer { display: none; }
     #screen:not(.playing) #bar { position: relative; bottom: auto; right: auto; padding: 8px; justify-content: center; background: #100b1b; }
-    #screen:not(.playing) #bar button { font-size: 12px; }
+    #screen:not(.playing) #bar button { font-size: 16px; }
     #lobby { padding-bottom: 12px; }
     #roster li { overflow-wrap: anywhere; }
     #roster canvas { flex: 0 0 auto; }
@@ -185,20 +198,27 @@
     .cls b { font-size: min(4.5cqw,2.9dvh); }
     .actions button { font-size: 17px; }
     .actions > * { min-height: 38px; }
-    .weapon { font-size: min(2.55cqw,1.7dvh); }
+    .weapon { font-size: min(3.3cqw,2.2dvh); }
     #name { padding-left: 6px; font-size: 15px; }
-    .player span { font-size: 9px; }
+    .player span { font-size: 12px; }
+  }
+  @media (orientation: landscape) {
+    @container (max-width: 860px) {
+      #menu > footer { display: none; }
+      #menu.on ~ #bar { flex-direction:column; right:1.55cqw; bottom:3.5cqw; gap:1cqw; }
+      #menu.on ~ #bar button { padding:.42em .36em; font-size:clamp(11px,2.1cqw,15px); }
+    }
   }
   @media (orientation: landscape) and (max-width: 720px) {
-    footer { display: none; }
+    #menu > footer { display: none; }
     #name { font-size: 13px; }
-    .player span { font-size: 8px; }
+    .player span { font-size: 11px; }
     .actions button { font-size: 2.35cqw; }
     .element canvas { height: 1.4cqw; }
-    .cls .element { font-size: 1.25cqw; }
-    .weapon { font-size: 1.3cqw; }
+    .cls .element { font-size: 1.8cqw; }
+    .weapon { font-size: 1.8cqw; }
     .tool { font-size: 2cqw; }
-    #bar button { padding: .2em .4em; font-size: 9px; }
+    #bar button { padding: .2em .4em; font-size: 12px; }
   }
   @media (prefers-reduced-motion: reduce) { .cls { transition: none; } }
   #touch, #rotate { display: none; }
@@ -218,7 +238,7 @@
     #rotate svg { margin: 5dvh 0 3dvh; width: min(28vw, 14dvh); filter: drop-shadow(0 4px #69314d); }
   }
   @media (pointer: coarse) and (orientation: landscape) {
-    footer { display: none; }
+    #menu > footer { display: none; }
     body:has(.playing) { touch-action: none; }
     #screen.playing { --bottom: max(10px, env(safe-area-inset-bottom)); }
     .playing #bar { right: 50%; translate: 50% 0; bottom: var(--bottom); gap: 5px; }
@@ -274,6 +294,95 @@
     #use    { --face: #80432add; --rim: #ffd584; top: 6%; left: 7%; }
     #magic  { --face: #7336a1e0; --rim: #efafff; top: 0; left: 40%; }
   }
+  .masthead:has(.wordmark) { padding-top: .55cqw; }
+  .masthead:has(.wordmark) #crest, h1:has(.wordmark) span { display:none; }
+  #rotate .wordmark { width:min(88vw,48dvh); height:auto; }
+  .wordmark { display:block; margin:auto; width:45cqw; height:11.2cqw; filter: drop-shadow(0 .24cqw #16091c) drop-shadow(0 0 1.4cqw #f549192e); }
+  .masthead:has(.wordmark) .sub { margin-top:.08cqw; }
+  .cls { background: linear-gradient(0deg,#170e20 12%,#2d1933 52%,#130c1b); }
+  .cls .element {
+    top:.65cqw; left:.65cqw; padding:.25cqw .56cqw .3cqw .34cqw;
+    background:#10091cee; box-shadow:0 .12cqw #0009; border-bottom:.1cqw solid var(--c);
+  }
+  .cls .art { position:relative; display:block; overflow:hidden; margin-bottom:.35cqw; }
+  .art canvas { width:100%; display:block; }
+  .art .portrait {
+    position:absolute; inset:0; height:100%; object-fit:cover; transition:opacity .16s linear;
+    mask-image:linear-gradient(black 74%,#0009 96%,transparent);
+  }
+  @media (hover:hover) { .cls:hover .portrait { opacity:0; } }
+  .cls:focus-visible .portrait { opacity:0; }
+  .art::after {
+    content:''; position:absolute; inset:0; pointer-events:none; border-bottom:.12cqw solid var(--c);
+    background:linear-gradient(#130b214d, transparent 26%, transparent 76%, #10091861);
+  }
+  .extras { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1.45cqw; margin-top:1.4cqw; }
+  .extras #hearthBtn { margin:0; grid-column:span 3; gap:1cqw; }
+  .extras .xpBar { width:8cqw; }
+  #practiceBtn {
+    display:flex; align-items:center; justify-content:center; gap:.68cqw; font-size:max(14px,1.8cqw);
+    background:linear-gradient(#392544,#23152f); border-color:#a86158; padding:.5cqw;
+  }
+  #practiceBtn:hover { border-color:var(--gold); }
+  #practiceBtn canvas { width:2.4cqw; }
+  #practice { container-type:inline-size; width:min(94vw,164dvh,1240px); max-width:96vw; max-height:96dvh; padding:0; }
+  #practice section { padding:1.7cqw; box-shadow:inset 0 0 0 .45cqw #331d36; font:400 2.4cqw/1 var(--display); }
+  #practice header, .versusLine, .launch { display:flex; align-items:center; gap:1.2cqw; }
+  #practice h2 { margin:0; font-size:4cqw; }
+  #practice header span { color:var(--dim); font-size:1.98cqw; margin-right:auto; }
+  #practice button { font-size:2.5cqw; padding:.78cqw 1.25cqw; }
+  .practiceBody { display:grid; grid-template-columns:36fr 62fr; gap:1.6cqw; margin-top:1.4cqw; }
+  #practice nav { display:grid; grid-auto-rows:1fr; gap:.48cqw; }
+  #practice nav button { position:relative; isolation:isolate; overflow:hidden; font-size:2.22cqw; text-align:left; text-transform:none; letter-spacing:0; white-space:nowrap; padding:.21cqw .92cqw; }
+  #practice nav canvas { position:absolute; inset:0 0 0 auto; height:100%; width:44%; object-fit:cover; z-index:-1; mask-image:linear-gradient(90deg, transparent, #0003 29%, #000 94%); opacity:.66; }
+  #practice nav :is([aria-pressed=true],:hover) canvas { opacity:1; }
+  #practice nav span { margin-right:1.2cqw; color:var(--gold); }
+  #practice nav [aria-pressed=true] { border-color:#ffdc7f; background:linear-gradient(105deg,#85382b,#411e37); box-shadow:inset .35cqw 0 var(--ember); }
+  .arena { min-width:0; display:flex; flex-direction:column; }
+  .arena canvas { display:block; width:100%; border:2px solid #996053; }
+  .versusLine { margin-top:1.2cqw; }
+  .versus { color:var(--dim); }
+  .waveCount { margin-left:auto; color:#94ede4; }
+  #practice h3 { margin:0; font:400 3cqw/1 var(--display); color:var(--gold); }
+  #practice p { color:var(--text); font-size:2.22cqw; margin:.9cqw 0 1.3cqw; min-height:2em; }
+  .launch { margin-top:auto; }
+  .launch button { flex:1; }
+  @media (orientation:portrait) {
+    .wordmark { width:76cqw; height:19cqw; }
+    .extras { display:flex; flex-direction:column; gap:2.4cqw; margin-top:3cqw; }
+    #practiceBtn { min-height:38px; font-size:4cqw; }
+    #practiceBtn canvas { width:5cqw; }
+    .cls .element { padding: .5cqw 1cqw; }
+    .practiceBody { display:flex; flex-direction:column; }
+    #practice section { padding:3cqw; }
+    #practice header span { font-size:3.3cqw; }
+    #practice nav { grid-template-columns:1fr 1fr; }
+    #practice nav button { font-size:3.4cqw; white-space:normal; }
+    #practice h2, #practice h3 { font-size:5cqw; }
+    #practice p, .versusLine, #practice button { font-size:4cqw; }
+    #practice button { min-height:38px; }
+  }
+  @media(max-width:850px) and (orientation:landscape) {
+    .extras #hearthBtn :is(.xpBar,.goHome) { display:none; }
+    #practice header span { font-size:2.3cqw; }
+  }
+  @media(prefers-reduced-motion:reduce) { .art .portrait { transition:none; } }
+  #pause { width:min(88vw,156dvh,670px); container-type:inline-size; padding:0; text-align:center; font-family:var(--display); }
+  #pause header { position:relative; isolation:isolate; overflow:hidden; padding:5cqw; background:linear-gradient(180deg,#1d102867,#11081ccd 74%,#190f21); }
+  #restSky { position:absolute; inset:0; width:100%; height:100%; z-index:-1; object-fit:cover; mix-blend-mode:screen; opacity:.5; }
+  #pause h2 { font-size:7.6cqw; margin:.5cqw 0 4cqw; text-shadow:0 .6cqw #261125,0 0 3cqw #1b0e22; }
+  #restLabel { font-size:3.6cqw; letter-spacing:.14em; text-transform:uppercase; text-shadow:0 .4cqw #190f21; }
+  #route { display:flex; justify-content:space-between; height:.5cqw; background:#98656c; margin:0 6cqw; align-items:center; }
+  #route i { width:2.6cqw; aspect-ratio:1; rotate:45deg; background:#361932; border:.45cqw solid #cd8a71; }
+  #route i.past { border-color:#ffbf69; background:var(--ember); }
+  #route i.here { width:4cqw; border-color:#fff1b1; background:var(--gold); box-shadow:0 0 2cqw #ff7023; }
+  #restStats { font-size:4cqw; color:var(--text); white-space:pre; }
+  #saveError { color:var(--curse); font-size:3.6cqw; }
+  #pause footer { display:flex; padding:3cqw 5cqw 5cqw; gap:2.4cqw; }
+  #pause button { flex:1; white-space:nowrap; font-size:4.7cqw; }
+  @media (pointer:coarse) and (orientation:landscape) {
+    .playing #bar button { padding:8px 5px; font-size:clamp(12px,2.1cqw,16px); }
+  }
 </style>
 </head>
 <body>
@@ -296,7 +405,10 @@
         <button id="create">Create room</button>
         <button id="showJoin">Join room</button>
       </div>
-      <button id="hearthBtn" aria-label="Solo Hearth"></button>
+      <div class="extras">
+        <button id="hearthBtn" aria-label="Solo Hearth"></button>
+        <button id="practiceBtn" aria-haspopup="dialog">Practice</button>
+      </div>
       <div class="note" id="note" role="status"></div>
     </div>
     <footer><kbd>WASD</kbd> Move <kbd>J</kbd> Attack / Use <kbd>K</kbd> Jump <kbd>L</kbd> Magic <kbd>I</kbd> Evade</footer>
@@ -315,6 +427,29 @@
         </div>
       </section>
     </dialog>
+    <dialog id="practice" aria-label="Stage practice">
+      <section>
+        <header>
+          <h2>Practice</h2>
+          <span>Use your Hearth gear. No rewards or save changes.</span>
+          <form method="dialog"><button>Back</button></form>
+        </header>
+        <div class="practiceBody">
+          <nav aria-label="Choose a stage"></nav>
+          <div class="arena">
+            <canvas width="960" height="450" aria-hidden="true"></canvas>
+            <div class="versusLine" aria-live="polite">
+              <span class="versus"></span><h3></h3><span class="waveCount"></span>
+            </div>
+            <p class="tactics"></p>
+            <div class="launch">
+              <button id="bossPractice">Boss only</button>
+              <button id="stagePractice" class="primary"><i class="play"></i>Full stage</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </dialog>
     <dialog id="records" aria-label="Records">
       <h2>Crowns &amp; Fellowships</h2>
       <ol id="leaders"><li class="empty">No bloodline has finished the road yet.</li></ol>
@@ -323,21 +458,30 @@
       <form method="dialog"><button>Back</button></form>
     </dialog>
     <dialog id="controls" aria-label="Controls">
-      <h2>Controls</h2>
-      <p>On touchscreens, slide the left stick to move and tap the buttons with your right thumb. Tap Roll with the stick centered to dodge backward.</p>
-      <p><kbd>WASD</kbd> or arrows to move. Double-tap left or right to run, up or down to roll.</p>
-      <p><kbd>J</kbd> Attack / Use &nbsp; <kbd>K</kbd> Jump &nbsp; <kbd>L</kbd> Magic &nbsp; <kbd>I</kbd> Evade</p>
-      <p>On foot, press <kbd>I</kbd> with a direction to roll through an attack. Press it alone to dodge backward.</p>
-      <p>Attack while running to tackle. Jump and attack together to spin. Hold back on the third hit to throw.</p>
-      <p>Hold Attack after a ground swing. Release when the bar fills and the bell rings for a charged attack. Evade to cancel.</p>
-      <p>Walk near food, flasks, runes or weapons to collect them. Matching weapons refill your uses. Press Use to swap weapons.</p>
-      <p>Press J at a prompt to ride, swap gear, kick a keg, fire a cannon or ring a bell. Down + J dismounts or kneels in a duel. Z always attacks. U always uses.</p>
-      <p>Visit Solo Hearth to light paths, forge weapons, pick a quick spell and harvest crops. All your heroes share progress on this browser. Rooms use standard stats.</p>
-      <p>Smash cages to free smiths, crystals to freeze foes and crates for loot. Jump or break fences and spike traps.</p>
-      <p>Magic opens a ritual circle. Allies can step inside and cast to fuse their elements.</p>
-      <p>On foot, hold Down and press Magic for a one-flask spell. Stone shields allies, Flame launches a sunbird, Storm gathers foes and Frost surrounds you with ice.</p>
-      <p>Racks grant gear and a flask. Turn frost sentries with Use. Break vents, roots, saw drives or either end of a lightning link.</p>
-      <p>Gamepad &middot; A attack, B jump, X magic, Y use, RB evade.</p>
+      <h2 tabindex="-1" autofocus>Controls</h2>
+      <table>
+        <thead><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th><th>Touch</th></tr></thead>
+        <tbody>
+          <tr><td>Move</td><td><kbd>WASD</kbd> or arrows</td><td>Left stick</td><td>Slide the stick</td></tr>
+          <tr><td>Attack / Use</td><td><kbd>J</kbd></td><td><kbd>A</kbd> / <kbd>Y</kbd></td><td>Attack / Use</td></tr>
+          <tr><td>Charged attack</td><td>Hold <kbd>J</kbd>, release on the bell</td><td>Hold <kbd>A</kbd></td><td>Hold Attack</td></tr>
+          <tr><td>Jump</td><td><kbd>K</kbd></td><td><kbd>B</kbd></td><td>Jump</td></tr>
+          <tr><td>Ritual</td><td><kbd>L</kbd></td><td><kbd>X</kbd></td><td>Magic</td></tr>
+          <tr><td>Quick spell</td><td><kbd>S</kbd> + <kbd>L</kbd></td><td>Down + <kbd>X</kbd></td><td>Stick down + Magic</td></tr>
+          <tr><td>Evade</td><td><kbd>I</kbd></td><td><kbd>RB</kbd></td><td>Roll</td></tr>
+          <tr><td>Solo pause</td><td><kbd>Esc</kbd> or <kbd>P</kbd></td><td>—</td><td>Pause</td></tr>
+          <tr><td>Run / Roll</td><td>Double-tap a direction</td><td>Double-tap</td><td>Double-tap</td></tr>
+          <tr><td>Dismount / Kneel</td><td><kbd>S</kbd> + <kbd>J</kbd></td><td>Down + <kbd>Y</kbd></td><td>Stick down + Use</td></tr>
+        </tbody>
+      </table>
+      <ul class="tips">
+        <li><b>Combat</b><br>Attack while running to tackle. Jump and attack together to spin. Hold back on the third hit to throw.</li>
+        <li><b>Evade</b><br>Hold a direction to roll through an attack. Press it alone to dodge backward. It also cancels a charge.</li>
+        <li><b>Loot</b><br>Walk over food, flasks, runes and gear to collect them. Press Use to swap weapons. <kbd>Z</kbd> always attacks, <kbd>U</kbd> always uses.</li>
+        <li><b>Magic</b><br>A ritual opens a circle. Allies step in and cast to fuse elements. Quick spells cost one flask, on foot only.</li>
+        <li><b>The road</b><br>Use rides mounts, kicks kegs, fires cannons, rings bells and turns frost sentries. Smash cages to free smiths, and break traps to disarm them.</li>
+        <li><b>Solo Hearth</b><br>Light paths, forge weapons, pick a spell and harvest crops. Heroes share progress on this browser. Rooms use standard stats.</li>
+      </ul>
       <form method="dialog"><button>Back</button></form>
     </dialog>
     <dialog id="joinDialog" aria-labelledby="joinTitle">
@@ -367,7 +511,22 @@
     </div>
   </div>
 
+  <dialog id="pause" aria-label="Run paused">
+    <header>
+      <img alt="" id="restSky">
+      <div id="restLabel"></div>
+      <h2 id="restName"></h2>
+      <div id="route" aria-hidden="true"></div>
+    </header>
+    <div id="restStats"></div>
+    <div id="saveError" role="alert"></div>
+    <footer>
+      <button id="resume" class="primary" autofocus>Resume</button>
+      <button id="suspend">Save &amp; leave</button>
+    </footer>
+  </dialog>
   <div id="bar">
+    <button id="pauseBtn" hidden>Pause</button>
     <button id="quit" hidden>Leave</button>
     <button id="crtBtn">CRT</button>
     <button id="muteBtn">Sound</button>

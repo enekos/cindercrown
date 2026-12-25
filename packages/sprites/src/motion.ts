@@ -288,7 +288,7 @@ function charged(pose:Pose,a:Figure,guard:Key,spread:number) {
 export function poseOf(a: Figure, look: Look, weapon: Weapon, mounted: boolean, player?: Player, salute = 1): Pose {
   const { t, st, kind, sub } = a;
   const hero = kind === C.K_HERO || kind === C.K_REVENANT;
-  const floating = hero && sub === C.CLS_RIME || kind === C.K_HEXER || kind === C.K_BOSS && sub === 4;
+  const floating = hero && sub === C.CLS_RIME || kind === C.K_HEXER || kind === C.K_BOSS && (sub === 4 || sub === C.OBSERVATORY);
   const spread = hero ? [10, 12, 10, 6][sub] : Math.ceil(look.w * 0.54);
   const guard = guards[weapon];
   const clock = t + a.id * 17;

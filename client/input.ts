@@ -20,6 +20,7 @@ const PAD_BUTTONS: [number, number][] = [
 ];
 
 export class Input {
+  private taps = 0;
   private keys = new Set<string>();
   readonly touch = new TouchControls();
 
@@ -30,6 +31,8 @@ export class Input {
       if (e.defaultPrevented || (target?.tagName === 'BUTTON' && e.code === 'Space')) return;
       const bit = KEYS[e.code];
       if (bit) {
+        // Preserve a quick press and release between two animation frames.
+        if (!e.repeat) this.taps |= bit;
         this.keys.add(e.code);
         e.preventDefault();
       }
@@ -41,12 +44,14 @@ export class Input {
   }
 
   reset(): void {
+    this.taps = 0;
     this.keys.clear();
     this.touch.reset();
   }
 
   read(): number {
-    let bits = this.touch.read();
+    let bits = this.touch.read() | this.taps;
+    this.taps = 0;
     for (const key of this.keys) bits |= KEYS[key];
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const pad of pads) {

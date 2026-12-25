@@ -14,7 +14,16 @@ try {
   await rotate.waitFor();
   assert.ok(await page.locator('#screen').evaluate(e => e.inert));
   const landscape = { width: 844, height: 390 };
-  await page.setViewportSize(landscape);
+  for (const [width,height] of [[568,320],[667,375],[844,390]]) {
+    await page.setViewportSize({width,height});
+    const practice=await page.locator('#practiceBtn').boundingBox();
+    const settings=await page.locator('#bar').boundingBox();
+    assert.ok(settings.x>=practice.x+practice.width || settings.y>=practice.y+practice.height, 'practice clear of settings at '+width);
+    await page.tap('#practiceBtn');
+    await page.locator('#practice nav button').last().tap();
+    assert.ok(await page.locator('#practice').evaluate(el=>el.clientHeight>=el.scrollHeight-1),'stage picker fits at '+width);
+    await page.tap('#practice header button');
+  }
   await page.locator('#solo').tap();
   const stick = page.locator('#stick');
   await stick.waitFor();

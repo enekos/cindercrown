@@ -1,7 +1,9 @@
+import { heroIcon } from '@cindercrown/sprites';
+import { DUNES, OBSERVATORY, QUAY } from '../shared/constants.ts';
 import { makeCanvas, type Ctx } from '@cindercrown/sprites/pixels';
 
 // WebP scenes are kept separate from the workshop's transparent character
-// sheets. A visit to the title screen need not decode all five horizons.
+// sheets. A visit to the title screen need not decode every horizon.
 const scenes=new Map<string,HTMLImageElement>();
 export function sceneImage(name:string) {
   let image=scenes.get(name);
@@ -18,9 +20,48 @@ export function loaded(image:HTMLImageElement) {
   return image.complete && image.naturalWidth>0;
 }
 
+// The road strips are indexed by saved district ID in two separate sheets.
+export function stageFloor(stage:number) {
+  if (stage>=DUNES) return {image:sceneImage('stoneways'),row:stage-DUNES};
+  const extra=stage===QUAY || stage===OBSERVATORY;
+  return {image:sceneImage(extra?'paving':'surfaces'), row:extra ? stage-QUAY : stage};
+}
+
+export function stageImages(stage:number) {
+  const keys=['horizon-'+stage,'districts','details'];
+  if (stage===QUAY || stage===OBSERVATORY) keys.push('landmarks');
+  if (stage>=DUNES) keys.push('shrines');
+  return [...keys.map(sceneImage),stageFloor(stage).image];
+}
+
+const portraits=sceneImage('portraits');
+export function heroBadge(cls:number,size=120) {
+  if (!loaded(portraits)) return heroIcon(cls);
+  const [canvas,g]=makeCanvas(size,size);
+  const cell=portraits.naturalWidth/2;
+  canvas.setAttribute('aria-hidden','true');
+  g.imageSmoothingQuality='high';
+  g.drawImage(portraits,cls%2*cell+2,Math.floor(cls/2)*cell+2,cell-4,cell-4,0,0,size,size);
+  return canvas;
+}
+
+// Downsample once from the source portrait to the exact HUD pixel size.
+// Keep at most one copy per hero when the window or display changes.
+const faces: HTMLCanvasElement[]=[];
+export function face(g:Ctx, cls:number, x:number, y:number, size:number, scale:number) {
+  if (!loaded(portraits)) return false;
+  const pixels=Math.max(1,Math.round(size*scale));
+  if (faces[cls]?.width!==pixels) faces[cls]=heroBadge(cls,pixels);
+  g.save();
+  g.resetTransform();
+  g.drawImage(faces[cls],Math.round(x*scale),Math.round(y*scale));
+  g.restore();
+  return true;
+}
+
 const atlas=sceneImage('insignia');
 const smallIcons=new Map<number,HTMLCanvasElement>();
-export const menuArt=Promise.allSettled([atlas,sceneImage('title'),sceneImage('cards')].map(i=>i.decode()));
+export const menuArt=Promise.allSettled([atlas,portraits,sceneImage('wordmark'),sceneImage('title'),sceneImage('cards')].map(i=>i.decode()));
 
 // Rows of six. The first ten match BOON_* and the twelve spell emblems
 // follow SPELL_NAMES starting at OAK_WARD. Keep these out of the save game.

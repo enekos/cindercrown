@@ -2,7 +2,7 @@
 // the round trip in and out of solo separate from the player's save.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
-import { STAGES, VIEW_W, GROUND_TOP } from '../shared/constants.ts';
+import { CAMPAIGN, DUNES, MINES, ABBEY, QUAY, OBSERVATORY, STAGES, VIEW_W, GROUND_TOP } from '../shared/constants.ts';
 
 const base=process.argv[2] ?? 'http://127.0.0.1:8794';
 const browser=await chromium.launch({channel:'chrome'});
@@ -11,6 +11,43 @@ try {
   page.setDefaultTimeout(9000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(() => {
+    window.words=new Set();
+    const text=CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText=function(word,...args) {
+      window.words.add(word);
+      return text.call(this,word,...args);
+    };
+  });
+  const seen=word=>page.waitForFunction(w=>window.words.has(w),word);
+  const save=()=>page.evaluate(()=>localStorage.getItem('cc.hearth.v1'));
+  // The hero layer should land on whole buffer pixels, even in a fractional
+  // camera lane. Measure real draws, including the low-cost renderer.
+  await page.addInitScript(()=>{
+    const draw=CanvasRenderingContext2D.prototype.drawImage;
+    window.poses={copies:0,filtered:0};
+    CanvasRenderingContext2D.prototype.drawImage=function(source,...args) {
+      if (this.canvas.id==='game' && source instanceof HTMLCanvasElement &&
+          args.length===4 && args[2]===280 && args[3]===236) {
+        const {a,b,c,d,e,f}=this.getTransform();
+        if (!b && !c) { // Exclude the projected ground shadow.
+          window.poses.copies++;
+          const aligned=n=>Math.abs(n-Math.round(n))<.001;
+          if (this.imageSmoothingEnabled || a*args[2]!==source.width || d*args[3]!==source.height ||
+            !aligned(e) || !aligned(f)) window.poses.filtered++;
+        }
+      }
+      return draw.call(this,source,...args);
+    };
+  });
+  for (const [quality,width] of [['full',1440],['fast',960]]) {
+    await page.goto(base+'/?autoplay=97&seed=7&quality='+quality);
+    await page.waitForFunction(()=>window.poses.copies>=20);
+    const report=await page.locator('#game').evaluate(canvas=>({
+      width:canvas.width, scaling:getComputedStyle(canvas).imageRendering, filtered:window.poses.filtered,
+    }));
+    assert.deepEqual(report,{width,scaling:'pixelated',filtered:0},quality+' sprite composition');
+  }
   await page.goto(base);
   const title=async()=>{
     await page.waitForFunction(()=>{
@@ -21,7 +58,8 @@ try {
     return page.locator('#game').evaluate(c=>c.toDataURL());
   };
   const initial=await title();
-  const names=['insignia','title','cards','observatory','garden','veil',...STAGES.map((_,i)=>'horizon-'+i),'districts','surfaces'];
+  const names=['insignia','title','cards','observatory','garden','veil',...STAGES.map((_,i)=>'horizon-'+i),'districts','surfaces',
+    'details','portraits','wordmark','landmarks','paving','shrines','stoneways'];
   const art=await page.evaluate(async keys=>{
     const images=await Promise.all(keys.map(async key=>{
       const image=new Image();
@@ -52,8 +90,16 @@ try {
     const [w,h]=art.size[6+i];
     assert.ok(w>=3*(VIEW_W+(len-VIEW_W)*.15+8) && h>=3*(GROUND_TOP+6),names[6+i]);
   });
-  assert.deepEqual(art.size.at(-2),[2048,1114]);
-  assert.deepEqual(art.size.at(-1),[2016,294*STAGES.length]);
+  const size=key=>art.size[names.indexOf(key)];
+  assert.deepEqual(size('districts'),[2048,1114]);
+  assert.deepEqual(size('surfaces'),[2016,294*QUAY]);
+  assert.deepEqual(size('details'),[1774,887]);
+  assert.deepEqual(size('portraits'),[800,800]);
+  assert.deepEqual(size('wordmark'),[1450,385]);
+  assert.deepEqual(size('landmarks'),[1254,1254]);
+  assert.deepEqual(size('paving'),[2016,294*(DUNES-QUAY)]);
+  assert.deepEqual(size('shrines'),[1254,1254]);
+  assert.deepEqual(size('stoneways'),[2016,294*(STAGES.length-DUNES)]);
   art.coverage.forEach((n,i)=>assert.ok(n>600 && n<23000,'transparent icon '+i+' has '+n+' filled pixels'));
   for(const [width,height] of [[1440,810],[844,390]]) {
     await page.setViewportSize({width,height});
@@ -73,6 +119,39 @@ try {
     }
     await page.click('#homeBack');
   }
+  // Full-stage practice must leave even a newly discovered weapon out of the save.
+  const before=await save();
+  await page.click('#practiceBtn');
+  const stages=page.locator('#practice nav button');
+  assert.equal(await stages.count(),CAMPAIGN.length);
+  await page.click('#stagePractice');
+  await page.keyboard.down('ArrowRight');
+  await seen('Sun Fan 18');
+  await page.keyboard.up('ArrowRight');
+  await page.click('#quit');
+  await page.waitForSelector('#practice[open]');
+  assert.equal(await save(),before);
+  async function practiceBoss(stage) {
+    await stages.nth(CAMPAIGN.indexOf(stage)).click();
+    assert.equal(await page.locator('#practice h3').textContent(),STAGES[stage].boss);
+    const clipped=await page.locator('#practice').evaluate(el=>el.scrollHeight>el.clientHeight+1 || el.scrollWidth>el.clientWidth+1);
+    assert.ok(!clipped,STAGES[stage].name+' picker fits on screen');
+    await page.evaluate(()=>window.words.clear());
+    await page.click('#bossPractice');
+    await seen(STAGES[stage].boss.toUpperCase());
+    await seen('PRACTICE   '+STAGES[stage].name.toUpperCase());
+    await page.click('#pauseBtn');
+    const count=STAGES[stage].waves.length;
+    assert.ok((await page.textContent('#restStats')).includes('Wave '+count+' / '+count));
+    await page.click('#resume');
+    await page.click('#quit');
+    await page.waitForSelector('#practice[open]');
+  }
+  for(const id of [QUAY,DUNES,MINES,ABBEY]) await practiceBoss(id);
+  await page.setViewportSize({width:1440,height:810});
+  await practiceBoss(OBSERVATORY);
+  assert.equal(await save(),before);
+  await page.keyboard.press('Escape');
   await page.click('#solo');
   await page.waitForFunction(()=>document.querySelector('#game').getContext('2d').getTransform().a===3);
   await page.click('#quit');
@@ -83,12 +162,16 @@ try {
   await page.route('**/sprites/*.webp', route=>route.abort());
   await page.reload();
   await title();
+  await page.click('#practiceBtn');
+  for(const id of [QUAY,DUNES,MINES,ABBEY]) await practiceBoss(id);
+  await practiceBoss(OBSERVATORY);
+  await page.keyboard.press('Escape');
   await page.click('#hearthBtn');
   await page.getByRole('button',{name:'Garden',exact:true}).click();
   await page.click('#homeStart');
   await page.waitForFunction(()=>document.querySelector('#game').getContext('2d').getTransform().a===3);
   assert.deepEqual(errors,[]);
-  console.log('Verified the 13 WebP sheets, 48 symbols, Hearth layout and full-size title before and after a match.');
+  console.log('Verified',names.length,'WebP sheets, 48 symbols, Hearth, Practice, fallbacks and title restoration.');
 } finally {
   await browser.close();
 }

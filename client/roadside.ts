@@ -3,7 +3,7 @@ import { district, districtReady, type Piece } from './districts.ts';
 import { mulberry } from '@cindercrown/sprites/pixels';
 import { emblem, symbols } from './gallery.ts';
 import { cable, foundry, cottage, watchtower, sentinel } from './landmarks.ts';
-import { GROUND_TOP, VIEW_W } from '../shared/constants.ts';
+import { GROUND_TOP, VIEW_W, QUAY, OBSERVATORY, DUNES, MINES, ABBEY } from '../shared/constants.ts';
 
 type Brush = CanvasRenderingContext2D;
 const ink = '#190f23';
@@ -139,6 +139,7 @@ function standard(g: Brush, palace: boolean): void {
 }
 
 function camp(g: Brush): void {
+  if (district(g,'snowman',-29,-54,58,56)) return;
   // A retired soldier's helm on the snowman.
   g.save();
   g.lineCap='round';
@@ -176,27 +177,49 @@ function camp(g: Brush): void {
 }
 
 function wreckage(g: Brush, stage: number, r: () => number): void {
+  // Old blades left in a drift, in thirds of a world unit like the painted props.
+  const n = (k: number) => Math.floor(r() * k);
+  const frost = stage === 3;
+  g.save();
+  g.scale(1/3, 1/3);
   for (let i = 0; i < 4; i++) {
-    const x = i * 10;
-    const h = 10 + Math.floor(r() * 18);
+    const h = 34 + n(50);
     g.save();
-    g.translate(x, 0);
-    g.rotate((r() - 0.5) * 1.15);
-    box(g, ink, -2, -h, 5, h);
-    box(g, '#646388', 0, -h, 2, h);
-    box(g, ink, -6, -h - 3, 14, 4);
-    box(g, '#bc8751', -5, -h - 3, 12, 2);
-    box(g, '#503042', -1, -h - 10, 4, 7);
-    box(g, '#d88d4a', -1, -h - 11, 4, 3);
+    g.translate(i * 30, 0);
+    g.rotate((r() - .5) * 1.1);
+    box(g, ink, -5, -h, 11, h);
+    box(g, '#565674', -4, -h, 9, h);
+    box(g, '#8f91b4', -4, -h, 4, h);
+    box(g, '#c9d0e8', -4, -h, 1, h);
+    box(g, '#3f3f5c', 0, -h, 1, h);
+    for (let v = 8; v < h; v += 7 + n(9)) box(g, '#7a4a44', n(6) - 3, -v, 2, 2);
+    box(g, ink, -17, -h - 8, 35, 9);
+    box(g, '#8a5a38', -16, -h - 7, 33, 7);
+    box(g, '#d39a59', -16, -h - 7, 33, 2);
+    for (const x of [-16, 14]) box(g, '#e8bd78', x, -h - 7, 3, 7);
+    box(g, ink, -4, -h - 28, 9, 21);
+    box(g, '#503042', -3, -h - 27, 7, 19);
+    for (let v = 10; v < 27; v += 4) box(g, '#86566a', -3, -h - v, 7, 1);
+    box(g, ink, -6, -h - 35, 13, 9);
+    box(g, '#c98146', -5, -h - 34, 11, 7);
+    box(g, '#f0c07c', -5, -h - 34, 11, 2);
+    if (frost) { box(g, '#dcebfb', -16, -h - 10, 12 + n(12), 3); box(g, '#dcebfb', -5, -h - 37, 9, 3); }
     g.restore();
   }
-  for (let i = 0; i < 17; i++) {
-    const x = Math.floor(r() * 60) - 12;
-    const h = Math.floor(r() * 7) + 2;
-    box(g, ink, x, -h, 11, h);
-    box(g, stage === 3 ? '#b7cdea' : iron, x - 1, -h, 10, 2);
-    box(g, stage === 3 ? '#f5ffff' : '#916071', x + 1, -h, 6);
+  // The heap they stand in: a rounded bank with a lit crest.
+  const [deep, body, lit] = frost ? ['#6f8fbd', '#a9c5e6', '#f0f8ff'] : [ink, iron, '#916071'];
+  let jag = 0;
+  for (let x = -48; x < 138; x++) {
+    if (x % 5 === 0) jag = n(frost ? 3 : 7);
+    const k = (x - 45) / 93;
+    const top = Math.round(27 * Math.sqrt(Math.max(0, 1 - k * k)) * (.8 + .2 * Math.sin(x * .09))) + jag;
+    box(g, ink, x, -top - 1, 1, top + 1);
+    box(g, body, x, -top, 1, top);
+    box(g, lit, x, -top, 1, 3);
+    box(g, deep, x, -Math.floor(top * .42), 1, Math.floor(top * .42));
+    if ((x + jag) % 3 === 0) box(g, deep, x, -Math.floor(top * .55), 1, 2);
   }
+  g.restore();
 }
 
 // Fine metalwork is stamped after the silhouette pass. It stays registered
@@ -300,7 +323,7 @@ function street(source:Brush,stage:number,r:()=>number) {
   if(stage===4) {
     for(let x=96;x<width;x+=210) place('brazier',x,25,39);
   }
-  for(let x=0,i=0;x<width;i++,x+=stage===4?420:403+Math.round(r()*72)) {
+  for(let x=0,i=0;x<width;i++,x+=stage===QUAY?448:stage===MINES?456:stage===4?420:403+Math.round(r()*72)) {
     const flip=i%2===1;
     g.save();
     if(stage===0) {
@@ -324,7 +347,7 @@ function street(source:Brush,stage:number,r:()=>number) {
       } else {
         for(let j=0;j<7;j++) {
           const h=14+r()*18;
-          place('reeds',x+j*68+r()*37,h,h,j%2===0,3);
+          place(j%3===0?'fern':'reeds',x+j*68+r()*37,h,h,j%2===0,3);
         }
       }
       for(const d of [-1,1]) {
@@ -353,10 +376,59 @@ function street(source:Brush,stage:number,r:()=>number) {
           const h=109-93*t-104*t*(1-t);
           box(g,'#121329',6+j,-h,1,h);
         }
+        // The cables come down to a stone block at the kerb.
+        if (district(g,'pier',175,-25,23,26)) { g.restore(); continue; }
+        g.save();
+        g.translate(186,0); g.scale(1/3,1/3);
+        for (const [w,h,face,lit] of [[36,22,'#3d4058','#6f7189'],[26,58,'#4a4c66','#8a8ba2'],[34,66,'#0000','#a3a2b4']] as const) {
+          if (h<66) { box(g,ink,-w/2-2,-h-2,w+4,h+2); box(g,face,-w/2,-h,w,h); box(g,'#2b2c44',w/2-7,-h,7,h); box(g,lit,-w/2,-h,w,2); }
+          else { box(g,ink,-w/2-2,-h-2,w+4,12); box(g,'#5a5b76',-w/2,-h,w,8); box(g,lit,-w/2,-h,w,2); }
+        }
+        box(g,ink,-7,-46,14,14); box(g,'#a5713f',-5,-44,10,10); box(g,'#ecc079',-5,-44,10,2); box(g,ink,-2,-41,4,4);
+        g.restore();
         g.restore();
       }
       place('tower',pier,90,142,flip,3);
       place('navy',pier+(flip?-97:94),46,77,flip);
+    } else if (stage===QUAY) {
+      // Low ropes leave open water around the ship silhouettes.
+      for (let j=0;j<4;j++) {
+        const post=x+j*112;
+        cable(g,post,-17,112,0,9);
+        box(g,ink,post-3,-22,7,23);
+        box(g,'#88482d',post-2,-21,4,21);
+        box(g,'#d09551',post-2,-21,1,18);
+        for (const y of [-20,-17,-14]) box(g,'#e1ae6e',post-3,y,7,1);
+      }
+      place('mast',x+(flip?350:49),84,116,flip,2);
+      place('lantern',x+211,34,74,flip);
+      place('anchor',x+(flip?93:320),56,51,!flip,2);
+    } else if (stage===DUNES) {
+      const centre=x+(flip?254:155);
+      place('palm',centre-85,89,101,flip,2);
+      place('stall',centre,104,84,flip,3);
+      place('obelisk',x+(flip?49:370),70,91,!flip,2);
+      place('urn',centre+(flip?-55:57),17,23,flip,4);
+    } else if (stage===MINES) {
+      // Lanterns hang behind the miners' track on the rear ledge.
+      cable(g,x,-79,456,0,29,true);
+      box(g,ink,x,-6,490,7);
+      box(g,'#787496',x,-5,490,1);
+      place('timber',x+48,117,105,flip);
+      place('amethyst',x+(flip?275:395),69,64,flip,2);
+      place('cartOre',x+(flip?152:265),52,38,!flip,3);
+    } else if (stage===ABBEY) {
+      const tree=x+(flip?310:63);
+      place('cherry',tree,137,129,flip,2);
+      place('belfry',x+(flip?102:311),76,104,!flip);
+      place('roses',tree+58,63,41,flip,4);
+    } else if (stage===OBSERVATORY) {
+      box(g,ink,x,-9,490,10);
+      box(g,'#73608a',x,-8,490,6);
+      box(g,'#e9b565',x,-8,490,1);
+      place('column',x+73,50,125,flip,1);
+      if (flip) place('telescope',x+278,69,94,flip);
+      else place('orrery',x+337,64,114);
     } else {
       place('statue',x+174,73,146,flip);
       box(g,ink,x+249,-89,3,89);
@@ -369,8 +441,8 @@ function street(source:Brush,stage:number,r:()=>number) {
   // Recede behind the fighters without darkening the sky in the gaps.
   g.globalCompositeOperation='source-atop';
   const shade=g.createLinearGradient(0,-140,0,0);
-  shade.addColorStop(0,['#7423353b','#07363942','#182c5766','#2c478639','#641c2147'][stage]);
-  shade.addColorStop(1,['#260c277a','#04202866','#151b3d8c','#2032594d','#240e2388'][stage]);
+  shade.addColorStop(0,['#7423353b','#07363942','#182c5766','#2c478639','#641c2147','#6c334322','#47268129','#66353522','#060e3744','#61143818'][stage]);
+  shade.addColorStop(1,['#260c277a','#04202866','#151b3d8c','#2032594d','#240e2388','#22153080','#1c134780','#491b326e','#130b3297','#42183c82'][stage]);
   g.fillStyle=shade;g.fillRect(0,-GROUND_TOP,width,GROUND_TOP);
   g.globalCompositeOperation='source-over';
   g.resetTransform();
@@ -421,6 +493,10 @@ export function paintRoadside(source: Brush, stage: number, r: () => number) {
       place(ctx=>brocade(ctx,false));
       g.translate(index % 2 ? 224 : -260, 0);
       wreckage(g, stage, r);
+    } else if (stage>=QUAY) {
+      g.translate(90,0);
+      if (stage===QUAY) wreckage(g,stage,r);
+      else { standard(g,false); place(ctx=>brocade(ctx,false)); }
     } else {
       g.translate(164, 0);
       sentinel(g);

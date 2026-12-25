@@ -1,6 +1,6 @@
 import * as C from '../shared/constants.ts';
-import { CLASS_COLORS, heroIcon, HEROES } from '@cindercrown/sprites';
-import { icon as badge, menuArt, sceneImage, symbols } from './gallery.ts';
+import { CLASS_COLORS, HEROES } from '@cindercrown/sprites';
+import { heroBadge, icon as badge, menuArt, sceneImage, symbols } from './gallery.ts';
 import { BOON_ICONS } from './details.ts';
 import type { Audio, Sfx } from './audio.ts';
 import {
@@ -89,7 +89,7 @@ export function hearth(audio: Audio, hero: () => number) {
   let result = '';
 
   function save() {
-    if (warning) return;
+    if (warning) return false;
     try {
       if (localStorage.getItem(SAVE_KEY) !== saved) {
         warning = 'Save changed in another tab. Reload to use that save.';
@@ -98,6 +98,7 @@ export function hearth(audio: Audio, hero: () => number) {
       const raw = JSON.stringify(home);
       localStorage.setItem(SAVE_KEY, raw);
       saved = raw;
+      return true;
     } catch { warning = 'Session only. Browser save unavailable.'; }
   }
 
@@ -164,7 +165,7 @@ export function hearth(audio: Audio, hero: () => number) {
       detail('Level '+levelOf(home)+'  •  '+(home.stars.length-1)+' / '+STARS.length+' lit',
         HEROES[hero()].name, hp+' HP  ·  '+(C.START_LIVES+boon(C.BOON_LIFE))+' lives  ·  '+(2+boon(C.BOON_ALCHEMY))+' flasks',
         'Each level grants 3 HP, 1% damage and 1 spark. Score points or finish runs to earn XP.');
-      info.append(span('Best '+home.best+'  ·  Cleared '+home.stages+'/5  ·  Wins '+home.wins,'homeText'));
+      info.append(span('Best '+home.best+'  ·  Cleared '+home.stages+'/'+C.CAMPAIGN.length+'  ·  Wins '+home.wins,'homeText'));
       return;
     }
     const n = STARS[star-1], owned = home.stars.includes(star);
@@ -227,7 +228,7 @@ export function hearth(audio: Audio, hero: () => number) {
   function armory() {
     for (let id=0; id<C.WEAPONS.length; id++) {
       const rank = home.ranks[id];
-      tile(id ? C.WEAPONS[id].name : 'Class gear',id ? weaponIcon(id) : heroIcon(hero()),
+      tile(id ? C.WEAPONS[id].name : 'Class gear',id ? weaponIcon(id) : heroBadge(hero()),
         id===home.weapon ? 'Equipped' : rank ? 'Rank '+rank : 'Find or forge',
         id===weapon, !!id && !rank, () => { weapon=id; paint(); });
     }

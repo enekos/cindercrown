@@ -186,7 +186,7 @@ export function inlays(g:Ctx,stage:number) {
     }
   }
   if(stage!==1) {
-    const lip=['#45222b','','#222442','#5a81ad','#221928'][stage];
+    const lip=['#45222b','','#222442','#5a81ad','#221928','#422634','#17132d','#723c29','#181c35','#46253c'][stage];
     rect(g,lip,-MARGIN,87,len+2*MARGIN,11);
     for(let i=-MARGIN;i<len+MARGIN;i+=25) {
       rect(g,'#11122599',i,87,2,11);
@@ -206,7 +206,7 @@ export function shimmer(g:Ctx,stage:number,cam:number,tick:number) {
       for (const [u,v] of [[x+134,8],...(i%3===2?[]:[[x+36,59]])]) {
         for(let j=0;j<12;j++){
           const t=(time+j*17+i*4)%19;
-          if(t<6) rect(g,'#ffb04b',u+j*6-cam,GROUND_TOP+v+13-(t>>1),2,2);
+          if(t<6) rect(g,'#ffb04b',u+j*6-cam,GROUND_TOP+v+13-(t>>1),1,4/3);
         }
       }
     } else if(stage===1) {
@@ -215,8 +215,8 @@ export function shimmer(g:Ctx,stage:number,cam:number,tick:number) {
         const u=x+106+j*15-cam;
         const v=GROUND_TOP+((j%2)?80:5);
         if(t<12) {
-          rect(g,'#81ffe68a',u-t,v,3+t,1);
-          rect(g,'#71bdbd88',u+t,v+1,4);
+          rect(g,'#81ffe68a',u-t,v,3+t,1/3);
+          rect(g,'#71bdbd88',u+t,v+1,4,1/3);
         }
       }
     } else if(stage===2) {
@@ -229,7 +229,7 @@ export function shimmer(g:Ctx,stage:number,cam:number,tick:number) {
       for(let j=0;j<5;j++){
         const u=x+110-cam+j*38;
         const t=(time+j*5)%41;
-        if(t<15) rect(g,'#efb26988',u,GROUND_TOP+12,2,2);
+        if(t<15) rect(g,'#efb26988',u,GROUND_TOP+12,1,1);
       }
     }
   }

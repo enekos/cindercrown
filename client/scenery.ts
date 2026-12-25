@@ -1,4 +1,6 @@
+import { emblem, symbols } from './gallery.ts';
 import { rescueMarker } from './signals.ts';
+import { hoop, pips } from './kit.ts';
 import { district } from './districts.ts';
 import { costumeTexture } from '@cindercrown/sprites/sheets';
 import { decoration, detail, fixtures, wheel } from '@cindercrown/sprites';
@@ -253,7 +255,7 @@ function howitzer(g: Ctx, a: Actor, tick: number): void {
 function rampart(g: Ctx, hp: number, stage: number): void {
   const height=26+4*hp;
   if (decoration(g,'wall',-23,1-height,46,height)) {
-    for (let i=0;i<3;i++) rect(g,i<hp?'#ffda4e':INK,-5+i*4,-5,3,3);
+    pips(g,hp,3,-5);
     return;
   }
   for (let i = -2; i <= 2; i++) {
@@ -288,7 +290,7 @@ function rampart(g: Ctx, hp: number, stage: number): void {
   rect(g, '#bb663a', -18, -7, 36, 2);
   detail(g, shield, -7, -23 + (3 - hp) * 2);
   if (hp < 3) line(g, INK, 4, -21, 0, -15);
-  for (let i = 0; i < 3; i++) rect(g, i < hp ? '#ffda4e' : INK, -5 + i * 4, -5, 3, 3);
+  pips(g, hp, 3, -5);
 }
 
 function shrine(g: Ctx, a: Actor, tick: number, stage: number): void {
@@ -357,7 +359,7 @@ function cage(g: Ctx, a: Actor, tick: number): void {
     g.restore();
     if (!a.hp) return;
     decoration(g,'cage',-22,-47,44,48);
-    for (let i=0;i<a.maxHp;i++) rect(g,i<a.hp?'#ffda4e':INK,-5+i*4,-7,3,2);
+    pips(g,a.hp,a.maxHp,-7);
     rescueMarker(g, tick);
     return;
   }
@@ -546,9 +548,7 @@ export function paintProp(g: Ctx, a: Actor, tick: number, stage: number): void {
       const h = a.sub === C.PROP_CHEST ? 24 : 30;
       if (a.sub!==C.PROP_CHEST || !district(g,'chest',-16,-26,32,27))
         g.drawImage(sprite,-w/2,-h,w,h);
-      if (a.sub === C.PROP_CHEST) {
-        for (let i = 0; i < 3; i++) rect(g, i < a.hp ? '#ffffb9' : INK, i * 4 - 5, -5, 3, 2);
-      }
+      if (a.sub === C.PROP_CHEST) pips(g, a.hp, 3, -5);
     }
   }
 }
@@ -597,26 +597,25 @@ const icicle = pixels(palette, `
   ......w
   ......w`);
 
+const warningColors = ['#ff8a2a','#9dff7a','#eaf2ff','#88ebff','#ff6a2a','#d08aff','#ff885e','#ffe074','#ffcf54','#51fff7','#ff75ba'];
+export function hazardColor(kind:number) { return warningColors[kind] ?? '#fff'; }
+
 /** The outer rim is the damage radius. The bright fill reaches it at impact. */
 export function dangerZone(g: Ctx, x: number, y: number, kind: number, ticks: number): string {
-  const color = ['#ff8a2a', '#9dff7a', '#eaf2ff', '#88ebff', '#ff6a2a', '#d08aff'][kind] ?? '#fff';
+  const color = hazardColor(kind);
   const fill = Math.max(0, 1 - ticks / 60);
   const pulse=ticks<C.ROLL_INVULNERABLE ? .68+.29*Math.cos(ticks*.7) : .42;
   const u=x, v=y;
   g.save();
   g.translate(u,v);
-  const ring=(radius:number,ink:string)=>{
-    g.beginPath();g.ellipse(0,0,radius,radius*.5,0,0,Math.PI*2);
-    g.fillStyle=ink;g.fill();
-  };
+  const ring=(radius:number,ink:string)=>{ if (radius>.5) hoop(g,ink,0,0,radius,radius*.5); };
   ring(27,'#130a1dbb'); ring(26,color); ring(24.6,'#341932');
   g.globalAlpha=.32+fill*.32;
   ring(24*fill,color);
   g.globalAlpha=pulse;
   for(let i=0;i<24;i++){
     const t=i*Math.PI/12;
-    g.beginPath();g.ellipse(0,0,25.5,12.75,0,t,t+.13);
-    g.strokeStyle='#fffbd1';g.lineWidth=1.1;g.stroke();
+    rect(g,'#fffbd1',Math.round(Math.cos(t)*75)/3-1,Math.round(Math.sin(t)*37.5)/3-1/3,2,2/3);
   }
   g.globalAlpha=1;
   for(const d of [-1,1]){
@@ -630,7 +629,45 @@ export function dangerZone(g: Ctx, x: number, y: number, kind: number, ticks: nu
   g.fillStyle='#fff2ae';g.fill(new Path2D('M-2 -7 L2 -7 L1 1 L-1 1 Z'));
   g.beginPath();g.arc(0,4,1.6,0,7);g.fill();
   g.restore();
-  if (kind === 0 || kind === 3) {
+  if (kind===C.SUNBEAM && ticks<36) {
+    const light=g.createLinearGradient(0,v-150,0,v);
+    light.addColorStop(0,'#fffa9100'); light.addColorStop(1,'#ffcb539e');
+    g.fillStyle=light;
+    const w=2+(36-ticks)*.25;
+    g.fillRect(u-w,v-150,2*w,150);
+    emblem(g,symbols.flame,u-8,v-25-ticks,16);
+  } else if (kind===C.GEODE && ticks<32) {
+    const h=(32-ticks)*.97;
+    district(g,'amethyst',u-h*.55,v-h,h*1.1,h);
+  } else if (kind===C.ROSE && ticks<44) {
+    g.save();
+    g.translate(u,v-ticks*.86);
+    g.fillStyle='#fa689ecc';
+    for(let i=0;i<6;i++) {
+      g.rotate(Math.PI/3);
+      g.beginPath(); g.ellipse(0,-6,2.4,4,ticks*.045,0,Math.PI*2); g.fill();
+    }
+    g.restore();
+  } else if (kind===C.BROADSIDE && ticks<36) {
+    // Follow the approaching shell right down to the centre of its mark.
+    g.save();
+    g.translate(u+ticks*.9,v-ticks*3.1);
+    g.rotate(.28);
+    if (district(g,'shell',-7,-23,14,29)) { g.restore(); return color; }
+    g.strokeStyle='#ffae6580';
+    g.lineWidth=3;
+    g.beginPath(); g.moveTo(0,0); g.lineTo(5,-16); g.stroke();
+    g.fillStyle=INK; g.beginPath(); g.arc(0,0,5,0,7); g.fill();
+    g.fillStyle='#85718b'; g.beginPath(); g.arc(1,-1,3,0,7); g.fill();
+    rect(g,'#fff5b9',1,-3,1.5,1.5);
+    g.restore();
+  } else if (kind===C.FALLING_STAR && ticks<50) {
+    const height=ticks*2.7;
+    const streak=g.createLinearGradient(0,v-height-36,0,v-height);
+    streak.addColorStop(0,'#ffce5200'); streak.addColorStop(1,'#ffce52cc');
+    g.fillStyle=streak; g.fillRect(u-1,v-height-36,2,36);
+    emblem(g,symbols.spark,u-9,v-height-9,18);
+  } else if (kind === 0 || kind === 3) {
     const sprite = kind === 0 ? fallingSlag : icicle;
     g.save();
     g.translate(u,v-ticks*5);

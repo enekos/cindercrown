@@ -110,7 +110,7 @@ test('each weapon has distinct combo contacts and a planted idle stance or hover
 
 test('windups and strikes agree at the attack serial wrap, including the sheet alternatives', () => {
   for (const kind of [C.K_RAIDER, C.K_SHIELD, C.K_REVENANT, C.K_ARCHER, C.K_HEXER, C.K_BRUTE, C.K_HUSK, C.K_BOMBER, C.K_BOSS]) {
-    const count = kind === C.K_BOSS ? 5 : kind === C.K_REVENANT ? C.CLASS_COUNT : 1;
+    const count = kind === C.K_BOSS ? C.STAGES.length : kind === C.K_REVENANT ? C.CLASS_COUNT : 1;
     for (let sub = 0; sub < count; sub++) {
       const { a } = actor(0);
       Object.assign(a, { kind, sub, st: C.ST_WINDUP, t: C.FOE[kind].windup - 1, atkN: 255 });

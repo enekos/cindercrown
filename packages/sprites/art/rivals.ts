@@ -62,8 +62,8 @@ export const rivals = [
   foe('shield', C.K_SHIELD, iron, sword, storm[0]),
   foe('hexer', C.K_HEXER, venom, staff, hex),
   foe('bomber', C.K_BOMBER, ironwood, ['guard',2,5,10,10,-69,9,12,0,0], fuse),
-  ...[oak[0], hex, oak[1], { ...oak[2], cut: 'frost' as const }, ice[0]].map((sequence, sub) => ({
-    name: ['vesh','ysh','orrik','hald','ember'][sub], kind: C.K_BOSS, sub,
-    colors: [berry,ironwood,steel,steel,berry][sub], guard: [hammer,staff,hammer,hammer,staff][sub], moves: [sequence],
+  ...[oak[0], hex, oak[1], { ...oak[2], cut: 'frost' as const }, ice[0], flame[0], hex, oak[1], { ...oak[2], cut:'frost' as const }, hex].map((sequence, sub) => ({
+    name: ['vesh','ysh','orrik','hald','ember','brine','astra','khepri','orun','briar'][sub], kind: C.K_BOSS, sub,
+    colors: [berry,ironwood,steel,steel,berry,steel,venom,steel,iron,berry][sub], guard: [hammer,staff,hammer,hammer,staff,sword,staff,hammer,hammer,staff][sub], moves: [sequence],
   })),
 ];

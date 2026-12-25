@@ -10,6 +10,7 @@ try {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.setDefaultTimeout(6000);
+  page.setDefaultNavigationTimeout(20000);
   await page.addInitScript(() => {
     window.words = new Set();
     const text = CanvasRenderingContext2D.prototype.fillText;
@@ -22,6 +23,36 @@ try {
   const save = () => page.evaluate(() => JSON.parse(localStorage.getItem('cc.hearth.v1')));
   const seen = word => page.waitForFunction(w=>window.words.has(w),word);
   await page.goto(base);
+  await page.click('#solo');
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#pause[open]');
+  assert.ok(await page.locator('#pause').evaluate(el=>
+    el.querySelector('footer').getBoundingClientRect().top >= el.querySelector('#restStats').getBoundingClientRect().bottom
+    && el.scrollHeight<=el.clientHeight+1));
+  const frame = () => page.locator('#game').evaluate(g=>g.toDataURL());
+  const paused = await frame();
+  await page.waitForTimeout(280);
+  assert.ok(await frame() === paused);
+  await page.click('#suspend');
+  const suspended = () => page.evaluate(()=>localStorage.getItem('cc.expedition.v1'));
+  const slot = await suspended();
+  assert.ok(JSON.parse(slot).state.tick > 0);
+  await page.reload();
+  await page.click('#practiceBtn');
+  await page.click('#bossPractice');
+  await page.click('#pauseBtn');
+  assert.equal(await page.isVisible('#suspend'),false);
+  await page.click('#resume');
+  await page.click('#quit');
+  await page.waitForSelector('#practice[open]');
+  await page.keyboard.press('Escape');
+  assert.equal(await suspended(),slot);
+  await click('Continue');
+  await page.waitForSelector('#pause[open]');
+  assert.equal(await suspended(),null);
+  await page.keyboard.press('p');
+  await page.click('#quit');
   await click('Solo Hearth');
   assert.equal(await page.locator('.homeXP').textContent(),'0 / 100 XP');
   await click('Light for 1 spark');
@@ -44,9 +75,13 @@ try {
   await seen('Sun Fan 18');
   await page.waitForTimeout(900);
   await page.keyboard.down('ArrowRight');
-  await seen('J  Fire cannon');
+  await seen('Fire cannon');
   await page.keyboard.up('ArrowRight');
   await page.keyboard.press('KeyJ',{delay:90});
+  // The cannon and a friendly flight can clear wave one. Keep moving
+  // below the next fence so the party reaches the next fight in that case.
+  await page.keyboard.down('ArrowDown');
+  await page.keyboard.down('ArrowRight');
   // Run the clock faster while enemies finish the run.
   await page.evaluate(()=>{
     let now=performance.now();
@@ -54,6 +89,8 @@ try {
     window.requestAnimationFrame = cb=>raf(()=>cb(now+=133));
   });
   await page.locator('#hearth[open]').waitFor({timeout:60000});
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.up('ArrowDown');
   const result = await save();
   assert.ok(result.xp>=67 && result.day===2 && result.ore>0);
   assert.equal(result.sparks,levelOf(result)-1); // The starter spark was spent on Vigor.
@@ -83,7 +120,7 @@ try {
   assert.equal(await page.locator('.homeXP').textContent(),'88 / 220 XP');
   assert.deepEqual(await save(),upgraded);
   assert.deepEqual(errors,[]);
-  console.log('Solo save, restart, J attack, defeat, garden, autoplay isolation and XP migration passed.');
+  console.log('Pause, storage, Continue, Practice, Solo save, restart, J attack, defeat, garden, autoplay isolation and XP migration passed.');
 } finally {
   await browser.close();
 }

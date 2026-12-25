@@ -8,7 +8,8 @@ import { advanceStride, travelAngle, turnStep, type Stride } from '@cindercrown/
 import { hasArt } from '../shared/combat.ts';
 import { Magic, lightning, spiritX } from './magic.ts';
 import { MARGIN, RoadCamera } from './camera.ts';
-import { advanceMarker } from './signals.ts';
+import { advanceMarker, strikeMarker } from './signals.ts';
+import { column, gauge, hoop, legend, legendWidth, lettering, measure, plate, ui } from './kit.ts';
 import { shimmer } from './inlays.ts';
 import { drawRubble } from './sites.ts';
 import { pylonArcs, trapFloors } from './machines.ts';
@@ -18,14 +19,15 @@ import * as Ops from '../shared/sorties.ts';
 import { traps } from '../shared/encounters.ts';
 import { animateRifts } from './rifts.ts';
 import { slag } from './roadside.ts';
-import { dangerZone, paintProp, interactionHint } from './scenery.ts';
-import { emblem, loaded, sceneImage, symbols } from './gallery.ts';
+import { hazardColor, dangerZone, paintProp, interactionHint } from './scenery.ts';
+import { emblem, loaded, sceneImage, symbols, stageImages, face } from './gallery.ts';
 import { BOON_ICONS } from './details.ts';
 import { LAST_LEVEL, levelOf, xpAt, type Home, type Journey } from './progression.ts';
 import type { Audio, Sfx } from './audio.ts';
 import { Ambience, FAR, MID, NEAR, buildBackdrop, type Backdrop } from './backdrop.ts';
 
 export interface View {
+  practicing?: boolean;
   progress?: { home: Home; run: Journey };
   state: State;
   you: number;
@@ -42,7 +44,6 @@ interface Particle {
 }
 interface Floater { x: number; y: number; rise: number; text: string; life: number; color: string; size: number }
 interface Burst { kind: 'ring' | 'plume' | 'bolt' | 'pillar'; x: number; y: number; life: number; max: number; color: string; r: number }
-const FONT = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const OUTLINE = INK;
 const HEART = pixels({ r: '#ee4658', h: '#ffac90', d: '#ad2851' }, `
   .rr.rr.
@@ -53,35 +54,11 @@ const HEART = pixels({ r: '#ee4658', h: '#ffac90', d: '#ad2851' }, `
   ...d...`);
 // Every sprite shares the 1440 × 810 art grid. Small props use a smaller
 // surface at the same density to bound the cost of the silhouette passes.
-const gems = {
-  jade:['#c1ffc3','#50d695','#3caa75','#155256'],
-  ruby:['#ffc486','#ff6756','#d13a4a','#7f2341'],
-  violet:['#ffc6fc','#e268ee','#b12fdb','#551c83'],
-};
-function vitality(g:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,fraction:number,key:keyof typeof gems) {
-  const full=Math.min(1,Math.max(0,fraction))*w;
-  const [light,mid,base,shade]=gems[key];
-  rect(g,'#0e0719',x-1,y-1,w+2,h+2);
-  rect(g,'#815569',x-.5,y-.5,w+1,h+1);
-  rect(g,'#42172e',x,y,w,h);
-  rect(g,shade,x,y,full,h);
-  rect(g,base,x,y,full,h*.77);
-  rect(g,mid,x,y,full,h*.39);
-  rect(g,light,x,y,full,h*.15);
-  for(let i=1;i<5;i++) {
-    rect(g,'#190d29a6',x+i*w/5-.5,y,.7,h);
-    rect(g,'#ffffff50',x+i*w/5+.2,y,.4,h);
-  }
-  for(const u of [x-1,x+w]) {
-    rect(g,'#c18255',u,y,1,h);
-    rect(g,'#ffe5ac',u,y+1,1,h-2);
-  }
-}
-function snap(x: number) { return Math.round(x*DETAIL)/DETAIL; }
-function layers(width: number, height: number, floor: number) {
-  const [spr, sp] = makeCanvas(width*DETAIL, height*DETAIL);
-  const [sil, sl] = makeCanvas(width*DETAIL, height*DETAIL);
-  return { spr, sp, sil, sl, width, height, ox: width/2, oy: floor };
+function snap(x: number, density: number = DETAIL) { return Math.round(x*density)/density; }
+function layers(width: number, height: number, floor: number, density = DETAIL) {
+  const [spr, sp] = makeCanvas(width*density, height*density);
+  const [sil, sl] = makeCanvas(width*density, height*density);
+  return { spr, sp, sil, sl, density, width, height, ox: width/2, oy: floor };
 }
 
 const WEAPON_COLOR = ['', '#ff8a3a', '#9fe8ff', '#c8c8d8', '#c9a15a', '#bfeaff', '#ff5a4a',
@@ -94,6 +71,10 @@ export class Renderer {
   private main: CanvasRenderingContext2D;
   private g: CanvasRenderingContext2D;
   private h: CanvasRenderingContext2D;
+  private readonly quality = new URLSearchParams(location.search).get('quality');
+  private compact = false;
+  private slow = 0;
+  private density: number = DETAIL;
   private small = layers(152, 116, 88);
   private large = layers(280, 236, 172);
   private layer = this.large;
@@ -104,6 +85,7 @@ export class Renderer {
   private road = makeCanvas((C.VIEW_W+2*MARGIN)*DETAIL,(C.VIEW_H-C.GROUND_TOP)*DETAIL)[1];
   private still = window.matchMedia('(prefers-reduced-motion: reduce)');
   private stageArt?: { stage:number; layers:Backdrop };
+  private prefetched?: number;
   private particles: Particle[] = [];
   private floaters: Floater[] = [];
   private bursts: Burst[] = [];
@@ -150,7 +132,29 @@ export class Renderer {
     this.hudScale = this.hud.width / C.VIEW_W;
   }
 
+  // A string of late frames means that compositing may be saturating the
+  // device even if JavaScript itself is fast. Ignore one-off loads and stalls.
+  // Stay at the chosen resolution until the next run to avoid visible pumping.
+  frameBudget(ms: number): void {
+    if (this.compact || this.quality==='full') return;
+    if (ms > 0 && ms < 250) this.slow = Math.max(0,this.slow+(ms>23 ? 2 : -1));
+    if (this.slow>=16 || this.quality==='fast') this.setCompact(true);
+  }
+
+  private setCompact(on: boolean) {
+    if (on===this.compact) return;
+    this.compact=on;
+    this.density=on ? 2 : DETAIL;
+    this.game.width=C.VIEW_W*this.density;
+    this.game.height=C.VIEW_H*this.density;
+    this.small=layers(152,116,88,this.density);
+    this.large=layers(280,236,172,this.density);
+    this.layer=this.large;
+  }
+
   reset(): void {
+    this.slow=0;
+    this.setCompact(false);
     this.lens.reset();
     this.magic.reset();
     this.seen.clear();
@@ -206,7 +210,7 @@ export class Renderer {
       this.bursts.length = 0;
       if (!quiet) this.audio.music(s.stage);
       this.banner=null;
-      this.radio={title:'0'+(s.stage+1)+'   '+C.STAGES[s.stage].name.toUpperCase(),
+      this.radio={title:String(C.chapter(s.stage)+1).padStart(2,'0')+'   '+C.STAGES[s.stage].name.toUpperCase(),
         line:chapters[s.stage].call,color:'#ffdb87',until:s.tick+235};
     }
     if (s.phase !== this.lastPhase) {
@@ -232,12 +236,13 @@ export class Renderer {
           const info = view.revs.find((r) => r.stage === s.stage);
           this.banner = {
             title: (info?.title ?? 'A NAMELESS REVENANT').toUpperCase(),
-            sub: info ? `"${info.taunt}"  - once ${info.name}` : '"The crown remembers."',
+            sub: info ? `"${info.taunt}"  · once ${info.name}` : '"The crown remembers."',
             until: this.frame + 260, color: '#ff7be8',
           };
           this.flashScreen = 10;
         }
-        if (a.kind === C.K_BOSS && this.frame > 5) {
+        if (a.kind === C.K_BOSS && (view.practicing || this.frame > 5)) {
+          this.radio=undefined;
           this.banner = { title: C.STAGES[s.stage].boss.toUpperCase(), sub: chapters[s.stage].boss, until: this.frame + 180, color: '#ff8a5a' };
           play('taunt');
         }
@@ -308,7 +313,7 @@ export class Renderer {
             this.shake = Math.max(this.shake, 5);
           } else if (a.sub === C.PROP_CAGE) {
             play('rescue');
-            this.radio={title:'SMITHS ABOARD   '+s.rescued+' / 10',line:rescueCalls[s.rescued-1],
+            this.radio={title:'SMITHS ABOARD   '+s.rescued+' / '+C.SMITHS,line:rescueCalls[s.rescued-1],
               color:'#ffe772',until:s.tick+162};
             this.spark(a.x, a.y, 18, 18, '#ddc3a9', 3, 2.5);
             this.floaters.push({ x: a.x, y: a.y, rise: 82, text: a.lastHit < 0 ? 'FREED!' : 'THANKS! +300', life: 0, color: '#fff68a', size: 9 });
@@ -443,14 +448,13 @@ export class Renderer {
   }
 
   private hazardFx(x: number, y: number, look: number, play: (n: Sfx) => void): void {
-    const colors = ['#ff8a2a', '#9dff7a', '#eaf2ff', '#bfeaff', '#ff6a2a', '#d08aff'];
-    const color = colors[look] ?? '#ffffff';
+    const color = hazardColor(look);
     this.bursts.push({ kind: 'ring', x, y, life: 0, max: 14, color, r: 30 });
     if (look === 2) {
       this.bursts.push({ kind: 'bolt', x, y, life: 0, max: 10, color, r: 0 });
       this.flashScreen = Math.max(this.flashScreen, 5);
       play('storm');
-    } else if (look === 4 || look === 1) {
+    } else if (look === 4 || look === 1 || look === C.FALLING_STAR) {
       this.bursts.push({ kind: 'pillar', x, y, life: 0, max: 22, color, r: 12 });
       play(look === 4 ? 'flame' : 'explode');
     } else if (look === 3) {
@@ -483,13 +487,23 @@ export class Renderer {
     }
     if (it.c === 0) {
       const single = mask === 1 || mask === 2 || mask === 4 || mask === 8;
-      this.banner = { magic: true, title: C.SPELL_NAMES[mask].toUpperCase(), sub: single ? `power ${it.b}` : `ritual fusion - power ${it.b}`, until: this.frame + 62, color: mask === 15 || mask === 7 ? '#ffffff' : '#ffd24a' };
+      this.banner = { magic: true, title: C.SPELL_NAMES[mask].toUpperCase(), sub: single ? `power ${it.b}` : `ritual fusion · power ${it.b}`, until: this.frame + 62, color: mask === 15 || mask === 7 ? '#ffffff' : '#ffd24a' };
     }
   }
 
   private backdrop(stage: number): Backdrop {
     // The full-resolution road and near layers belong to the current stage.
-    if (this.stageArt?.stage!==stage) this.stageArt={stage,layers:buildBackdrop(stage)};
+    if (this.stageArt?.stage!==stage) {
+      const images=stageImages(stage);
+      this.stageArt={stage,layers:buildBackdrop(stage)};
+      // A cold practice start may have to draw the procedural road first.
+      if (images.some(i=>!i.complete)) {
+        const current=this.stageArt;
+        Promise.allSettled(images.map(i=>i.decode())).then(()=>{
+          if (this.stageArt===current) this.stageArt=undefined;
+        });
+      }
+    }
     return this.stageArt.layers;
   }
 
@@ -505,7 +519,7 @@ export class Renderer {
     const lens=this.lens;
     lens.follow(s.stage,cam,hero?.y ?? C.DEPTH/2,s.tick,this.still.matches);
     const tilt=lens.horizon-C.GROUND_TOP;
-    g.setTransform(DETAIL, 0, 0, DETAIL, 0, 0);
+    g.setTransform(this.density, 0, 0, this.density, 0, 0);
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     g.imageSmoothingEnabled = false;
@@ -513,7 +527,11 @@ export class Renderer {
     const sy = this.shake > 0.3 ? Math.round((Math.random() - 0.5) * this.shake) : 0;
     this.shake *= 0.86;
     const vista=sceneImage('horizon-'+s.stage);
-    if (s.stage+1<C.STAGES.length && cam>C.STAGES[s.stage].len*.64) sceneImage('horizon-'+(s.stage+1));
+    const next=C.followingStage(s.stage);
+    if (!view.practicing && next!==undefined && this.prefetched!==next && cam>C.STAGES[s.stage].len*.64) {
+      stageImages(next);
+      this.prefetched=next;
+    }
     const painted=loaded(vista);
     if (painted) {
       // Render at one texture pixel per art pixel. Overscan covers both
@@ -526,17 +544,7 @@ export class Renderer {
     if (this.amb.sky(g, s.stage, this.frame)) this.flashScreen = Math.max(this.flashScreen, 3);
     g.translate(sx, sy);
     if (!painted) g.drawImage(b.far, -snap(cam * FAR), snap(tilt*.2));
-    g.save();
-    if (painted) {
-      // Keep the silhouettes as a separate moving plane below the skyline.
-      const rise=[.68,.78,.62,.65,1][s.stage];
-      g.globalAlpha=[.74,.7,.62,.69,.58][s.stage];
-      g.translate(0,C.GROUND_TOP*(1-rise));
-      g.scale(1,rise);
-      g.imageSmoothingEnabled=true;
-    }
-    g.drawImage(b.mid, -snap(cam * MID), snap(tilt*.53), b.mid.width/DETAIL,b.mid.height/DETAIL);
-    g.restore();
+    if (!painted) g.drawImage(b.mid, -snap(cam * MID), snap(tilt*.53), b.mid.width/DETAIL,b.mid.height/DETAIL);
     g.drawImage(b.near, -snap(cam * NEAR), tilt, b.near.width/DETAIL,b.near.height/DETAIL);
     const road=this.road;
     road.setTransform(1,0,0,1,0,0);
@@ -547,7 +555,7 @@ export class Renderer {
     animateRifts(road, s.stage, cam, this.frame);
     drawRubble(road, s, cam);
     trapFloors(road, s, cam);
-    lens.floor(g,road.canvas);
+    lens.floor(g,road.canvas,this.density);
     pylonArcs(g,s,cam,lens);
     g.save();
     g.translate(0,tilt);
@@ -616,9 +624,10 @@ export class Renderer {
     }
     g.globalAlpha = 1;
     this.particles = this.particles.filter((p) => p.life < p.max);
-    if (this.particles.length > 700) this.particles.splice(0, this.particles.length - 700);
+    const cap=this.compact ? 180 : 700;
+    if (this.particles.length > cap) this.particles.splice(0, this.particles.length - cap);
 
-    g.setTransform(DETAIL, 0, 0, DETAIL, 0, 0);
+    g.setTransform(this.density, 0, 0, this.density, 0, 0);
     this.amb.weather(g, s.stage, this.frame, cam, b.fore);
     this.drawMarker(sx, sy);
     if (this.flashScreen > 0) {
@@ -658,18 +667,19 @@ export class Renderer {
         g.globalAlpha = Math.min(1, (1 - k) * 2);
         plume(g, x, snap(gy), k, b.r);
       } else if (b.kind === 'ring') {
-        g.strokeStyle = b.color;
-        g.lineWidth = 3 * (1 - k) + 1;
-        g.beginPath(); g.ellipse(x, gy, b.r * (0.3 + k), b.r * (0.3 + k) * 0.5, 0, 0, 7); g.stroke();
+        const r = b.r * (.3 + k), w = 2.2 * (1 - k) + .67;
+        hoop(g, INK, x, gy, r + .67, r * .5 + .67, w + 1.33);
+        hoop(g, b.color, x, gy, r, r * .5, w);
+        hoop(g, '#fff6d2', x, gy, r - w * .4, (r - w * .4) * .5, .34);
       } else if (b.kind === 'bolt') {
         fork(g,b.life,x + 12, 0, x, gy, b.color);
         this.amb.glow(g, x, gy - 10, 40, 'rgba(200,230,255,0.8)', 1 - k);
       } else {
         const h = 70 * Math.sin(Math.min(1, k * 1.6) * Math.PI * 0.5);
-        g.fillStyle = b.color;
-        g.fillRect(x - b.r / 2, gy - h, b.r, h);
-        g.fillStyle = '#ffffff';
-        g.fillRect(x - b.r / 4, gy - h, b.r / 2, h);
+        const green = b.color === '#9dff7a';
+        g.globalAlpha = Math.min(1, (1 - k) * 2.2);
+        column(g, x, gy, b.r * (1.6 - k * .7), h, b.life, green
+          ? ['#1f5a3c', '#4fae4d', '#9dff7a', '#f0ffd0'] : ['#a72a1c', '#f2561d', '#ffb13b', '#fff6c4']);
         this.amb.glow(g, x, gy - h / 2, 36, b.color, 0.6 * (1 - k));
       }
     }
@@ -693,12 +703,15 @@ export class Renderer {
     }
   }
 
-  private begin(large = false): void {
+  // Rasterize directly at the actor's projected size. Resizing an assembled
+  // pose again during composition softened the linework and the eyes.
+  private begin(scale: number, large = false): void {
     this.layer = large ? this.large : this.small;
     const { sp, width, height, ox, oy } = this.layer;
-    sp.setTransform(DETAIL, 0, 0, DETAIL, 0, 0);
+    sp.setTransform(this.layer.density, 0, 0, this.layer.density, 0, 0);
     sp.clearRect(0, 0, width, height);
     sp.translate(ox, oy);
+    sp.scale(scale,scale);
     sp.imageSmoothingEnabled = false;
     this.g = this.sp;
   }
@@ -709,10 +722,11 @@ export class Renderer {
   }
 
   private tone(color: string): void {
+    this.sp.save();
+    this.sp.resetTransform();
     this.sp.globalCompositeOperation = 'source-atop';
-    const { width, height, ox, oy } = this.layer;
-    rect(this.sp, color, -ox, -oy, width, height);
-    this.sp.globalCompositeOperation = 'source-over';
+    rect(this.sp, color, 0, 0, this.layer.spr.width, this.layer.spr.height);
+    this.sp.restore();
   }
 
   private tint(color: string): void {
@@ -730,16 +744,27 @@ export class Renderer {
     this.g = g;
     g.save();
     const { spr, sil, width, height, ox, oy } = this.layer;
-    g.translate(x,y);
-    g.scale(scale,scale);
-    g.imageSmoothingEnabled = true;
+    g.translate(snap(x,this.density),snap(y,this.density));
+    g.imageSmoothingEnabled = false;
+    // Keep the full rig, ground contact, hit flashes and defensive cues.
+    // On slower devices skip the repeated silhouette and reflected-light passes.
+    if (this.compact) {
+      g.globalAlpha=alpha;
+      if (edge!==OUTLINE) {
+        this.tint(edge);
+        outline(g,sil,-ox,-oy,this.density);
+      }
+      g.drawImage(spr,-ox,-oy,width,height);
+      g.restore();
+      return;
+    }
     this.tint(altitude === undefined ? edge : OUTLINE);
     if (altitude !== undefined) {
       // The ground projection follows the actual pose, including raised
       // weapons and mounts. The shadow stays on the road during a jump.
       g.save();
       g.globalAlpha = .38 * alpha * Math.max(.25,1-altitude/105);
-      g.translate(-altitude*.29,altitude/scale);
+      g.translate(-altitude*.29,altitude);
       g.transform(1,0,.37,.24,0,0);
       g.drawImage(sil,-ox,-oy,width,height);
       g.restore();
@@ -767,8 +792,10 @@ export class Renderer {
       g.drawImage(sil,-ox,-oy,width,height);
     }
     if (frozen) {
-      this.tint('#aee4ff');
-      g.globalAlpha = 0.6 * alpha;
+      // A rime catches the upper edges. The face and armour read through.
+      g.globalCompositeOperation = 'lighter';
+      this.tint('#356f9e');
+      g.globalAlpha = .2 * alpha;
       g.drawImage(sil, -ox, -oy,width,height);
     }
     g.restore();
@@ -781,30 +808,30 @@ export class Renderer {
     const wy = a.y + (off?.y ?? 0);
     const wz = a.z + (off?.z ?? 0);
     const scale = this.lens.height(wy);
-    const x = snap(this.lens.x(wx-cam,wy));
+    const x = snap(this.lens.x(wx-cam,wy),this.density);
     const ground = this.lens.y(wy);
     if (x < -120 || x > C.VIEW_W + 90) return;
     const g = this.main;
     if (isMount(a.kind)) {
       this.drawShadow(x, wy, wz, 15*scale);
-      this.begin(true);
+      this.begin(scale,true);
       drawMount(this.sp, a);
-      this.stamp(x, snap(ground - Math.max(0, wz)), OUTLINE, false, 1, scale, wz);
+      this.stamp(x, ground - Math.max(0, wz), OUTLINE, false, 1, scale, wz);
       return;
     }
     if (a.kind === C.K_CRAB) {
       this.drawShadow(x, wy, 0, 9*scale);
-      this.begin();
+      this.begin(scale);
       drawCrab(this.sp, a);
       this.hitTint(a.flash);
-      this.stamp(x, snap(ground), OUTLINE, false, 1, scale, 0);
+      this.stamp(x, ground, OUTLINE, false, 1, scale, 0);
       return;
     }
     if (a.kind === C.K_PROP) {
       // Rails and linked pylons must line up with their world-space marks.
       const propScale = a.sub === C.PROP_SAW ? this.lens.width(wy) : scale;
       this.drawShadow(x, wy, 0, (a.sub >= C.PROP_BARRIER ? 18 : 10)*propScale);
-      this.begin(a.sub === C.PROP_SAW);
+      this.begin(propScale,a.sub === C.PROP_SAW);
       if (a.sub===C.PROP_PAYROLL || a.sub===C.PROP_MORTAR) crawler(this.sp,a);
       else paintProp(this.sp, a, s.tick, s.stage);
       this.hitTint(a.flash);
@@ -824,7 +851,7 @@ export class Renderer {
         }
       }
       const kick = a.flash > 0 ? Math.sin(a.flash*.92)*a.flash*.14 : 0;
-      this.stamp(snap(x+kick), snap(ground), OUTLINE, false, opacity, propScale);
+      this.stamp(x+kick, ground, OUTLINE, false, opacity, propScale);
       if (a.sub === C.PROP_CRYSTAL || (a.hp && a.sub === C.PROP_BELL)) {
         this.amb.glow(g, x, ground - 18, 23, a.sub === C.PROP_CRYSTAL ? '#46deff' : '#76ff91', 0.35);
       }
@@ -833,7 +860,7 @@ export class Renderer {
     }
     if (a.kind === C.K_WISP) {
       this.drawShadow(x, wy, wz, 5*scale);
-      this.drawWisp(a, x, snap(ground - wz), s, scale);
+      this.drawWisp(a, x, ground - wz, s, scale);
       return;
     }
     const protectedHero = a.kind === C.K_HERO && a.inv > 0 && a.st !== C.ST_DOWN && a.st !== C.ST_ROLL;
@@ -847,7 +874,7 @@ export class Renderer {
       this.drawShadow(x, wy, wz, scale * (mount ? 20 : 10 * look.scale + 4));
       g.restore();
     }
-    const footY = snap(ground - wz);
+    const footY = snap(ground - wz,this.density);
     const p = a.kind === C.K_HERO ? s.players.find((q) => q.slot === a.slot) : undefined;
 
     if (a.kind === C.K_REVENANT && this.frame % 2 === 0) {
@@ -866,22 +893,21 @@ export class Renderer {
       const color = CLASS_COLORS[a.sub];
       for (const lag of [6, Math.min(3, a.t + 1)]) {
         if (lag > a.t + 1) continue;
-        this.begin(true);
+        this.begin(this.lens.height(wy-a.vy*lag),true);
         drawFigure(this.sp, { ...a, t: Math.max(0, a.t - lag) }, look, 0, look.weapon, color, p);
         this.tint(color);
         g.globalAlpha = lag === 6 ? 0.18 : 0.4;
-        const trail = this.lens.height(wy-a.vy*lag);
         g.save();
-        g.translate(Math.round(this.lens.x(wx-cam-a.vx*lag,wy-a.vy*lag)), Math.round(this.lens.y(wy-a.vy*lag)-wz));
-        g.scale(trail,trail);
-        g.imageSmoothingEnabled = true;
+        g.translate(snap(this.lens.x(wx-cam-a.vx*lag,wy-a.vy*lag),this.density),
+          snap(this.lens.y(wy-a.vy*lag)-wz,this.density));
+        g.imageSmoothingEnabled = false;
         const { sil, ox, oy, width, height } = this.layer;
         g.drawImage(sil,-ox,-oy,width,height);
         g.restore();
       }
       g.globalAlpha = 1;
     }
-    this.begin(true);
+    this.begin(scale,true);
     const {angle,stride:step}=this.seen.get(a.id)!;
     const stride=step?.weight ? {
       ...step, floor:this.lens.stepVector(wx-cam,wy,a.face,step.across,step.depth),
@@ -909,8 +935,9 @@ export class Renderer {
     if (a.kind === C.K_BOMBER && a.st === C.ST_WINDUP) {
       this.tone(`rgba(255,117,41,${.16+.1*Math.sin(a.t*.28)})`);
     }
+    if (a.frz > 0) this.tone('#4f9edc52');
     this.hitTint(a.flash);
-    this.stamp(x, footY, edge, a.frz > 0, fade, scale, clip ? undefined : Math.max(0,wz));
+    this.stamp(x, footY, a.frz > 0 ? '#a9ecff' : edge, a.frz > 0, fade, scale, clip ? undefined : Math.max(0,wz));
     if (a.st===C.ST_CHARGE || a.st===C.ST_RELEASE) {
       g.save();
       g.translate(x,footY);
@@ -926,10 +953,7 @@ export class Renderer {
       blit(g, spark, (7 - a.flash) * 2, x + a.face * 4, footY - Math.round((seat + (look.leg + 5) * look.scale)*scale));
     }
     if (a.st === C.ST_WINDUP && a.kind !== C.K_BOMBER) {
-      const ty = Math.round(crown - 14);
-      rect(g, INK, x - 2, ty - 1, 5, 10);
-      rect(g, (a.t & 4) ? '#ff5b38' : '#ffda67', x - 1, ty, 3, 5);
-      rect(g, '#ffdc6b', x - 1, ty + 6, 3, 2);
+      strikeMarker(g, x, snap(crown - 10), a.t);
     }
     if (a.frz > 0 && this.frame % 8 === 0) this.particles.push({ x: wx + (Math.random() - 0.5) * 14, y: wy, z: wz + Math.random() * 30, vx: 0, vy: 0, vz: -0.2, life: 0, max: 20, color: '#eaf8ff', size: 1, grav: 0 });
     if (a.kind === C.K_HERO && a.slot === view.you && !view.attract && !clip) {
@@ -937,10 +961,7 @@ export class Renderer {
       this.marker = { x, y: snap(ty), color: CLASS_COLORS[a.sub] };
     }
     if (isFoe(a.kind) && a.kind !== C.K_BOSS && a.kind !== C.K_REVENANT && a.hp < a.maxHp && a.hp > 0) {
-      const w = 16;
-      const ty = Math.round(crown) - 6;
-      g.fillStyle = '#1a1014'; g.fillRect(x - w / 2 - 1, ty - 1, w + 2, 4);
-      g.fillStyle = a.frz > 0 ? '#8fd8ff' : '#e0483a'; g.fillRect(x - w / 2, ty, Math.round(w * a.hp / a.maxHp), 2);
+      gauge(g, x - 9, snap(crown - 6), 18, 2, a.hp / a.maxHp, a.frz > 0 ? 'frost' : 'ruby', 0);
     }
     if (a.kind === C.K_BOMBER && a.st === C.ST_WINDUP) this.amb.glow(g, x, footY - 20, 20 + a.t * 0.6, 'rgba(255,90,40,0.7)', .7+.16*Math.sin(a.t*.28));
   }
@@ -949,7 +970,7 @@ export class Renderer {
     const g = this.main;
     const color = s.stage === 1 ? '#9dff7a' : s.stage === 3 ? '#bfeaff' : '#ffb85a';
     this.amb.glow(g, x, y - 5, 20, color, a.frz > 0 ? 0.3 : 0.8);
-    this.begin();
+    this.begin(scale);
     drawWisp(this.sp, a, s.stage, color);
     this.hitTint(a.flash);
     this.stamp(x, y, INK, a.frz > 0, 1, scale, a.z);
@@ -983,7 +1004,7 @@ export class Renderer {
       if (!emblem(g,symbols.flask,x-7,y+bob-14,14)) drop(g,treasure.flask,x,y+bob);
     } else if (it.kind === C.IT_BREAD) {
       this.drawShadow(x, it.y, it.z, 5);
-      if (!emblem(g,symbols.bread,x-8,y+bob-14,16)) drop(g,treasure.loaf,x,y);
+      drop(g,treasure.loaf,x,y+bob);
     } else if (it.kind === C.IT_SHARD) {
       this.drawShadow(x, it.y, it.z, 5);
       const b = Math.sin(s.tick * 0.1) * 2 - 6;
@@ -1087,9 +1108,16 @@ export class Renderer {
       const gy = this.lens.y(it.y);
       const fade = Math.min(1, it.t / 40);
       g.globalAlpha = fade;
-      g.fillStyle = it.a ? '#1a1430' : '#7a1a0a'; g.beginPath(); g.ellipse(x, gy, 26, 13, 0, 0, 7); g.fill();
-      g.fillStyle = it.a ? '#5a3aa0' : '#ff6a2a'; g.beginPath(); g.ellipse(x, gy, 21 + Math.sin(this.frame * 0.2 + it.id) * 2, 10, 0, 0, 7); g.fill();
-      g.fillStyle = it.a ? '#bfeaff' : '#ffd24a'; g.beginPath(); g.ellipse(x - 3, gy - 1, 10, 4, 0, 0, 7); g.fill();
+      const swell = Math.sin(this.frame * .2 + it.id);
+      const [crust, dark, hot, bright, core] = it.a
+        ? ['#120e26', '#33246b', '#6b4bc0', '#a99cff', '#e6f6ff'] : ['#2b1123', '#7a1a1a', '#e2491e', '#ff9a2e', '#ffe98a'];
+      hoop(g, crust, x, gy, 26.7, 13.3); hoop(g, dark, x, gy, 25.3, 12.3);
+      hoop(g, hot, x, gy, 21.5 + swell, 10 + swell * .5); hoop(g, bright, x - 1, gy - .7, 15 + swell * 1.6, 6.6 + swell * .7);
+      hoop(g, core, x - 3, gy - 1.3, 8 - swell, 3.2 - swell * .4);
+      for (let i = 0; i < 9; i++) {
+        const t = i * 2.4 + it.id, u = .55 + (i * 37 % 40) / 100;
+        rect(g, i % 3 ? dark : crust, snap(x + Math.cos(t) * 24 * u), snap(gy + Math.sin(t) * 11 * u), 2 + i % 3, 1);
+      }
       g.globalAlpha = 1;
       this.amb.glow(g, x, gy, 34, it.a ? 'rgba(140,120,255,0.5)' : 'rgba(255,120,40,0.5)', fade * 0.7);
       if (this.frame % 4 === 0) this.particles.push({ x: it.x + (Math.random() - 0.5) * 36, y: it.y + (Math.random() - 0.5) * 12, z: 0, vx: 0, vy: 0, vz: 1.5 + Math.random() * 2, life: 0, max: 22, color: it.a ? '#bfeaff' : '#ffb347', size: 2, grav: 0.1 });
@@ -1115,30 +1143,16 @@ export class Renderer {
   }
 
   private text(str: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left', outline = true): void {
-    const h = this.h;
-    const display = size >= 8;
-    h.font = display ? `${size * 1.48}px Jersey, ${FONT}` : `bold ${size}px ${FONT}`;
-    if (display) y -= size * 0.1;
-    h.textAlign = align;
-    h.textBaseline = 'top';
-    if (outline) {
-      h.lineWidth = Math.max(1.5, size / 4);
-      h.strokeStyle = '#120a14';
-      h.lineJoin = 'round';
-      h.strokeText(str, x, y);
-    }
-    h.fillStyle = color;
-    h.fillText(str, x, y);
+    lettering(this.h, str, x, y, size, color, align, outline);
   }
 
   private wrap(str: string, x: number, y: number, width: number, size: number, color: string): void {
     const h = this.h;
-    h.font = `bold ${size}px ${FONT}`;
     let line = '';
     let row = 0;
     for (const word of str.split(' ')) {
       const next = line ? `${line} ${word}` : word;
-      if (h.measureText(next).width > width && line) {
+      if (measure(h, next, size) > width && line) {
         this.text(line, x, y + row * (size + 2), size, color, 'center', false);
         line = word;
         row++;
@@ -1173,33 +1187,39 @@ export class Renderer {
       const name = view.roster.find((r) => r.slot === p.slot)?.name ?? `P${p.slot + 1}`;
       const a = byId(s, p.actor);
       const color = CLASS_COLORS[p.cls];
-      const bottom = p.wpn ? 40 : 32;
-      rect(h, '#110c1fe8', x, 5, 113, bottom - 4);
-      rect(h, '#110c1fe8', x + 2, 3, 109, 2);
-      rect(h, '#41253d', x + 2, bottom, 109);
-      rect(h, color + '42', x + 2, 5, 25, 25);
-      rect(h, color, x + 2, 5, 25, 1);
-      rect(h, color, x + 2, 29, 25, 1);
-      partyFace(h,p.cls,x+15,17,a,s.tick);
-      if (p.slot === view.you) rect(h, color, x, 5, 2, 25);
-      this.text(name, x + 30, 6, 7, color, 'left', false);
-      this.text(String(p.score), x + 110, 6, 7, '#ffe2a0', 'right', false);
+      // Gear sits beside the flasks. A full belt pushes it to a second row.
+      const spacing=p.flasks>7 ? 5 : 6;
+      const gear = p.wpn ? `${C.WEAPONS[p.wpn].name} ${p.uses}` : '';
+      const runes = [0,1,2,3].filter(el => p.rune & (1 << el));
+      const belt = 30 + p.flasks*spacing + runes.length*6 + 3;
+      const below = !!gear && belt + measure(h,gear,6) > (p.shards ? 97 : 110);
+      let boons = 0;
+      for (let b = 0; b < C.BOON_COUNT; b++) boons += boonLevel(p, b);
+      const bottom = 33 + (below ? 8 : 0) + (boons ? 3 : 0);
+      plate(h, x, 3, 114, bottom - 3, p.slot === view.you ? color : ui.line);
+      rect(h, INK, x + 3, 6, 24, 24);
+      rect(h, color + '55', x + 3.7, 6.7, 22.6, 22.6);
+      h.save();
+      h.beginPath(); h.rect(x + 3, 4, 24, 26); h.clip();
+      if (!face(h,p.cls,x+3.5,6.5,23,this.hudScale)) partyFace(h,p.cls,x+15,17.5,a,s.tick);
+      else if (a?.flash) rect(h,'#ff746d66',x+3.5,6.5,23,23);
+      h.restore();
+      this.text(name, x + 30, 5.5, 7, color, 'left', false);
+      this.text(String(p.score), x + 110, 5.5, 7, '#ffe2a0', 'right', false);
 
       if (a) {
         const frac = Math.max(0, a.hp / a.maxHp);
-        vitality(h,x+30,15,61,5,frac,frac>.3?'jade':'ruby');
+        gauge(h,x+30,15,61,5,frac,frac>.3?'jade':'ruby');
       } else {
-        this.text(p.lives > 0 ? 'RETURNING' : 'FALLEN', x + 30, 14, 6, '#ff8a8a', 'left', false);
+        this.text(p.lives > 0 ? 'RETURNING' : 'FALLEN', x + 30, 13.5, 6, ui.hurt, 'left', false);
       }
       if (!emblem(h,C.BOON_VIGOR,x+93,13,9)) detail(h,HEART,x+94,15);
       this.text(String(p.lives), x + 110, 14, 7, '#ff9399', 'right', false);
       let fx = x + 30;
-      const spacing=p.flasks>7 ? 5 : 6;
       for (let k=0;k<p.flasks;k++,fx+=spacing) {
         if (!emblem(h,symbols.flask,fx-1,21,8)) h.drawImage(treasure.flask,fx,22,5,7);
       }
-      for (let el = 0; el < 4; el++) {
-        if (!(p.rune & (1 << el))) continue;
+      for (const el of runes) {
         if (!emblem(h,symbols.stone+el,fx,22,6)) {
           rect(h, '#473955', fx, 23, 5, 5);
           rect(h, ELEMENT_COLORS[el], fx + 1, 24, 3, 3);
@@ -1212,37 +1232,47 @@ export class Renderer {
         this.text(String(p.shards), x + 110, 22, 6, '#ff95d4', 'right', false);
       }
       if (p.wpn) {
-        this.text(`${C.WEAPONS[p.wpn].name} ${p.uses}`, x + 30, 31, 6, WEAPON_COLOR[p.wpn], 'left', false);
+        this.text(gear, below ? x + 30 : x + (p.shards ? 97 : 110), below ? 30 : 21.5, 6, WEAPON_COLOR[p.wpn], below ? 'left' : 'right', false);
       }
-      let boons = 0;
-      for (let b = 0; b < C.BOON_COUNT; b++) boons += boonLevel(p, b);
-      for (let k = 0; k < boons; k++) rect(h, '#ffd24a', x + 3 + k * 4, bottom-2, 3, 2);
+      for (let k = 0; k < boons; k++) rect(h, ui.gold, x + 4 + k * 4, bottom-3.7, 3, 1.4);
     });
 
     const me = s.players.find((p) => p.slot === view.you);
+    if (players.length===1 && s.phase===C.PH_PLAY) {
+      const stage=C.STAGES[s.stage];
+      const id=view.practicing ? 'PRACTICE' : String(C.chapter(s.stage)+1).padStart(2,'0');
+      plate(h,151,3,178,28);
+      this.text(id+'   '+stage.name.toUpperCase(),240,6,8,ui.gold,'center',false);
+      const wave=Math.min(s.wave+1,stage.waves.length);
+      this.text(wave===stage.waves.length?'BOSS':'WAVE '+wave,165,18,6,ui.text,'left',false);
+      for (let i=0;i<stage.waves.length;i++) {
+        const color=i<s.wave ? '#68e2b9' : i===s.wave ? ui.gold : '#5c4059';
+        rect(h,color,200+i*12,20,10,2.5);
+      }
+      const status=view.practicing && me?.solo ? C.SPELL_NAMES[me.solo.spell].toUpperCase() : 'SMITHS  '+s.rescued+'/'+C.SMITHS;
+      this.text(status,316,18,6,ui.dim,'right',false);
+    }
     if (view.progress && me?.solo) {
       const { home, run } = view.progress;
       const level = levelOf(home);
       const xp = home.xp - xpAt(level);
       const need = xpAt(level+1) - xpAt(level);
-      rect(h,'#110c1fe8',365,4,111,30);
-      this.text('LV '+level,370,7,8,'#ffdb7d','left',false);
+      plate(h,363,3,113,31);
+      this.text('LV '+level,370,6,8,ui.gold,'left',false);
       this.text(level===LAST_LEVEL ? 'MAX' : xp+' / '+need+' XP',471,7,7,'#ffebc5','right',false);
-      rect(h,'#573341',370,17,101,3);
-      rect(h,'#ffb34e',370,17,level===LAST_LEVEL ? 101 : Math.round(101*xp/need),3);
+      gauge(h,371,17.5,99,2.5,level===LAST_LEVEL ? 1 : xp/need,'gold',0);
       this.text(C.SPELL_NAMES[me.solo.spell].toUpperCase(),370,23,6,'#acddff','left',false);
       this.text('+'+run.ore+' ORE',471,23,6,'#ffd9a0','right',false);
       if (s.tick < this.levelUntil) {
-        rect(h,'#54212cf2',365,34,111,14);
-        this.text('LEVEL UP   +1 SPARK',420,37,8,'#ffdf76','center',false);
+        plate(h,363,35,113,14,ui.gold);
+        this.text('LEVEL UP   +1 SPARK',420,37.5,8,ui.gold,'center',false);
       }
     }
     if (me && me.chain >= 3 && s.phase <= C.PH_CLEAR) {
       const pulse = me.chainT > 140 ? 2 : 0;
       this.text(`${me.chain}`, 14, 44, 16 + pulse, me.chain >= 30 ? '#ff7be8' : me.chain >= 15 ? '#ffd24a' : '#f4e8d8', 'left');
-      this.text('HIT CHAIN', 14, 63, 5.5, '#c8b8a8', 'left');
-      h.fillStyle = '#120a14'; h.fillRect(14, 71, 40, 2);
-      h.fillStyle = '#ffd24a'; h.fillRect(14, 71, 40 * (me.chainT / 150), 2);
+      this.text('HIT CHAIN', 14, 64, 6, ui.dim, 'left');
+      gauge(h, 15, 75, 40, 2, me.chainT / 150, 'gold', 0);
     }
 
     const big = s.actors.find((a) => a.kind === C.K_REVENANT) ?? s.actors.find((a) => a.kind === C.K_BOSS);
@@ -1252,8 +1282,8 @@ export class Renderer {
       const label = rev ? (info?.title ?? 'Nameless Revenant') : C.STAGES[s.stage].boss;
       const w = 220;
       const x = (C.VIEW_W - w) / 2;
-      this.text(label.toUpperCase(), C.VIEW_W / 2, 250, 7, rev ? '#ff7be8' : '#ffd9a0', 'center');
-      vitality(h,x,261,w,4,big.hp/big.maxHp,rev?'violet':'ruby');
+      this.text(label.toUpperCase(), C.VIEW_W / 2, 247.5, 8, rev ? '#ff7be8' : '#ffd9a0', 'center');
+      gauge(h,x,261,w,4,big.hp/big.maxHp,rev?'violet':'ruby');
     }
 
     const foes = s.actors.some((a) => isFoe(a.kind));
@@ -1264,7 +1294,8 @@ export class Renderer {
       this.text('GO', x - 10, 121, 11, '#fff3a7', 'center');
     }
     if (s.stage === 0 && s.wave === 0 && s.phase === C.PH_PLAY && s.tick < 750 && !this.touch.matches) {
-      this.text('WASD move   J attack / use   Hold J charge   K jump   L ritual   Down + L spell   I evade', C.VIEW_W / 2, 259, 6, '#ffe5ae', 'center');
+      legend(h, [['WASD','Move'], ['J','Attack / Use'], ['Hold J','Charge'], ['K','Jump'], ['L','Ritual'], ['Down + L','Spell'], ['I','Evade']],
+        C.VIEW_W / 2 - 28, 257, 6);
     }
     const mine = me ? byId(s, me.actor) : undefined;
     const hint = mine && s.phase <= C.PH_CLEAR && interactionHint(s, mine);
@@ -1272,28 +1303,26 @@ export class Renderer {
       const key = this.touch.matches ? 'MAGIC' : navigator.getGamepads?.().some(Boolean) ? 'X' : 'L';
       const spell = me.solo?.spell ?? C.QUICK_SPELL[me.cls];
       if (!s.items.some(it => it.kind === C.IT_SPELL && it.a === spell && it.own === me.slot)) {
-        this.text(key + '  ' + C.SPELL_NAMES[spell].toUpperCase() + '   /   1 FLASK', C.VIEW_W / 2, 49, 7, '#fff3b6', 'center');
+        legend(h, [[key, C.SPELL_NAMES[spell] + '  ·  1 flask']], C.VIEW_W / 2, 46, 8);
       }
     }
     if (hint && mine) {
       const pad = navigator.getGamepads?.().some(Boolean);
       const key = pad ? (hint.use ? 'Y' : 'A') : this.touch.matches ? (hint.use ? 'Use' : 'Atk') : 'J';
-      const label = key + '  ' + hint.action;
-      const w = 6 + Math.ceil(label.length * 2.6);
+      const w = Math.ceil(legendWidth(h, key, hint.action, 7) / 2) + 6;
       const x = Math.round(Math.max(w + 2, Math.min(C.VIEW_W - w - 2, this.lens.x(hint.x-cam,hint.y))));
       const y = Math.round(this.lens.y(Math.min(hint.y, mine.y)) - 84);
-      rect(h, '#190d20ee', x - w, y, w * 2, 14);
-      rect(h, '#ffca58', x - w, y + 13, w * 2);
-      this.text(label, x, y + 2, 8, '#fff6b8', 'center', false);
+      plate(h, x - w, y, w * 2, 17, ui.gold);
+      legend(h, [[key, hint.action]], x, y + 3, 7, ui.text, false);
     }
     for (const it of s.items) {
       if (it.kind === C.IT_FLANK && it.t <= C.FLANK_WARNING) {
         const x = it.vx > 0 ? C.VIEW_W - 34 : 34;
         const y = Math.round((this.touch.matches ? 77 : 92) + it.y * .84);
-        const name = it.b ? 'RIDER' : it.a === C.K_BOMBER ? 'BOMBER' : it.a === C.K_ARCHER ? 'ARCHER' : 'WISP';
+        const name = it.b ? 'RIDER' : it.a === C.K_BOMBER ? 'BOMBER' : it.a === C.K_ARCHER ? 'ARCHER' : it.a === C.K_RAIDER ? 'RAIDER' : 'WISP';
         const color = it.t < 18 && (it.t & 4) ? '#fffcc0' : '#ff9960';
-        rect(h, '#1a0b22ed', x-28, y, 56, 14);
-        rect(h, color, x-28, y+13, Math.round(56*(1-it.t/C.FLANK_WARNING)), 2);
+        plate(h, x-29, y-1, 58, 16, color);
+        rect(h, color, x-27, y+11.5, 54*(1-it.t/C.FLANK_WARNING), 1.2);
         this.text(it.vx > 0 ? '<<  ' + name : name + '  >>', x, y+2, 8, color, 'center', false);
       }
       if (it.kind !== C.IT_RITUAL) continue;
@@ -1321,38 +1350,43 @@ export class Renderer {
         rect(h, '#ffdf83', x, 79, 1, 4);
       }
       this.text(this.banner.title, C.VIEW_W / 2, 55, 17, this.banner.color, 'center');
-      this.text(this.banner.sub, C.VIEW_W / 2, 78, 6, '#fff0d6', 'center');
+      this.text(this.banner.sub, C.VIEW_W / 2, 77, 7, '#fff0d6', 'center');
       h.globalAlpha = 1;
     } else if (this.radio && s.tick<this.radio.until && s.phase===C.PH_PLAY) {
       const {title,line,color,until}=this.radio;
       h.globalAlpha=Math.min(1,(until-s.tick)/16);
       receiver(h,s.tick,91,43,298,color);
       this.text('PIP  /  '+title,130,46,8,color,'left',false);
-      this.text(line,130,60,7,'#fff2d6','left',false);
+      this.text(line,130,59,7,ui.text,'left',false);
       h.globalAlpha=1;
     }
 
-    const overlay = (title: string, color: string, lines: string[]): void => {
-      h.fillStyle = 'rgba(12,6,14,0.72)';
-      h.fillRect(0, 96, C.VIEW_W, 30 + lines.length * 12);
+    const overlay = (title: string, color: string, lines: string[], room = 0): void => {
+      const width = Math.max(260, measure(h, title, 16) + 40, ...lines.map(line => measure(h, line, 7) + 40));
+      plate(h, (C.VIEW_W - width) / 2, 94, width, 38 + lines.length * 12 + room, color);
       this.text(title, C.VIEW_W / 2, 102, 16, color, 'center');
-      lines.forEach((line, i) => this.text(line, C.VIEW_W / 2, 124 + i * 11, 7, '#f4e8d8', 'center'));
+      lines.forEach((line, i) => this.text(line, C.VIEW_W / 2, 126 + i * 12, 7, ui.text, 'center'));
     };
-    if (s.phase === C.PH_CLEAR && s.phaseT > 20) {
+    if (view.practicing && (s.phase === C.PH_WIPE || (s.phase === C.PH_CLEAR && s.phaseT > 20))) {
+      const won = s.phase === C.PH_CLEAR;
+      overlay(won ? 'PRACTICE COMPLETE' : 'TRY AGAIN', won ? ui.gold : '#ff875e', ['Returning to stage select...']);
+    } else if (s.phase === C.PH_CLEAR && s.phaseT > 20) {
       debrief(h,s.phaseT,s.rescued);
       const tale=chapters[s.stage];
-      this.text('STAGE 0'+(s.stage+1)+' CLEARED',164,104,12,'#ffc860');
+      this.text('STAGE '+String(C.chapter(s.stage)+1).padStart(2,'0')+' CLEARED',164,104,12,'#ffc860');
       this.text(tale.find,164,125,7,'#fff0cf');
       this.text(tale.next,164,138,7,'#ffd7af');
-      this.text(s.rescued+' / 10  SMITHS ABOARD',274,158,7,'#9bede8');
+      this.text(s.rescued+' / '+C.SMITHS+'  SMITHS ABOARD',274,158,7,'#9bede8');
     } else if (s.phase === C.PH_BOON) {
       this.drawBoons(view, me);
     } else if (s.phase === C.PH_DUEL) {
       const secs = Math.max(0, Math.ceil((C.DUEL_TICKS - s.phaseT) / C.TICK_HZ));
-      overlay('THE CROWN WHISPERS', '#ff7be8', [`Strike for the throne or hold ${this.touch.matches ? 'USE' : 'Down + J'} together to break the curse.  ${secs}s`]);
-      s.players.filter((p) => p.conn && p.shards > 0).forEach((p, i) => {
-        h.fillStyle = '#120a14'; h.fillRect(150 + i * 50, 140, 40, 4);
-        h.fillStyle = CLASS_COLORS[p.cls]; h.fillRect(150 + i * 50, 140, 40 * Math.min(1, p.kneel / C.KNEEL_TICKS), 4);
+      overlay('THE CROWN WHISPERS', '#ff7be8', [`Strike for the throne or hold ${this.touch.matches ? 'USE' : 'Down + J'} together to break the curse.  ${secs}s`], 8);
+      s.players.filter((p) => p.conn && p.shards > 0).forEach((p, i, list) => {
+        const x = C.VIEW_W/2 + (i - (list.length - 1) / 2) * 50 - 20;
+        rect(h, INK, x - 1, 141, 42, 5);
+        rect(h, ui.well, x, 142, 40, 3);
+        rect(h, CLASS_COLORS[p.cls], x, 142, 40 * Math.min(1, p.kneel / C.KNEEL_TICKS), 3);
       });
     } else if (s.phase === C.PH_WIPE) {
       const f = view.over?.fallen;
@@ -1362,12 +1396,12 @@ export class Renderer {
         : ['Somewhere, the crown is learning a new name...']);
     } else if (s.phase === C.PH_END) {
       const total = s.players.reduce((sum, p) => sum + p.score, 0);
-      if (s.ending === C.END_PACT) overlay('THE CURSE IS BROKEN', '#9fe8ff', ['You knelt together and the crown went dark.', `Pact ending  -  ${total} points`]);
+      if (s.ending === C.END_PACT) overlay('THE CURSE IS BROKEN', '#9fe8ff', ['You knelt together and the crown went dark.', `Pact ending  ·  ${total} points`], 14);
       else if (s.ending === C.END_USURPER) {
         const name = view.over?.winner || view.roster.find((r) => r.slot === s.winner)?.name || 'A usurper';
-        overlay(`${name.toUpperCase()} TAKES THE CROWN`, '#ff7be8', ['One bloodline rules. The rest remember.', `Usurper ending  -  ${total} points`]);
-      } else overlay('FELLOWSHIP', '#ffd24a', ['The crown is buried, and no one looks back.', `Fellowship ending  -  ${total} points`]);
-      this.text(epilogue(s),C.VIEW_W/2,158,8,'#ffe7ac','center');
+        overlay(`${name.toUpperCase()} TAKES THE CROWN`, '#ff7be8', ['One bloodline rules. The rest remember.', `Usurper ending  ·  ${total} points`], 14);
+      } else overlay('FELLOWSHIP', '#ffd24a', ['The crown is buried, and no one looks back.', `Fellowship ending  ·  ${total} points`], 14);
+      this.text(epilogue(s),C.VIEW_W/2,154,7,ui.gold,'center');
     }
   }
 
@@ -1378,7 +1412,7 @@ export class Renderer {
     h.fillRect(0, 0, C.VIEW_W, C.VIEW_H);
     this.text('THE EMBERS OFFER A BOON', C.VIEW_W / 2, 40, 14, '#ffd24a', 'center');
     const secs = Math.max(0, Math.ceil((C.BOON_TICKS - s.phaseT) / C.TICK_HZ));
-    this.text(`next: ${C.STAGES[Math.min(C.STAGES.length - 1, s.stage + 1)].name}   -   ${secs}s`, C.VIEW_W / 2, 58, 6.5, '#c8b8a8', 'center');
+    this.text(`Next: ${C.STAGES[C.followingStage(s.stage) ?? s.stage].name}  ·  ${secs}s`, C.VIEW_W / 2, 60, 7, ui.dim, 'center');
     if (me && me.conn) {
       for (let k = 0; k < 3; k++) {
         const boon = boonOption(me, k);
@@ -1386,27 +1420,28 @@ export class Renderer {
         const x = 72 + k * 116;
         const chosen = me.pick === k;
         const lift = chosen && !me.picked ? -4 : 0;
-        h.fillStyle = chosen ? 'rgba(70,36,20,0.95)' : 'rgba(30,18,34,0.95)';
-        h.fillRect(x, 84 + lift, 104, 84);
-        h.strokeStyle = chosen ? '#ffd24a' : '#4a2a44';
-        h.lineWidth = chosen ? 2 : 1;
-        h.strokeRect(x, 84 + lift, 104, 84);
+        if (chosen) plate(h, x - 1.4, 82.6 + lift, 106.8, 86.8, ui.ember);
+        plate(h, x, 84 + lift, 104, 84, chosen ? ui.gold : ui.line, chosen ? '#46203a' : ui.panel);
         if (!emblem(h,boon,x+41,89+lift,22)) detail(h,BOON_ICONS[boon],x+43,91+lift,18,18);
-        this.text(def.name.toUpperCase(), x + 52, 113 + lift, 10, chosen ? '#ffd24a' : '#f4e8d8', 'center', false);
-        this.wrap(def.text, x + 52, 129 + lift, 92, 6.5, '#d8c8c0');
+        this.text(def.name.toUpperCase(), x + 52, 113 + lift, 10, chosen ? ui.gold : ui.text, 'center', false);
+        this.wrap(def.text, x + 52, 129 + lift, 92, 7, ui.dim);
         const level = boonLevel(me, boon);
         for (let i = 0; i < C.BOON_MAX; i++) {
-          h.fillStyle = i < level ? '#ffd24a' : i === level ? '#ff7a2a' : '#3a2a3a';
-          h.fillRect(x + 37 + i * 11, 154 + lift, 8, 5);
+          rect(h, INK, x + 36 + i * 11, 154 + lift, 10, 6);
+          rect(h, i < level ? ui.gold : i === level ? ui.ember : ui.well, x + 37 + i * 11, 155 + lift, 8, 4);
+          if (i <= level) rect(h, '#fff6bd', x + 37 + i * 11, 155 + lift, 8, .7);
         }
       }
-      this.text(me.picked ? 'Taken. Waiting for the others...' : 'LEFT / RIGHT to choose   -   ATTACK to take', C.VIEW_W / 2, 182, 7, me.picked ? '#7dff9a' : '#f4e8d8', 'center');
+      if (me.picked) this.text('Taken. Waiting for the others...', C.VIEW_W / 2, 182, 7, ui.heal, 'center');
+      else legend(h, this.touch.matches ? [['Stick','Choose'], ['Attack','Take']]
+        : navigator.getGamepads?.().some(Boolean) ? [['D-pad','Choose'], ['A','Take']]
+        : [['A / D','Choose'], ['J','Take']], C.VIEW_W / 2, 180, 8);
     }
     const players = s.players.filter((p) => p.conn);
     players.forEach((p, i) => {
       const name = view.roster.find((r) => r.slot === p.slot)?.name ?? `P${p.slot + 1}`;
       const status = p.picked ? C.BOONS[boonOption(p, p.pick)]?.name ?? 'ready' : 'choosing...';
-      this.text(`${name}: ${status}`, C.VIEW_W / 2 + (i - (players.length - 1) / 2) * 110, 206, 6.5, p.picked ? CLASS_COLORS[p.cls] : '#8a7a80', 'center');
+      this.text(`${name}: ${status}`, C.VIEW_W / 2 + (i - (players.length - 1) / 2) * 110, 206, 7, p.picked ? CLASS_COLORS[p.cls] : ui.dim, 'center');
     });
   }
 }

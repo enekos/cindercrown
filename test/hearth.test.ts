@@ -157,10 +157,10 @@ test('day, XP, equipment and stage rewards are incremental across checkpoints an
   s.phase = C.PH_END;
   run.observe(home,s);
   assert.equal(home.wins,1);
-  assert.equal(home.stages,5);
+  assert.equal(home.stages,10);
   assert.equal(home.day,2);
   assert.deepEqual(run.finds,[7]);
-  assert.equal(home.ore,13);
+  assert.equal(home.ore,23);
   assert.equal(run.observe(home,s),false);
 });
 

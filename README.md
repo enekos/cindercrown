@@ -12,10 +12,20 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
   three rideable beasts, and a hoard crab that drops flasks.
 - Evade on foot with **I** (Roll on touch, RB on a controller). Hold a direction for an eight-way roll or release
   movement to retreat. The colored trail marks the protected part of the roll. Pits still cause falls.
-- Five stages, each with its own enemies, hazard and boss: Kilnroad Outskirts, Mirefen Hollow, The Sundered Span,
-  Frostspine Pass, Hall of the Cinder Crown. Foes include archers, shield-bearers (block from the front), hexers,
-  wisps and bombers.
-- Watch the edges of the screen during fights. Nine waves call in reinforcements. The name, arrow and
+- Ten stages take the party from Kilnroad Outskirts through Mirefen Hollow, Saltwind Quay,
+  Amberglass Dunes, The Sundered Span, Lumendeep Mines, Frostspine Pass, Starfall Observatory
+  and Rosebell Abbey to the Hall of the Cinder Crown. Fight through 52 waves and ten bosses.
+  Dodge Khepri’s beams in the open lane, step away from Orun’s converging cracks and slip
+  through the gaps between Lady Briar’s petals.
+- From Mirefen onward, enemies recover between attacks 5–10% faster. Boss specials follow the
+  same progression. Your dodge timing stays the same, and revenants keep their own rhythms.
+- In Solo and Practice, press **Esc** or **P** to pause. **Save & leave** suspends one solo run
+  in this browser. **Continue** opens it paused and clears the slot. Save again before leaving
+  if you want to return later. Practice and co-op leave the slot alone.
+- Hover over a hero portrait or focus it with the keyboard to preview the fighter. Open **Practice**,
+  pick any stage, then choose **Full stage** or **Boss only**. You can try your Hearth loadout
+  without changing your save. Leave the fight to return to the stage picker.
+- Watch the edges of the screen during fights. Twenty-three waves call in reinforcements. The name, arrow and
   countdown tell you who is coming and from which side.
 - Ten limited-use weapons drop from breakable objects. The Sun Fan spreads three burning feathers,
   the Briar Hook pulls enemies close, the Arc Rod chains lightning between targets and the Hail Drill
@@ -32,8 +42,8 @@ Live: https://cindercrown.begiarenhezurra.workers.dev
 - Press **J** (Use on touch, Y on a controller) to kick a powder keg, fire a cannon down its lane or ring a bell
   to heal the party by 25 HP. Each cannon and bell works once per party. You can also hit kegs to light the fuse.
   Explosions from kegs can ignite more kegs and hurt foes without hurting allies.
-- Pip pilots the stolen Magpie. Follow her radio calls through five stages to find her sister Kit.
-  There are two smiths in each stage. The first rescue unlocks air support against every remaining
+- Pip pilots the stolen Magpie. Follow her radio calls through ten stages to find her sister Kit.
+  There are twenty smiths, two in each stage. The first rescue unlocks air support against every remaining
   boss and a bonus rune on supply flights. Each of the first three rescues adds a bomb to the plane.
   The crew stays aboard between stages and changes the ending. A new run starts with an empty plane.
 - Each stage shuffles five events across its regular waves. Collect parachute drops, lead enemies
@@ -92,8 +102,10 @@ autoplay run independently of the Hearth.
 | --- | --- | --- |
 | Kilnroad Outskirts | Furnace vents flash before they erupt. | Lure enemies into the fire or hit the grate twice to seal it. |
 | Mirefen Hollow | Thorn blooms pull you toward their jaws. | Jump out as the ring shrinks or cut the roots. |
+| Saltwind Quay | Admiral Brine fires a broadside that sweeps a lane. | Move up or down before the first shell hits. Use the cannons against the raiders. |
 | The Sundered Span | Saw blades travel out and back along rails. | Jump both passes or smash the drive at the end of the rail. |
 | Frostspine Pass | Dragon sentries fire two freezing bolts in succession. | Press **Use** at a sentry to turn it against your enemies. |
+| Starfall Observatory | Astra drops stars in a ring, then strikes the center. | Stay inside the ring until the outer stars hit, then roll out. |
 | Hall of the Cinder Crown | Paired pylons electrify the lane between them. | Break either pylon to cut the link and drop a flask. |
 
 ## Controls
@@ -158,19 +170,22 @@ has three joint positions measured on the original drawing. One drawing unit
 equals one texture pixel, and six equal one game unit. Leave two transparent
 pixels around each part for sampling during rotation. Keep the sole at y = 569.
 The same rig draws selection cards, combat and workshop previews. Custom
-workshop clips take priority. The game waits for the three costume textures
+workshop clips take priority. The game waits for the costume textures
 to decode before the first frame and keeps baked art for load failures.
 
-The seven enemy types and five bosses use `assets/company.png`. Each entry
+The seven enemy types and the original five bosses use `assets/company.png`. Each entry
 in `src/company.ts` registers the body, back, two legs and two arms. Each
 limb has an upper and lower cut and three pivots. The first pivot attaches
 to the torso, the middle bends, and the last anchors a foot or grip.
 `src/adversary.ts` solves the joints as the actor moves. Weapon placement and
-trail lengths live in `src/armory.ts`.
+trail lengths live in `src/armory.ts`. Admiral Brine and Astra have front and
+back views in `assets/regents.png`. They share Orrik’s and the hexer’s limb
+rigs respectively. The front and rear views of Khepri, Orun and Lady Briar
+are in `assets/overlords.png`.
 
 `assets/menagerie.png` holds the hero cloaks, mounts, wisps, crab, weapons,
 summons and stage props. Look up their rectangles in `src/menagerie.ts`.
-Both new textures use a 260-unit drawing grid sampled at 390 pixels per
+`company.png` and `menagerie.png` use a 260-unit drawing grid sampled at 390 pixels per
 cell. Each tuple contains the atlas x, y, width, height and two offsets from
 the source cell origin in texture pixels. Keep three transparent pixels
 around every cut. Use `part` to move a joint or `decoration` for a fixed
@@ -226,8 +241,15 @@ and heroes holding pickup weapons use the articulated poses so the equipment sta
 ### Renderer
 
 The game uses a 480×270 playfield with a 1440×810 drawing buffer.
-The characters retain their world coordinates and hitboxes. The renderer samples
-each joint at its actual position and snaps the final foot pivot to the display grid.
+After sustained late frames, the world switches to 960×540 with fewer silhouette passes.
+The HUD stays sharp and the simulation still targets 60 ticks per second. Use `?quality=fast`
+or `?quality=full` to lock one setting. Run `node scripts/performance.mjs http://127.0.0.1:8787`
+to sample six fights in Chrome. Append `--software` to check performance without GPU acceleration.
+The renderer draws each character at its projected size and snaps the foot pivot to the
+active pixel grid. The finished sprite and outline land at 1:1 in the world buffer.
+On load, `src/texels.ts` boosts local contrast in the costume textures. Moving joints
+keep subpixel sampling so small facial details stay steady as the character turns.
+The HUD caches portraits at the device's pixel size. The source PNGs stay unchanged.
 Run `node scripts/stability.mjs` to check pose playback and movement across the roster in Chrome.
 
 `src/treasure.ts` and `src/fixtures.ts` in the sprites package draw pickups,
@@ -235,9 +257,9 @@ weapons and breakables at three pixels per world unit. For older sheets,
 `src/detail.ts` traces contours one cell at a time and caches up to 16 MiB of
 decoded frames. Native dense sheets and custom clips bypass this pass.
 Each stage has a 2016×294 road texture. `client/terrain.ts` lights it and adds
-fixtures before projection. `client/districts.ts` supplies 24 buildings, plants,
+fixtures before projection. `client/districts.ts` supplies 47 buildings, plants,
 machines and props to the parallax layers and interactive scenery.
-The five WebP skies run at one source pixel per drawing-buffer pixel with
+The ten WebP skies run at one source pixel per drawing-buffer pixel with
 extra space for camera shake. `client/roadside.ts` applies fine details to
 the nearer scenery before play. `client/gallery.ts` shares a 48-icon sheet
 between the Hearth, title, touch buttons, pickups and HUD. The procedural
@@ -284,6 +306,14 @@ shifts along the road. Reduced motion fixes the camera angle. Combat ranges
 and pit edges stay in world coordinates.
 
 `backdrop.ts`, `roadside.ts` and `landmarks.ts` build the parallax layers.
+Once a stage's painted horizon and districts load, the older procedural
+silhouettes behind them are skipped, so the two densities never mix.
+
+`client/kit.ts` holds the shared interface parts: colours, lettering, panels, gauges,
+hit pips, key caps, ground rings and light pillars. Use it for new HUD or warning
+art. Keep its colours in step with `:root` in `client/index.html`, and draw
+props in thirds of a world unit to match the painted sheets.
+
 `terrain.ts` and `inlays.ts` paint the road and its stage-specific details.
 `rifts.ts` and `sites.ts` use the pit and prop positions in
 `shared/constants.ts` to anchor broken edges, platforms and debris. `scenery.ts` draws the interactive
@@ -300,6 +330,7 @@ Jersey 10 under the [SIL Open Font License](client/fonts/OFL.txt).
   (the room repeats the last input); a heartbeat goes out every 1.5 s.
 - Each input packet carries four evade flags in a former padding byte. The snapshot stores current and previous
   inputs as 16-bit masks. Snapshots also carry a 32-bit route seed and an 8-bit rescue count.
+  A 16-bit mask tracks the revenants slain across the ten districts.
   Deploy the browser bundle and Worker together when this layout changes.
 - Clients predict with the same simulation: on each snapshot they take the server's world and replay their
   unacknowledged inputs, then smooth the correction.
@@ -328,5 +359,7 @@ npm run deploy     # build, apply remote migration, wrangler deploy
 To deploy to another account: `npx wrangler d1 create cindercrown_db`, then put the printed id in `wrangler.jsonc`.
 
 Screenshot hooks: `/?demo=1500` runs a fast-forwarded fight behind character selection; `/?autoplay=900&immortal` starts a bot-driven run
-(`&stage=0..4`, `&wpn=N`, `&boss`, `&boon`, `&flasks&cast=30`, `&rev`). Add `&seed=N` to repeat a route in autoplay.
+(`&stage=0..9`, `&wpn=N`, `&boss`, `&boon`, `&flasks&cast=30`, `&rev`). Add `&seed=N` to repeat a route in autoplay.
+The saved stage IDs in campaign order are 0, 1, 5, 7, 2, 8, 3, 6, 9, 4. The Hall remains 4
+so earlier revenants keep their territory. Use `chapter(stage)` for pacing and display order.
 Try `/?autoplay=250&seed=3&immortal` for a bombing run or change the seed to 1 for the siege crawler.

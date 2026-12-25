@@ -1,9 +1,10 @@
-import { loaded, sceneImage, emblem, symbols } from './gallery.ts';
-import { STAGES } from '../shared/constants.ts';
+import { district } from './districts.ts';
+import { loaded, stageFloor, emblem, symbols } from './gallery.ts';
+import { STAGES, QUAY, OBSERVATORY, DUNES, MINES, ABBEY } from '../shared/constants.ts';
 import { DETAIL, sceneryLayer } from '@cindercrown/sprites';
 import { paintSites } from './sites.ts';
 import { makeCanvas, line, mulberry, oval, rect, type Ctx } from '@cindercrown/sprites/pixels';
-import { paintRifts } from './rifts.ts';
+import { carveRifts, paintRifts } from './rifts.ts';
 import { MARGIN } from './camera.ts';
 import { inlays } from './inlays.ts';
 
@@ -228,21 +229,21 @@ function palace(g: Ctx): void {
 // Each strip is a full screen and a half of unique paving. Reflect the
 // next repeat at the boundary, keeping cracks and the weave continuous.
 // Lighting, wear and the gaps in the road are anchored to world positions.
-function paved(stage:number, width:number, height:number, image:HTMLImageElement) {
+function paved(stage:number, width:number, height:number, image:HTMLImageElement, row:number) {
   const [canvas,g]=makeCanvas(width*DETAIL,height*DETAIL);
-  const w=image.naturalWidth,h=image.naturalHeight/5;
+  const w=image.naturalWidth,h=98*DETAIL;
   for (let x=0,i=0;x<canvas.width;x+=w,i++) {
     g.save();
     g.translate(x+(i%2?w:0),0);
     if(i%2) g.scale(-1,1);
-    g.drawImage(image,0,h*stage,w,h,0,0,w,canvas.height);
+    g.drawImage(image,0,h*row,w,h,0,0,w,canvas.height);
     g.restore();
   }
   g.save();
   g.scale(DETAIL,DETAIL);
   g.translate(MARGIN,0);
   const rand=mulberry(75+stage);
-  const tint=['#5f212339','#05271c3a','#17244948','#697bc42c','#240c283d'][stage];
+  const tint=['#5f212339','#05271c3a','#17244948','#697bc42c','#240c283d','#44203652','#3b1a581a','#4915254d','#061c4025','#48213140'][stage];
   rect(g,tint,-MARGIN,0,width,height);
   for(let x=55,i=0;x<width;x+=296,i++){
     if(stage===0||stage===2) {
@@ -250,6 +251,7 @@ function paved(stage:number, width:number, height:number, image:HTMLImageElement
       const hot=stage===0;
       const grilles=hot?[[x+134,8,13],...(i%3===2?[]:[[x+36,59,12]])]:[[x+100,47,19]];
       for(const [u,v,n] of grilles) {
+        if (district(g,hot?'fireGrate':'steelGrate',u-3,v-2,n*6+6,21)) continue;
         const color=hot?'#ca733e':'#7585a2';
         rect(g,'#1c1425',u-3,v-2,n*6+6,21);
         rect(g,color,u-2,v-1,n*6+4,.65);
@@ -267,7 +269,19 @@ function paved(stage:number, width:number, height:number, image:HTMLImageElement
         for(const a of [u-2,u+6*n]) for(const b of [v+1,v+14]) rect(g,'#c9ac83',a,b,1.2,1.2);
       }
     }
-    if(stage!==1 && stage!==3 && i%3!==2) {
+    if (stage===MINES) {
+      for (const y of [6,84]) {
+        for (let j=0;j<296;j+=16) rect(g,'#573636',x+j-167,y-3,4,8);
+        rect(g,'#0e1226',x-170,y-1,296,4);
+        rect(g,'#938dac',x-170,y-1,296,.7);
+      }
+    } else if (stage===ABBEY) {
+      for (let j=0;j<29;j++) {
+        const u=x+rand()*276-60, v=rand()*90;
+        g.fillStyle=j%3 ? '#f5a2b9a0':'#b1194da0';
+        g.beginPath(); g.ellipse(u,v,1.9,.85,rand()*3,0,7); g.fill();
+      }
+    } else if(stage!==1 && stage!==3 && stage!==QUAY && i%3!==2) {
       g.save();
       g.translate(x,43);
       g.scale(1,.48);
@@ -275,11 +289,11 @@ function paved(stage:number, width:number, height:number, image:HTMLImageElement
       for(const [radius,color] of [[37,'#130e21'],[35,'#b48650'],[34,'#322231'],[31,'#b48650'],[30,'#221b2c']] as const){
         g.fillStyle=color;g.beginPath();g.arc(0,0,radius,0,Math.PI*2);g.fill();
       }
-      emblem(g,stage===4?symbols.crown:stage===2?symbols.paths:symbols.armory,-26,-26,52);
+      emblem(g,stage===DUNES?symbols.flame:stage===OBSERVATORY?symbols.spark:stage===4?symbols.crown:stage===2?symbols.paths:symbols.armory,-26,-26,52);
       g.restore();
     }
     const glow=g.createRadialGradient(x+150,4,0,x+150,4,109);
-    glow.addColorStop(0,['#f4772049','#84ffb839','#82bdff37','#ebfcff62','#ffab4745'][stage]);
+    glow.addColorStop(0,['#f4772049','#84ffb839','#82bdff37','#ebfcff62','#ffab4745','#ffc16d37','#a285ff59','#ffd07948','#36dbee40','#ffa3bb33'][stage]);
     glow.addColorStop(1,'#eee8ff00');
     g.fillStyle=glow;g.fillRect(x+40,0,220,height);
   }
@@ -299,14 +313,14 @@ function paved(stage:number, width:number, height:number, image:HTMLImageElement
       rect(g,stage===3?'#e6f4ff':'#efd1a181',u,v-.33,1+rand(),.33);
     }
   }
-  paintRifts(g,stage,rand,height);
+  carveRifts(g,stage,rand,height);
   g.restore();
   return canvas;
 }
 
 export function paintTerrain(g: Ctx, stage: number): HTMLCanvasElement {
-  const surfaces=sceneImage('surfaces');
-  if (loaded(surfaces)) return paved(stage,g.canvas.width,g.canvas.height,surfaces);
+  const {image,row}=stageFloor(stage);
+  if (loaded(image)) return paved(stage,g.canvas.width,g.canvas.height,image,row);
   const r = mulberry(600 + stage);
   const w = g.canvas.width, h = g.canvas.height;
   if (stage === 1) mire(g, r);
@@ -345,7 +359,8 @@ function patina(g: Ctx, stage: number, r: Rand) {
   const [lit,shade]=[
     ['#ffbd6650','#32152688'], ['#a7f79962','#09243288'],
     ['#c5e1fc63','#15183788'], ['#f5fffdb0','#5365a088'],
-    ['#ffb45658','#120f2277'],
+    ['#ffb45658','#120f2277'], ['#ffcd895a','#25132988'], ['#d3b6ff62','#1f143977'],
+    ['#ffd57f69','#71351866'], ['#75faff67','#120f2777'], ['#ffc4c173','#692b4977'],
   ][stage];
   for (let i=0;i<width*.65;i++) {
     const x=int(r,width), y=int(r,height), n=int(r,11)+3;

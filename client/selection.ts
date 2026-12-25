@@ -169,8 +169,8 @@ function vignette(cls: number): HTMLCanvasElement {
 }
 
 export function selectionScene() {
-  const density = 3;
-  const [background,land]=makeCanvas(480*density,270*density);
+  const density = 5;
+  const [background,land]=makeCanvas(1440,810);
   const title=sceneImage('title');
   const cards=sceneImage('cards');
   function paintLandscape() {
@@ -211,8 +211,8 @@ export function selectionScene() {
       shade.addColorStop(1,'#0d0716');
       landscape.fillStyle=shade;
       landscape.fillRect(0,0,scene.width,scene.height);
-      rect(landscape,CLASS_COLORS[cls]+'66',14,178,176);
-      rect(landscape,'#ffe8b860',59,179,86);
+      rect(landscape,CLASS_COLORS[cls]+'66',5*density,59*density,58*density);
+      rect(landscape,'#ffe8b860',20*density,59*density+1,28*density);
     }
     if (cards.complete) paintCard();
     else {

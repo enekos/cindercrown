@@ -45,7 +45,7 @@ function tongue(g:Ctx,t:number,hero:boolean) {
 
 // Draw the same muzzle again in front of the boots on the approach.
 // The saddle, hooves and reins all follow the rider's simulation tick.
-export function steed(g:Ctx, image:HTMLImageElement, kind:number, view:DepthView|undefined,
+export function steed(g:Ctx, image:CanvasImageSource, kind:number, view:DepthView|undefined,
   t:number, air:boolean, moving:boolean, attack:boolean, hero:boolean, muzzle=false):number {
   const {name,seat,floor,center,width,height,neck}=mountOf(kind);
   const toad=name==='toad';
@@ -97,7 +97,7 @@ export function steed(g:Ctx, image:HTMLImageElement, kind:number, view:DepthView
   return seat-bob;
 }
 
-export function scuttle(g:Ctx,image:HTMLImageElement,t:number,flash:number,escape:boolean,vy=0) {
+export function scuttle(g:Ctx,image:CanvasImageSource,t:number,flash:number,escape:boolean,vy=0) {
   const phase=2*Math.PI*t/(escape ? rigTicks.escape : rigTicks.scuttle);
   const bob=Math.cos(phase*2)*4-flash*3;
   g.save();
@@ -116,7 +116,7 @@ export function scuttle(g:Ctx,image:HTMLImageElement,t:number,flash:number,escap
   g.restore();
 }
 
-export function familiar(g:Ctx,image:HTMLImageElement,t:number,id:number,tint:number,
+export function familiar(g:Ctx,image:CanvasImageSource,t:number,id:number,tint:number,
   vy:number,burst:boolean,recoil:boolean,color:string) {
   const key=(['spark','sprite','owl'] as const)[tint];
   const clock=t*4*Math.PI/rigTicks.hover+id;
